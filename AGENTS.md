@@ -15,6 +15,11 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 
 Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pnpm format`, because shadcn writes files without semicolons.
 
+## Committing, pushing and pull requests
+
+- Run `pnpm check` before every commit that will be pushed, and again right before every `git push`. Push only if it passes; if it fails, fix the cause and rerun it.
+- Open pull requests with exactly `gh pr create --fill`, so the title and body come from the commits. Write commit messages with that in mind.
+
 ## Conventions every change must follow
 
 **Where files go**
@@ -32,7 +37,7 @@ A Server Component renders on the server and sends no JavaScript to the browser.
 
 **One module reads `process.env`**
 
-`src/lib/env.ts` is the only file that reads `process.env`. Create it when the first variable is needed. It starts with `import "server-only"`, reads each variable by its literal name, throws at startup if a required one is missing, and exports typed values. Everything else imports from `@/lib/env`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
+`src/lib/env.ts` is the only file that reads `process.env`. It starts with `import "server-only"`, reads each variable by its literal name, throws when it loads if a value is missing or invalid, and exports typed values on `env`. Everything else imports from `@/lib/env`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
