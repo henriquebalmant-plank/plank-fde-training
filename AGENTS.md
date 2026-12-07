@@ -32,7 +32,7 @@ A Server Component renders on the server and sends no JavaScript to the browser.
 
 **One module reads `process.env`**
 
-`src/lib/env.ts` is the only file that reads `process.env`. Create it when the first variable is needed. It starts with `import "server-only"`, reads each variable by its literal name, throws at startup if a required one is missing, and exports typed values. Everything else imports from `@/lib/env`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
+`src/lib/env.ts` is the only file that reads `process.env`. It starts with `import "server-only"`, reads each variable by its literal name, throws when it loads if a value is missing or invalid, and exports typed values on `env`. Everything else imports from `@/lib/env`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
