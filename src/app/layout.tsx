@@ -19,7 +19,9 @@ export const metadata: Metadata = {
     template: "%s | WorkBot",
     default: "WorkBot",
   },
-  description: "WorkBot, an enterprise workflow platform.",
+  description:
+    "WorkBot is an enterprise workflow platform for the requests, approvals and hand-offs behind daily operations.",
+  applicationName: "WorkBot",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
