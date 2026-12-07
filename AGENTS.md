@@ -1,3 +1,39 @@
+# AGENTS.md
+
+WorkBot is an enterprise workflow platform, built week by week through Plank's AI FDE course. It is a Next.js 16 app (App Router, React 19, TypeScript, Tailwind CSS 4, shadcn/ui on Base UI) and uses pnpm (never npm or yarn; commit `pnpm-lock.yaml`). The course verifies each day by reading the commits, so keep commits small, focused and honestly described.
+
+## Commands
+
+| Command          | What it does                                                      |
+| ---------------- | ----------------------------------------------------------------- |
+| `pnpm dev`       | Start the dev server at http://localhost:3000                     |
+| `pnpm check`     | Lint, format check, typecheck, build. CI runs this; it must pass. |
+| `pnpm lint`      | ESLint                                                            |
+| `pnpm format`    | Format every file with Prettier                                   |
+| `pnpm typecheck` | `next typegen && tsc --noEmit`                                    |
+| `pnpm build`     | Production build                                                  |
+
+Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pnpm format`, because shadcn writes files without semicolons.
+
+## Conventions every change must follow
+
+**Where files go**
+
+- `src/app/`: route files (`page.tsx`, `layout.tsx`, `route.ts`, `loading.tsx`, `error.tsx`), plus any component that only one route uses, kept beside that route.
+- `src/components/ui/`: shadcn/ui components. They are generated; restyle with props and `className` rather than editing them.
+- `src/components/`: components shared by more than one route.
+- `src/lib/`: non-UI code such as data access, helpers and `env.ts`.
+- `public/`: static files served as-is.
+- Import with the `@/` alias (`@/components/ui/button`), not long relative paths.
+
+**Server Components by default**
+
+A Server Component renders on the server and sends no JavaScript to the browser. Every component is one unless its file starts with `"use client"`. Add `"use client"` only when a component needs state, effects, event handlers or browser APIs, and put it on the smallest leaf that needs them, not on a page or layout. Fetch data in Server Components and pass it down as props.
+
+**One module reads `process.env`**
+
+`src/lib/env.ts` is the only file that reads `process.env`. Create it when the first variable is needed. It starts with `import "server-only"`, reads each variable by its literal name, throws at startup if a required one is missing, and exports typed values. Everything else imports from `@/lib/env`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
