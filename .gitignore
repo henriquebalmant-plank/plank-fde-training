@@ -10,3 +10,16 @@ coverage/
 *.log
 .vercel/
 .turbo/
+
+# Next.js
+/out/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+*.pem
+*.tsbuildinfo
+next-env.d.ts
