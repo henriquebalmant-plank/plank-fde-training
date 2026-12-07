@@ -18,9 +18,11 @@ Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pn
 ## Committing, pushing and pull requests
 
 - Run `pnpm check` before every commit that will be pushed, and again right before every `git push`. Push only if it passes; if it fails, fix the cause and rerun it.
-- Before opening a pull request, get a Codex review of the branch: `/codex:review --wait --base origin/main --scope branch`. Agents can't start it themselves, so ask the user to run it and wait for the result. Fix what it finds, then run `pnpm check` and the review again.
+- Review your own diff (`git diff origin/main...HEAD`) right after the change works locally, in the same pass, before opening the pull request. Fix what you find, then run `pnpm check` again. The user may also run `/codex:review --wait --base origin/main --scope branch` for a second opinion; agents can't start it, and nothing waits on it.
 - Ask the user before opening any pull request and before merging any pull request. Each one needs its own yes; an earlier approval doesn't carry over.
 - Open pull requests with exactly `gh pr create --fill`, so the title and body come from the commits. Write commit messages with that in mind.
+- Merge only after the pull request's `Lint, format, typecheck, build` job and the Vercel build have both run and passed. No failures yet is not a pass: if a check hasn't started (for example during a GitHub Actions outage), wait or ask the user.
+- Record the time from creating the branch to merging in the pull request's description.
 
 ## Conventions every change must follow
 
