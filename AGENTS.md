@@ -18,6 +18,8 @@ Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pn
 ## Committing, pushing and pull requests
 
 - Run `pnpm check` before every commit that will be pushed, and again right before every `git push`. Push only if it passes; if it fails, fix the cause and rerun it.
+- Before opening a pull request, get a Codex review of the branch: `/codex:review --wait --base origin/main --scope branch`. Agents can't start it themselves, so ask the user to run it and wait for the result. Fix what it finds, then run `pnpm check` and the review again.
+- Ask the user before opening any pull request and before merging any pull request. Each one needs its own yes; an earlier approval doesn't carry over.
 - Open pull requests with exactly `gh pr create --fill`, so the title and body come from the commits. Write commit messages with that in mind.
 
 ## Conventions every change must follow
