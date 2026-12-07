@@ -27,7 +27,7 @@ Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pn
 - `src/app/`: route files (`page.tsx`, `layout.tsx`, `route.ts`, `loading.tsx`, `error.tsx`), plus any component that only one route uses, kept beside that route.
 - `src/components/ui/`: shadcn/ui components. They are generated; restyle with props and `className` rather than editing them.
 - `src/components/`: components shared by more than one route.
-- `src/lib/`: non-UI code such as data access, helpers and `env.ts`.
+- `src/lib/`: non-UI code such as data access, helpers and `config.ts`.
 - `public/`: static files served as-is.
 - Import with the `@/` alias (`@/components/ui/button`), not long relative paths.
 
@@ -37,7 +37,7 @@ A Server Component renders on the server and sends no JavaScript to the browser.
 
 **One module reads `process.env`**
 
-`src/lib/env.ts` is the only file that reads `process.env`. It starts with `import "server-only"`, reads each variable by its literal name, throws when it loads if a value is missing or invalid, and exports typed values on `env`. Everything else imports from `@/lib/env`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
+`src/lib/config.ts` is the only file that reads `process.env`. It starts with `import "server-only"`, reads each variable by its literal name, throws when it loads if a value is missing or invalid, and exports typed values on `config`, with fallbacks for running on your machine. Everything else imports from `@/lib/config`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
