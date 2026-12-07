@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 
-import { env } from "@/lib/env";
+import { config } from "@/lib/config";
 
 export async function GET() {
   // With Cache Components on, a handler that touches no request data is
@@ -9,12 +9,7 @@ export async function GET() {
   await connection();
 
   return Response.json(
-    {
-      status: "ok",
-      environment: env.appEnv,
-      commit: env.commitSha,
-      timestamp: new Date().toISOString(),
-    },
+    { status: "ok", commit: config.commit },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
