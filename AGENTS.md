@@ -15,6 +15,11 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 
 Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pnpm format`, because shadcn writes files without semicolons.
 
+## Committing, pushing and pull requests
+
+- Run `pnpm check` before every commit that will be pushed, and again right before every `git push`. Push only if it passes; if it fails, fix the cause and rerun it.
+- Open pull requests with exactly `gh pr create --fill`, so the title and body come from the commits. Write commit messages with that in mind.
+
 ## Conventions every change must follow
 
 **Where files go**
