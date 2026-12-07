@@ -8,7 +8,7 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 | ---------------- | ----------------------------------------------------------------- |
 | `pnpm dev`       | Start the dev server at http://localhost:3000                     |
 | `pnpm check`     | Lint, format check, typecheck, build. CI runs this; it must pass. |
-| `pnpm lint`      | ESLint                                                            |
+| `pnpm lint`      | ESLint, failing on any warning (`--max-warnings 0`)               |
 | `pnpm format`    | Format every file with Prettier                                   |
 | `pnpm typecheck` | `next typegen && tsc --noEmit`                                    |
 | `pnpm build`     | Production build                                                  |
