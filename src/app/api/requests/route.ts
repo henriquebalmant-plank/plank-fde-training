@@ -23,13 +23,18 @@ export async function GET() {
 export async function POST(request: Request) {
   // Reject an oversized body before reading it. The header can be missing
   // (chunked uploads), so check the text's size again once it is read.
-  const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > MAX_BODY_BYTES) return tooLarge();
+  const header = request.headers.get("content-length");
+  if (header !== null) {
+    const declared = Number(header);
+    if (!Number.isInteger(declared) || declared < 0) {
+      const body: ErrorResponse = { error: "Invalid Content-Length." };
+      return Response.json(body, { status: 400 });
+    }
+    if (declared > MAX_BODY_BYTES) return tooLarge();
+  }
 
   const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
-    return tooLarge();
-  }
+  if (Buffer.byteLength(text) > MAX_BODY_BYTES) return tooLarge();
 
   let input: unknown;
   try {
@@ -41,9 +46,11 @@ export async function POST(request: Request) {
 
   const result = await createRequest(input);
   if (!result.success) {
+    const { formErrors, fieldErrors } = z.flattenError(result.error);
     const body: ErrorResponse = {
-      error: "Invalid request.",
-      fieldErrors: z.flattenError(result.error).fieldErrors,
+      // formErrors explains a body that is not an object at all.
+      error: formErrors[0] ?? "Invalid request.",
+      fieldErrors,
     };
     return Response.json(body, { status: 400 });
   }

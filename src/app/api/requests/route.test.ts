@@ -115,6 +115,27 @@ describe("POST /api/requests", () => {
     });
   });
 
+  test("explains a JSON body that is not an object", async () => {
+    const response = await post("[]");
+
+    expect(response.status).toBe(400);
+    const body = ErrorResponseSchema.parse(await response.json());
+    expect(body.error).not.toBe("Invalid request.");
+    expect(body.error.length).toBeGreaterThan(0);
+  });
+
+  test("rejects a Content-Length that is not a number", async () => {
+    const response = await post(JSON.stringify(valid), {
+      "Content-Length": "abc",
+    });
+
+    expect(response.status).toBe(400);
+    expect(ErrorResponseSchema.parse(await response.json()).error).toBe(
+      "Invalid Content-Length.",
+    );
+    expect(await list()).toEqual([]);
+  });
+
   test("rejects a body over 10 KB with 413", async () => {
     const body = JSON.stringify({ ...valid, details: "x".repeat(11 * 1024) });
     const response = await post(body, {

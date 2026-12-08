@@ -17,6 +17,10 @@ const store = globalThis as typeof globalThis & {
   __workbotRequests?: WorkRequest[];
 };
 
+// Until Postgres and sign-in arrive, cap the list so repeated submissions
+// cannot grow server memory without bound; the oldest requests drop off.
+export const MAX_STORED_REQUESTS = 1000;
+
 function allRequests(): WorkRequest[] {
   store.__workbotRequests ??= [];
   return store.__workbotRequests;
@@ -39,7 +43,9 @@ export async function createRequest(
     status: "open",
     createdAt: new Date().toISOString(),
   };
-  allRequests().unshift(request);
+  const requests = allRequests();
+  requests.unshift(request);
+  requests.length = Math.min(requests.length, MAX_STORED_REQUESTS);
   return { success: true, request };
 }
 
