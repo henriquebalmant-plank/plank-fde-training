@@ -21,7 +21,10 @@ export default function Home() {
           by email or chat.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Link href="/settings" className={buttonVariants({ size: "lg" })}>
+          <Link
+            href="/admin/settings"
+            className={buttonVariants({ size: "lg" })}
+          >
             Settings
           </Link>
           {/* A Route Handler, not a page: plain <a> so it is never prefetched. */}

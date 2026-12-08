@@ -2,8 +2,8 @@ import "server-only";
 
 // The only module that reads process.env (see AGENTS.md). Each variable is
 // read by its literal name and validated when this module first loads. A bad
-// value throws. Pages prerendered at build time (such as /settings) load this
-// module, so a bad value fails `next build` and the deploy never goes out.
+// value throws. Pages prerendered at build time (such as /admin/settings) load
+// this module, so a bad value fails `next build` and the deploy never goes out.
 //
 // Vercel sets both variables on every build and deployment. On your machine
 // they are unset, and the fallbacks below apply.

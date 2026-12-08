@@ -19,6 +19,18 @@ describe("AdminNav", () => {
     expect(overview).toContain('aria-current="page"');
   });
 
+  test("marks settings, not the overview, as current on /admin/settings", () => {
+    pathname.current = "/admin/settings";
+    const html = renderToStaticMarkup(<AdminNav />);
+
+    const overview = html.match(/<a [^>]*href="\/admin"[^>]*>/)?.[0];
+    const settings = html.match(/<a [^>]*href="\/admin\/settings"[^>]*>/)?.[0];
+
+    expect(settings).toContain('aria-current="page"');
+    expect(overview).toBeDefined();
+    expect(overview).not.toContain("aria-current");
+  });
+
   test("marks nothing as current on a page outside the nav", () => {
     pathname.current = "/admin/unknown";
     const html = renderToStaticMarkup(<AdminNav />);
