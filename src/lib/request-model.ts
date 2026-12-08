@@ -1,0 +1,67 @@
+import { z } from "zod";
+
+// The shape of a work request: schemas, allowed values and display labels.
+// No storage code here, so Client Components can import it too.
+
+export const TEAMS = [
+  "engineering",
+  "design",
+  "operations",
+  "finance",
+  "people",
+] as const;
+export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
+export const STATUSES = ["open", "in_progress", "done"] as const;
+
+export type Team = (typeof TEAMS)[number];
+export type Priority = (typeof PRIORITIES)[number];
+export type Status = (typeof STATUSES)[number];
+
+export const TEAM_LABELS: Record<Team, string> = {
+  engineering: "Engineering",
+  design: "Design",
+  operations: "Operations",
+  finance: "Finance",
+  people: "People",
+};
+
+export const PRIORITY_LABELS: Record<Priority, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  urgent: "Urgent",
+};
+
+export const STATUS_LABELS: Record<Status, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  done: "Done",
+};
+
+/** What someone submits: from the intake form (FormData) or the API (JSON). */
+export const NewRequestSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Enter a title.")
+    .max(120, "Keep the title under 120 characters."),
+  details: z
+    .string()
+    .trim()
+    .min(1, "Describe what you need.")
+    .max(2000, "Keep the details under 2,000 characters."),
+  team: z.enum(TEAMS, "Choose a team."),
+  priority: z.enum(PRIORITIES, "Choose a priority.").default("medium"),
+});
+
+/** A stored request: the submission plus what the system adds. */
+export const WorkRequestSchema = NewRequestSchema.extend({
+  id: z.uuid(),
+  status: z.enum(STATUSES),
+  createdAt: z.iso.datetime(),
+});
+
+/** Input before parsing: priority may be left out. */
+export type NewRequestInput = z.input<typeof NewRequestSchema>;
+export type NewRequest = z.infer<typeof NewRequestSchema>;
+export type WorkRequest = z.infer<typeof WorkRequestSchema>;
