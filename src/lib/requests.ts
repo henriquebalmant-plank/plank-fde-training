@@ -1,10 +1,11 @@
 import "server-only";
 
 import { io } from "next/cache";
-import type { z } from "zod";
+import { z } from "zod";
 
 import {
   NewRequestSchema,
+  STATUSES,
   type NewRequestInput,
   type WorkRequest,
 } from "@/lib/request-model";
@@ -62,4 +63,25 @@ export async function getRequest(id: string): Promise<WorkRequest | undefined> {
   // Request-time data, like listRequests().
   await io();
   return allRequests().find((request) => request.id === id);
+}
+
+const StatusSchema = z.enum(STATUSES);
+
+export type UpdateRequestStatusResult =
+  | { success: true; request: WorkRequest }
+  | { success: false; reason: "invalid-status" | "not-found" };
+
+/** Checks the status against the schema and, if it is valid, sets it on the request. */
+export async function updateRequestStatus(
+  id: string,
+  status: unknown,
+): Promise<UpdateRequestStatusResult> {
+  const parsed = StatusSchema.safeParse(status);
+  if (!parsed.success) return { success: false, reason: "invalid-status" };
+
+  const request = allRequests().find((stored) => stored.id === id);
+  if (!request) return { success: false, reason: "not-found" };
+
+  request.status = parsed.data;
+  return { success: true, request: { ...request } };
 }
