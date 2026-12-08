@@ -65,7 +65,7 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 5 of the course. Linear
 - A Server Action validates with the WB-5 schema and shows each field's error beside it.
 - A valid submission redirects to `/requests`, and the form works without JavaScript.
 
-Design: pending (no Figma frame yet).
+Design: [Intake form frame in Figma](https://www.figma.com/design/cJucjrAX6R8mD8ElQymScU/FDE-Course?node-id=3-4).
 
 ### WB-7: Requests list
 
