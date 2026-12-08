@@ -1,0 +1,54 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, test } from "vitest";
+
+import type { WorkRequest } from "@/lib/request-model";
+
+import { RequestsTable } from "./requests-table";
+
+const requests: WorkRequest[] = [
+  {
+    id: "6f1c1a52-4c1e-4f7e-9d4a-2b8e1c3d5f60",
+    title: "Laptop for new hire",
+    details: "A MacBook for the designer starting Monday.",
+    team: "operations",
+    priority: "urgent",
+    status: "open",
+    createdAt: "2026-12-07T15:30:00.000Z",
+  },
+  {
+    id: "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d",
+    title: "Update the brand guide",
+    details: "New logo colours.",
+    team: "design",
+    priority: "low",
+    status: "in_progress",
+    createdAt: "2026-12-01T09:00:00.000Z",
+  },
+];
+
+describe("RequestsTable", () => {
+  test("renders a row per request with its title, team, badges and date", () => {
+    const html = renderToStaticMarkup(<RequestsTable requests={requests} />);
+
+    // One header row plus one row per request.
+    expect(html.match(/<tr/g)).toHaveLength(requests.length + 1);
+    expect(html).toContain("Laptop for new hire");
+    expect(html).toContain("Operations");
+    expect(html).toContain("Urgent");
+    expect(html).toContain("Open");
+    expect(html).toContain("Dec 7, 2026");
+    expect(html).toContain("Update the brand guide");
+    expect(html).toContain("Design");
+    expect(html).toContain("Low");
+    expect(html).toContain("In progress");
+    expect(html).not.toContain("No requests yet.");
+  });
+
+  test("shows the empty state, linking to the intake form, when given no requests", () => {
+    const html = renderToStaticMarkup(<RequestsTable requests={[]} />);
+
+    expect(html).toContain("No requests yet.");
+    expect(html).toContain('href="/requests/new"');
+    expect(html).not.toContain("<table");
+  });
+});
