@@ -10,8 +10,9 @@ Review with three reviewers in parallel, then merge what they find.
 
 The argument is `$ARGUMENTS`.
 
-- If it is a pull request number `<n>`, the diff command is `gh pr diff <n>`.
-- If it is empty, the diff command is `git diff main...HEAD`.
+- If it is a pull request number (digits only, `^[0-9]+$`), the diff command is `gh pr diff <n>`.
+- If it is empty, the diff command is `git diff main...HEAD`, or `git diff origin/main...HEAD` when there is no local `main`.
+- Anything else: stop and say the argument must be a pull request number or nothing. Never put it in a command.
 
 Do not fetch the diff yourself; each reviewer runs the command.
 
