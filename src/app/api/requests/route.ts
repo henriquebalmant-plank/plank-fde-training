@@ -22,19 +22,18 @@ export async function GET() {
 
 export async function POST(request: Request) {
   // Reject an oversized body before reading it. The header can be missing
-  // (chunked uploads), so check the text's size again once it is read.
+  // or wrong (chunked uploads), so the read itself also stops at the limit.
   const header = request.headers.get("content-length");
   if (header !== null) {
-    const declared = Number(header);
-    if (!Number.isInteger(declared) || declared < 0) {
+    if (!/^\d+$/.test(header)) {
       const body: ErrorResponse = { error: "Invalid Content-Length." };
       return Response.json(body, { status: 400 });
     }
-    if (declared > MAX_BODY_BYTES) return tooLarge();
+    if (Number(header) > MAX_BODY_BYTES) return tooLarge();
   }
 
-  const text = await request.text();
-  if (Buffer.byteLength(text) > MAX_BODY_BYTES) return tooLarge();
+  const text = await readBody(request, MAX_BODY_BYTES);
+  if (text === null) return tooLarge();
 
   let input: unknown;
   try {
@@ -57,6 +56,28 @@ export async function POST(request: Request) {
 
   const body: CreatedResponse = { request: result.request };
   return Response.json(body, { status: 201 });
+}
+
+/**
+ * Reads the body as UTF-8 text, giving up (and returning null) as soon as it
+ * passes `limit` bytes, so an oversized upload is never held in memory whole.
+ */
+async function readBody(request: Request, limit: number) {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 function tooLarge() {

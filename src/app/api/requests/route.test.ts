@@ -136,6 +136,38 @@ describe("POST /api/requests", () => {
     expect(await list()).toEqual([]);
   });
 
+  test("stops reading a body that passes 10 KB without a Content-Length", async () => {
+    let pulled = 0;
+    const chunk = new TextEncoder().encode("x".repeat(4096));
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(chunk);
+      },
+    });
+
+    const response = await POST(
+      // Node needs duplex: "half" to send a streamed body; the DOM types
+      // in TypeScript do not know the option yet.
+      new Request(url, {
+        method: "POST",
+        body: stream,
+        duplex: "half",
+      } as RequestInit & { duplex: "half" }),
+    );
+
+    expect(response.status).toBe(413);
+    expect(pulled).toBeLessThan(10);
+  });
+
+  test("rejects an empty Content-Length", async () => {
+    const response = await post(JSON.stringify(valid), {
+      "Content-Length": "",
+    });
+
+    expect(response.status).toBe(400);
+  });
+
   test("rejects a body over 10 KB with 413", async () => {
     const body = JSON.stringify({ ...valid, details: "x".repeat(11 * 1024) });
     const response = await post(body, {
