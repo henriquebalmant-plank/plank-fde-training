@@ -4,14 +4,15 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 
 ## Commands
 
-| Command          | What it does                                                      |
-| ---------------- | ----------------------------------------------------------------- |
-| `pnpm dev`       | Start the dev server at http://localhost:3000                     |
-| `pnpm check`     | Lint, format check, typecheck, build. CI runs this; it must pass. |
-| `pnpm lint`      | ESLint, failing on any warning (`--max-warnings 0`)               |
-| `pnpm format`    | Format every file with Prettier                                   |
-| `pnpm typecheck` | `next typegen && tsc --noEmit`                                    |
-| `pnpm build`     | Production build                                                  |
+| Command          | What it does                                                                |
+| ---------------- | --------------------------------------------------------------------------- |
+| `pnpm dev`       | Start the dev server at http://localhost:3000                               |
+| `pnpm check`     | Lint, format check, typecheck, test, build. CI runs this; it must pass.     |
+| `pnpm lint`      | ESLint, failing on any warning (`--max-warnings 0`)                         |
+| `pnpm format`    | Format every file with Prettier                                             |
+| `pnpm typecheck` | `next typegen && tsc --noEmit`                                              |
+| `pnpm test`      | Vitest, once (`vitest run`). Tests sit beside their file as `name.test.tsx` |
+| `pnpm build`     | Production build                                                            |
 
 Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pnpm format`, because shadcn writes files without semicolons.
 
