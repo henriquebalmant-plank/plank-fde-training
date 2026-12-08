@@ -9,7 +9,13 @@ export function SiteHeader() {
         <Link href="/" className="text-base font-semibold tracking-tight">
           WorkBot
         </Link>
-        <nav>
+        <nav className="flex gap-1">
+          <Link
+            href="/admin"
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            Admin
+          </Link>
           <Link
             href="/settings"
             className={buttonVariants({ variant: "ghost", size: "sm" })}

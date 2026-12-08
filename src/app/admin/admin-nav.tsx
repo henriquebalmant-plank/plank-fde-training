@@ -1,0 +1,42 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "cn";
+
+import { buttonVariants } from "@/components/ui/button";
+
+// One line per admin page.
+const items = [{ href: "/admin", label: "Overview" }];
+
+// The console root is current only on itself; any other item is also
+// current on the pages below it.
+function isCurrent(pathname: string, href: string) {
+  if (pathname === href) return true;
+  return href !== "/admin" && pathname.startsWith(`${href}/`);
+}
+
+export function AdminNav() {
+  const pathname = usePathname();
+
+  return (
+    <nav aria-label="Admin">
+      <ul className="flex gap-1 md:flex-col">
+        {items.map(({ href, label }) => (
+          <li key={href}>
+            <Link
+              href={href}
+              aria-current={isCurrent(pathname, href) ? "page" : undefined}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "sm" }),
+                "w-full justify-start text-muted-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground",
+              )}
+            >
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
