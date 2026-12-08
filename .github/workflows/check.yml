@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   check:
-    name: Lint, format, typecheck, build
+    name: Lint, format, typecheck, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
