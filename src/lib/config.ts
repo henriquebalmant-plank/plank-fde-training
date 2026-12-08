@@ -2,25 +2,27 @@ import "server-only";
 
 // The only module that reads process.env (see AGENTS.md). Each variable is
 // read by its literal name and validated when this module first loads. A bad
-// value throws, so every request that depends on it (including /api/health)
-// fails loudly with a 500 instead of running on wrong config.
+// value throws. Pages prerendered at build time (such as /settings) load this
+// module, so a bad value fails `next build` and the deploy never goes out.
 //
 // Vercel sets both variables on every build and deployment. On your machine
 // they are unset, and the fallbacks below apply.
 
-const ENVIRONMENTS = ["production", "preview", "development", "local"] as const;
-
-export type Environment = (typeof ENVIRONMENTS)[number];
+// The values Vercel sets. "local" is only the fallback when VERCEL_ENV is
+// unset, never a value to set by hand.
+const VERCEL_ENVIRONMENTS = ["production", "preview", "development"] as const;
 
 const LOCAL = "local";
 
+export type Environment = (typeof VERCEL_ENVIRONMENTS)[number] | typeof LOCAL;
+
 function parseEnvironment(value: string | undefined): Environment {
   if (value === undefined || value === "") return LOCAL;
-  if ((ENVIRONMENTS as readonly string[]).includes(value)) {
+  if ((VERCEL_ENVIRONMENTS as readonly string[]).includes(value)) {
     return value as Environment;
   }
   throw new Error(
-    `Invalid VERCEL_ENV "${value}": expected one of ${ENVIRONMENTS.join(", ")}.`,
+    `Invalid VERCEL_ENV "${value}": expected one of ${VERCEL_ENVIRONMENTS.join(", ")}, or unset on your machine.`,
   );
 }
 
