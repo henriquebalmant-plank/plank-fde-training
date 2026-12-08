@@ -6,6 +6,7 @@ import type { z } from "zod";
 import {
   NewRequestSchema,
   type NewRequestInput,
+  type RequestFilter,
   type WorkRequest,
 } from "@/lib/request-model";
 
@@ -49,10 +50,17 @@ export async function createRequest(
   return { success: true, request };
 }
 
-/** Every request, newest first. */
-export async function listRequests(): Promise<WorkRequest[]> {
+/** Every request matching the filter (all of them by default), newest first. */
+export async function listRequests(
+  filter: RequestFilter = {},
+): Promise<WorkRequest[]> {
   // Mark this as request-time data, so a page that lists requests prerenders
   // its Suspense fallback instead of a list frozen at build time.
   await io();
-  return [...allRequests()];
+  const { team, status } = filter;
+  return allRequests().filter(
+    (request) =>
+      (!team || request.team === team) &&
+      (!status || request.status === status),
+  );
 }
