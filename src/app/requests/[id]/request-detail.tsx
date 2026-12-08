@@ -1,0 +1,54 @@
+import { Badge } from "@/components/ui/badge";
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  TEAM_LABELS,
+  type WorkRequest,
+} from "@/lib/request-model";
+
+import { PRIORITY_BADGE, STATUS_BADGE } from "../request-badges";
+
+// UTC so the date doesn't depend on the server's time zone.
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
+export function RequestDetail({ request }: { request: WorkRequest }) {
+  return (
+    <article className="flex flex-col gap-6">
+      <header className="flex flex-col gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {request.title}
+        </h1>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Badge variant="outline">{TEAM_LABELS[request.team]}</Badge>
+          <Badge variant={PRIORITY_BADGE[request.priority]}>
+            {PRIORITY_LABELS[request.priority]}
+          </Badge>
+          <Badge variant={STATUS_BADGE[request.status]}>
+            {STATUS_LABELS[request.status]}
+          </Badge>
+          <span className="text-muted-foreground">
+            Created{" "}
+            <time dateTime={request.createdAt}>
+              {dateFormat.format(new Date(request.createdAt))}
+            </time>
+          </span>
+        </div>
+      </header>
+
+      <p className="whitespace-pre-wrap">{request.details}</p>
+
+      {/* WB-13 adds the status buttons here. */}
+      <section aria-label="Status" className="border-t pt-6">
+        <h2 className="text-sm font-medium text-muted-foreground">Status</h2>
+        <p className="mt-2">
+          <Badge variant={STATUS_BADGE[request.status]}>
+            {STATUS_LABELS[request.status]}
+          </Badge>
+        </p>
+      </section>
+    </article>
+  );
+}

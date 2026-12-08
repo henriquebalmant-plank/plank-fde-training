@@ -44,6 +44,14 @@ describe("RequestsTable", () => {
     expect(html).not.toContain("No requests yet.");
   });
 
+  test("links each title to its request page", () => {
+    const html = renderToStaticMarkup(<RequestsTable requests={requests} />);
+
+    for (const request of requests) {
+      expect(html).toContain(`href="/requests/${request.id}"`);
+    }
+  });
+
   test("shows the empty state, linking to the intake form, when given no requests", () => {
     const html = renderToStaticMarkup(<RequestsTable requests={[]} />);
 
