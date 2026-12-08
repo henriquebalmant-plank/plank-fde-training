@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, test } from "vitest";
+
+import { WorkRequestSchema } from "@/lib/request-model";
+import {
+  MAX_STORED_REQUESTS,
+  createRequest,
+  listRequests,
+} from "@/lib/requests";
+
+const valid = {
+  title: "New laptop",
+  details: "My laptop no longer charges.",
+  team: "operations",
+  priority: "high",
+};
+
+beforeEach(() => {
+  // Start every test with an empty store.
+  delete (globalThis as { __workbotRequests?: unknown }).__workbotRequests;
+});
+
+describe("createRequest", () => {
+  test("trims the title and details", async () => {
+    const result = await createRequest({
+      ...valid,
+      title: "  New laptop  ",
+      details: "\n My laptop no longer charges. \t",
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.request.title).toBe("New laptop");
+    expect(result.request.details).toBe("My laptop no longer charges.");
+  });
+
+  test("adds an id, a creation time and status open", async () => {
+    const result = await createRequest(valid);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(WorkRequestSchema.parse(result.request)).toEqual(result.request);
+    expect(result.request.status).toBe("open");
+  });
+
+  test("defaults the priority to medium when it is left out", async () => {
+    const result = await createRequest({ ...valid, priority: undefined });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.request.priority).toBe("medium");
+  });
+
+  test("rejects a title or details that is empty after trimming", async () => {
+    const result = await createRequest({ ...valid, title: "   ", details: "" });
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    const fields = result.error.issues.map((issue) => issue.path[0]);
+    expect(fields).toEqual(["title", "details"]);
+  });
+
+  test("rejects an unknown team or priority", async () => {
+    const result = await createRequest({
+      ...valid,
+      team: "legal",
+      priority: "whenever",
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+    const fields = result.error.issues.map((issue) => issue.path[0]);
+    expect(fields).toEqual(["team", "priority"]);
+  });
+
+  test("stores nothing when the input is invalid", async () => {
+    await createRequest({ ...valid, title: "" });
+
+    expect(await listRequests()).toEqual([]);
+  });
+});
+
+describe("listRequests", () => {
+  test("returns requests newest first", async () => {
+    await createRequest({ ...valid, title: "First" });
+    await createRequest({ ...valid, title: "Second" });
+
+    const titles = (await listRequests()).map((request) => request.title);
+    expect(titles).toEqual(["Second", "First"]);
+  });
+
+  test("keeps at most MAX_STORED_REQUESTS, dropping the oldest", async () => {
+    for (let i = 0; i <= MAX_STORED_REQUESTS; i++) {
+      await createRequest({ ...valid, title: `Request ${i}` });
+    }
+
+    const requests = await listRequests();
+    expect(requests).toHaveLength(MAX_STORED_REQUESTS);
+    expect(requests[0].title).toBe(`Request ${MAX_STORED_REQUESTS}`);
+    expect(requests.at(-1)?.title).toBe("Request 1");
+  });
+
+  test("returns a copy, so callers cannot change the store", async () => {
+    await createRequest(valid);
+
+    (await listRequests()).pop();
+    expect(await listRequests()).toHaveLength(1);
+  });
+});
