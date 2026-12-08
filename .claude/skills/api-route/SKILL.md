@@ -14,13 +14,14 @@ Existing routes:
 
 ## Steps
 
-1. Read `AGENTS.md`, then `src/app/api/health/route.ts` as the pattern for a route in this project, and `node_modules/next/dist/docs/app/api-reference/file-conventions/route.md` for this Next.js version's route handler API. If `src/app/api/$0/` already exists, stop and say so.
+1. Check the route name: it must match `^[a-z0-9][a-z0-9-]*$` (lowercase letters, digits and hyphens). If it does not, stop and say so, because the name becomes a folder path and part of shell commands. Then read `AGENTS.md`, then `src/app/api/health/route.ts` as the pattern for a route in this project, and `node_modules/next/dist/docs/app/api-reference/file-conventions/route.md` for this Next.js version's route handler API. If `src/app/api/$0/` already exists, stop and say so.
 2. Write `src/app/api/$0/types.ts`:
    - For each method, a Zod schema for its input (`<Method>RequestSchema`: the JSON body for POST, PUT and PATCH; the query string for GET and DELETE) and for its success response (`<Method>ResponseSchema`), with `import { z } from "zod"`.
    - Export the inferred types: `export type <Method>Request = z.infer<typeof <Method>RequestSchema>`, and the same for responses.
    - An `ErrorResponse` type: `{ error: string; issues?: z.core.$ZodIssue[] }`.
+   - Client code must import from this file with `import type` only, so Zod stays out of the browser bundle.
 3. Write `src/app/api/$0/route.ts` with one exported async function per method, taking `request: Request`:
-   - Read the input: `await request.json()` for a body (an unparseable body is invalid input), or `Object.fromEntries(new URL(request.url).searchParams)` for a query string. Validate with `safeParse`.
+   - Read the input: `await request.json()` for a body (an unparseable body is invalid input), or `Object.fromEntries(new URL(request.url).searchParams)` for a query string (it keeps only the last value of a repeated key; use `searchParams.getAll` for array fields). Validate with `safeParse`.
    - Answer with `Response.json(...)` and these statuses: **400** with `{ error, issues }` for invalid input, **404** when the resource the request names does not exist, **409** when the request conflicts with the current state (a duplicate, or a stale version). Return 404 and 409 only where the route has such a resource or state; an echo or calculation route has neither. Let unexpected errors throw, so Next.js answers 500.
    - Type each success body as the inferred response type.
    - Never read `process.env` here; import from `@/lib/config` if the route needs configuration.
