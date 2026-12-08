@@ -1,0 +1,79 @@
+import Link from "next/link";
+
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  TEAM_LABELS,
+  type WorkRequest,
+} from "@/lib/request-model";
+
+import { PRIORITY_BADGE, STATUS_BADGE } from "./request-badges";
+
+// UTC so the date doesn't depend on the server's time zone.
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
+export function RequestsTable({ requests }: { requests: WorkRequest[] }) {
+  if (requests.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed px-6 py-12 text-center">
+        <p className="text-muted-foreground">No requests yet.</p>
+        <Link
+          href="/requests/new"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          File the first request
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Title</TableHead>
+          <TableHead>Team</TableHead>
+          <TableHead>Priority</TableHead>
+          <TableHead>Status</TableHead>
+          <TableHead>Created</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {requests.map((request) => (
+          <TableRow key={request.id}>
+            <TableCell className="font-medium">{request.title}</TableCell>
+            <TableCell>{TEAM_LABELS[request.team]}</TableCell>
+            <TableCell>
+              <Badge variant={PRIORITY_BADGE[request.priority]}>
+                {PRIORITY_LABELS[request.priority]}
+              </Badge>
+            </TableCell>
+            <TableCell>
+              <Badge variant={STATUS_BADGE[request.status]}>
+                {STATUS_LABELS[request.status]}
+              </Badge>
+            </TableCell>
+            <TableCell>
+              <time dateTime={request.createdAt}>
+                {dateFormat.format(new Date(request.createdAt))}
+              </time>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
