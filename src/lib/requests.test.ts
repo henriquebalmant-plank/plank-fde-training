@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { WorkRequestSchema } from "@/lib/request-model";
-import { createRequest, listRequests } from "@/lib/requests";
+import {
+  MAX_STORED_REQUESTS,
+  createRequest,
+  listRequests,
+} from "@/lib/requests";
 
 const valid = {
   title: "New laptop",
@@ -82,6 +86,17 @@ describe("listRequests", () => {
 
     const titles = (await listRequests()).map((request) => request.title);
     expect(titles).toEqual(["Second", "First"]);
+  });
+
+  test("keeps at most MAX_STORED_REQUESTS, dropping the oldest", async () => {
+    for (let i = 0; i <= MAX_STORED_REQUESTS; i++) {
+      await createRequest({ ...valid, title: `Request ${i}` });
+    }
+
+    const requests = await listRequests();
+    expect(requests).toHaveLength(MAX_STORED_REQUESTS);
+    expect(requests[0].title).toBe(`Request ${MAX_STORED_REQUESTS}`);
+    expect(requests.at(-1)?.title).toBe("Request 1");
   });
 
   test("returns a copy, so callers cannot change the store", async () => {

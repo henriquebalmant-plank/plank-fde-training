@@ -7,7 +7,10 @@ import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 
 // One line per admin page.
-const items = [{ href: "/admin", label: "Overview" }];
+const items = [
+  { href: "/admin", label: "Overview" },
+  { href: "/admin/settings", label: "Settings" },
+];
 
 // The console root is current only on itself; any other item is also
 // current on the pages below it.

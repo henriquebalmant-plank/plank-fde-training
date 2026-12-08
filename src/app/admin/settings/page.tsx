@@ -32,7 +32,7 @@ const environmentBadge: Record<
 // so the values shown always match the deployment serving the page.
 export default function SettingsPage() {
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6">
+    <div className="max-w-2xl">
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
 
       <Card className="mt-6">
@@ -58,6 +58,6 @@ export default function SettingsPage() {
           </dl>
         </CardContent>
       </Card>
-    </main>
+    </div>
   );
 }
