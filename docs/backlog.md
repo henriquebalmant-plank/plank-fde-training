@@ -1,6 +1,6 @@
 # WorkBot backlog
 
-A copy of the Linear backlog (team **WB**) for Days 3 to 5 of the course. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+A copy of the Linear backlog (team **WB**) for Days 3 to 5 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
 
 | Ticket | Title                                        | Size | Day | Status  |
 | ------ | -------------------------------------------- | ---- | --- | ------- |
@@ -8,13 +8,13 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 5 of the course. Linear
 | WB-2   | Config module and `/api/health`              | S    | 1   | Done    |
 | WB-3   | App shell: header, footer, home and 404      | S    | 1   | Done    |
 | WB-4   | Settings page with environment and commit    | S    | 1   | Done    |
-| WB-5   | Request data model                           | S    | 3   | Todo    |
-| WB-6   | Request intake form                          | M    | 3   | Todo    |
-| WB-7   | Requests list                                | M    | 3   | Todo    |
-| WB-8   | Requests API                                 | S    | 3   | Todo    |
-| WB-9   | Admin console shell                          | S    | 3   | Todo    |
-| WB-10  | Admin overview                               | S    | 3   | Todo    |
-| WB-11  | Move settings into the admin console         | S    | 3   | Todo    |
+| WB-5   | Request data model                           | S    | 3   | Done    |
+| WB-6   | Request intake form                          | M    | 3   | Done    |
+| WB-7   | Requests list                                | M    | 3   | Done    |
+| WB-8   | Requests API                                 | S    | 3   | Done    |
+| WB-9   | Admin console shell                          | S    | 3   | Done    |
+| WB-10  | Admin overview                               | S    | 3   | Done    |
+| WB-11  | Move settings into the admin console         | S    | 3   | Done    |
 | WB-12  | Request detail page                          | S    | 4   | Backlog |
 | WB-13  | Change a request's status                    | M    | 4   | Backlog |
 | WB-14  | Filter the requests list                     | S    | 4   | Backlog |
@@ -24,6 +24,7 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 5 of the course. Linear
 | WB-18  | Read-only database MCP server                | M    | 5   | Backlog |
 | WB-19  | Track the intake funnel in PostHog           | M    | 5   | Backlog |
 | WB-20  | PostHog MCP server                           | M    | 5   | Backlog |
+| WB-21  | Require sign-in for the admin console        | M    | -   | Backlog |
 
 ## Acceptance criteria
 
@@ -140,6 +141,7 @@ Design: pending (no Figma frame yet).
 - Requests are stored in Postgres and survive a restart of the app.
 - Tests run against an in-memory database.
 - `/api/health` checks the database and returns 503 when it is unreachable.
+- A request filed on the production form shows up in `/requests`, `GET /api/requests` and the admin counts. (On Day 3 it did not: each Vercel route has its own in-memory list.)
 
 ### WB-18: Read-only database MCP server
 
@@ -158,3 +160,14 @@ Design: pending (no Figma frame yet).
 - An MCP server offers `get-events`, `get-event-definitions` and `check-event-fired`.
 - Tests use a fake `fetch` and check the URLs built and the shape returned.
 - Claude Code reports which funnel events fired, with their properties.
+
+### WB-21: Require sign-in for the admin console
+
+- Visiting any `/admin` page without signing in redirects to a sign-in page.
+- Admin Server Actions and admin data reads check the signed-in user again, not only the page.
+- `POST /api/requests` and status changes (WB-13) require a signed-in user.
+- The header shows the Admin link only to users who may use it.
+- `POST /api/requests` and the intake form are rate-limited per user, and `POST /api/requests` requires `Content-Type: application/json`.
+- `/requests` and `GET /api/requests` show a signed-in user only the requests they may see.
+
+Raised in review of #27 (WB-9), #28 (WB-7) and #30 (WB-8); WorkBot has no sign-in yet.
