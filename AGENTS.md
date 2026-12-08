@@ -24,7 +24,7 @@ Claude Code tools live in `.claude/`: the skills `/component <Name>`, `/api-rout
 - Review your own diff (`git diff origin/main...HEAD`) right after the change works locally, in the same pass, before opening the pull request. Fix what you find, then run `pnpm check` again. The user may also run `/codex:review --wait --base origin/main --scope branch` for a second opinion; agents can't start it, and nothing waits on it.
 - Ask the user before opening any pull request and before merging any pull request. Each one needs its own yes; an earlier approval doesn't carry over.
 - Open pull requests with exactly `gh pr create --fill`, so the title and body come from the commits. Write commit messages with that in mind.
-- Merge only after the pull request's `Lint, format, typecheck, build` job and the Vercel build have both run and passed. No failures yet is not a pass: if a check hasn't started (for example during a GitHub Actions outage), wait or ask the user.
+- Merge only after the pull request's `Lint, format, typecheck, test, build` job and the Vercel build have both run and passed. No failures yet is not a pass: if a check hasn't started (for example during a GitHub Actions outage), wait or ask the user.
 - Record the time from creating the branch to merging in the pull request's description.
 
 ## Conventions every change must follow
