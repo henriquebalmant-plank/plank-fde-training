@@ -1,0 +1,160 @@
+# WorkBot backlog
+
+A copy of the Linear backlog (team **WB**) for Days 3 to 5 of the course. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+
+| Ticket | Title                                        | Size | Day | Status  |
+| ------ | -------------------------------------------- | ---- | --- | ------- |
+| WB-1   | Project scaffold with a `pnpm check` CI gate | M    | 1   | Done    |
+| WB-2   | Config module and `/api/health`              | S    | 1   | Done    |
+| WB-3   | App shell: header, footer, home and 404      | S    | 1   | Done    |
+| WB-4   | Settings page with environment and commit    | S    | 1   | Done    |
+| WB-5   | Request data model                           | S    | 3   | Todo    |
+| WB-6   | Request intake form                          | M    | 3   | Todo    |
+| WB-7   | Requests list                                | M    | 3   | Todo    |
+| WB-8   | Requests API                                 | S    | 3   | Todo    |
+| WB-9   | Admin console shell                          | S    | 3   | Todo    |
+| WB-10  | Admin overview                               | S    | 3   | Todo    |
+| WB-11  | Move settings into the admin console         | S    | 3   | Todo    |
+| WB-12  | Request detail page                          | S    | 4   | Backlog |
+| WB-13  | Change a request's status                    | M    | 4   | Backlog |
+| WB-14  | Filter the requests list                     | S    | 4   | Backlog |
+| WB-15  | Company policies from Markdown files         | M    | 4   | Backlog |
+| WB-16  | Public site as a second app                  | M    | 4   | Backlog |
+| WB-17  | Store requests in Postgres                   | M    | 5   | Backlog |
+| WB-18  | Read-only database MCP server                | M    | 5   | Backlog |
+| WB-19  | Track the intake funnel in PostHog           | M    | 5   | Backlog |
+| WB-20  | PostHog MCP server                           | M    | 5   | Backlog |
+
+## Acceptance criteria
+
+### WB-1: Project scaffold with a `pnpm check` CI gate
+
+- The app is Next.js with TypeScript, Tailwind CSS and shadcn/ui, managed with pnpm.
+- `pnpm check` runs lint, format check, typecheck, tests and build.
+- A GitHub Actions job runs `pnpm check` on every pull request and on `main`.
+- Every merge to `main` deploys to Vercel production.
+
+### WB-2: Config module and `/api/health`
+
+- `src/lib/config.ts` is the only module that reads `process.env`, and it throws on an invalid value.
+- `GET /api/health` returns `{ status: "ok", commit }` with `Cache-Control: no-store`.
+- `pnpm build` lists `/api/health` as dynamic, so it answers from the running server.
+
+### WB-3: App shell: header, footer, home and 404
+
+- Every page shows a header with the WorkBot name linking to `/`, and a footer.
+- The home page says what WorkBot is.
+- An unknown address shows a branded 404 page.
+
+### WB-4: Settings page with environment and commit
+
+- `/settings` shows the environment and the deployed commit from `config`.
+- The header links to it.
+- Locally it shows `local` for both.
+
+### WB-5: Request data model
+
+- A Zod schema defines a request: title, details, team and priority; title and details are trimmed, and empty ones are rejected.
+- The request type is inferred from the schema, not written by hand.
+- `createRequest` adds a request with an id, a creation time and status `open`; `listRequests` returns them newest first.
+- Unit tests cover trimming, defaults and rejection.
+
+### WB-6: Request intake form
+
+- `/requests/new` has a form with title, details, team and priority, using shadcn/ui Input, Textarea and NativeSelect.
+- A Server Action validates with the WB-5 schema and shows each field's error beside it.
+- A valid submission redirects to `/requests`, and the form works without JavaScript.
+
+Design: pending (no Figma frame yet).
+
+### WB-7: Requests list
+
+- `/requests` shows a table of requests with priority and status badges.
+- With no requests it shows an empty state.
+- A button opens the intake form, and the header links to the list.
+
+Design: pending (no Figma frame yet).
+
+### WB-8: Requests API
+
+- `GET /api/requests` returns the list; `POST /api/requests` creates a request.
+- Both validate with the WB-5 schema and return 400 with field errors on bad input.
+- Tests call the exported handlers with a `Request` and parse every response through a response schema.
+
+### WB-9: Admin console shell
+
+- `/admin` has a layout with side navigation for the admin pages.
+- The current page is marked in the navigation.
+- The header links to the admin console.
+
+Design: pending (no Figma frame yet).
+
+### WB-10: Admin overview
+
+- `/admin` shows one card per status with its count of requests.
+- It lists the 5 latest requests.
+- A request filed on the form changes the counts.
+
+Design: pending (no Figma frame yet).
+
+### WB-11: Move settings into the admin console
+
+- The settings page lives at `/admin/settings`, inside the admin layout.
+- `/settings` redirects to `/admin/settings`.
+- Every link to settings points to the new address.
+
+### WB-12: Request detail page
+
+- `/requests/<id>` shows the full request with team, priority and status badges.
+- An unknown id returns a 404.
+- Each title in the list links to its page.
+
+Design: pending (no Figma frame yet).
+
+### WB-13: Change a request's status
+
+- The detail page has one button for each other status.
+- Each button runs a Server Action that checks the status against the schema before writing.
+- The page shows the new status right after the change.
+
+### WB-14: Filter the requests list
+
+- `/requests?team=&status=` filters the list, with filter links shown as rows.
+- An unknown value, such as `?team=legal`, shows the unfiltered list instead of an error.
+- The filters can be combined.
+
+### WB-15: Company policies from Markdown files
+
+- 8 policies, such as expenses and travel, live as Markdown files with front matter, each owned by a team.
+- `/policies` lists them, and `/policies/<slug>` renders one, prerendered at build time.
+- The policy reader validates front matter and rejects any path that is not a slug, such as `../package`.
+
+### WB-16: Public site as a second app
+
+- A second Next.js app lives in `site/` as the pnpm workspace package `workbot-site`, served on port 3001.
+- Its landing page states the product in one sentence and lists 3 capabilities.
+- The root `pnpm check` also checks and builds the site.
+
+### WB-17: Store requests in Postgres
+
+- Requests are stored in Postgres and survive a restart of the app.
+- Tests run against an in-memory database.
+- `/api/health` checks the database and returns 503 when it is unreachable.
+
+### WB-18: Read-only database MCP server
+
+- An MCP server offers `query`, `schema` and `describe-table` tools and a `db://tables` resource.
+- Read-only access is enforced by the database connection, not by the prompt.
+- An in-process test calls each tool, and Claude Code answers a data question through it.
+
+### WB-19: Track the intake funnel in PostHog
+
+- Four events are tracked: `request_form_viewed`, `request_submitted`, `request_viewed` and `request_status_changed`.
+- The three events after the form carry the request id.
+- No event carries personal data, and tracking is off when no PostHog key is set.
+
+### WB-20: PostHog MCP server
+
+- An MCP server offers `get-events`, `get-event-definitions` and `check-event-fired`.
+- Tests use a fake `fetch` and check the URLs built and the shape returned.
+- Claude Code reports which funnel events fired, with their properties.
