@@ -20,7 +20,7 @@ The root `pnpm check` runs this check last, and the root Prettier formats `site/
 
 ## Environment
 
-`WORKBOT_APP_URL` is the URL of the app the site links to (default http://localhost:3000). Document new variables in `site/.env.example`; keep real values in `site/.env.local`.
+`WORKBOT_APP_URL` is the URL of the app the site links to (default http://localhost:3000). The landing page is prerendered, so the value is fixed when `next build` runs: set it in the build environment of any deploy. Changing it only at runtime has no effect. Document new variables in `site/.env.example`; keep real values in `site/.env.local`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
