@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
-import { requestExists } from "@/lib/requests";
 import { isVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
 
 // Proxy does two jobs on every page request:
@@ -72,7 +71,13 @@ async function isMissing(pathname: string): Promise<boolean> {
   // A trailing slash (/requests/) is the list page, not a detail path.
   if (id === "") return false;
   if (section === "policies") return !policySlugs.has(id);
-  if (section === "requests") return id !== "new" && !(await requestExists(id));
+  if (section === "requests") {
+    if (id === "new") return false;
+    // Loaded only here, so Proxy on any other page never loads the database
+    // client, even on a cold start.
+    const { requestExists } = await import("@/lib/requests");
+    return !(await requestExists(id));
+  }
   return false;
 }
 

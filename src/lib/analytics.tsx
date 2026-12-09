@@ -2,6 +2,7 @@ import "server-only";
 
 import { io } from "next/cache";
 import { cookies, headers } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 
 import { config } from "@/lib/config";
@@ -37,6 +38,24 @@ export async function track(
   const { key, host } = config.posthog;
   if (!key) return;
 
+  try {
+    await schedule(event, properties, key, host);
+  } catch (error) {
+    // Next.js's own control-flow errors must pass through.
+    unstable_rethrow(error);
+    // Tracking runs after the action has saved its change, so a failure here
+    // must not turn a saved change into an error for the person.
+    console.error(`Tracking ${event} failed`, error);
+  }
+}
+
+/** Reads the visitor id, then queues the capture for after the response. */
+async function schedule(
+  event: FunnelEvent,
+  properties: EventProperties,
+  key: string,
+  host: string,
+): Promise<void> {
   const visitor = (await cookies()).get(VISITOR_COOKIE)?.value;
   // The clock, random ids and after() itself are request-time values: under
   // Cache Components, io() keeps them out of a prerender.

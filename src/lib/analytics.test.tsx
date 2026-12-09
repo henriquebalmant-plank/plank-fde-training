@@ -108,6 +108,19 @@ describe("track", () => {
   });
 });
 
+test("logs instead of throwing when the visitor id cannot be read", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  cookieStore.get.mockImplementation(() => {
+    throw new Error("no request scope");
+  });
+
+  await expect(track("request_submitted")).resolves.toBeUndefined();
+
+  expect(after).not.toHaveBeenCalled();
+  expect(error).toHaveBeenCalledOnce();
+  error.mockRestore();
+});
+
 describe("Track", () => {
   test("tracks the event and renders nothing", async () => {
     const element = await Track({ event: "request_form_viewed" });
