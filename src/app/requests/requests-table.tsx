@@ -25,7 +25,30 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-export function RequestsTable({ requests }: { requests: WorkRequest[] }) {
+export function RequestsTable({
+  requests,
+  filtered = false,
+}: {
+  requests: WorkRequest[];
+  /** Whether a filter is applied, which changes what an empty list says. */
+  filtered?: boolean;
+}) {
+  if (requests.length === 0 && filtered) {
+    return (
+      <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed px-6 py-12 text-center">
+        <p className="text-muted-foreground">
+          No requests match these filters.
+        </p>
+        <Link
+          href="/requests"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          Clear filters
+        </Link>
+      </div>
+    );
+  }
+
   if (requests.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed px-6 py-12 text-center">

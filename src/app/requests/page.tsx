@@ -3,8 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
+import { RequestFilterSchema } from "@/lib/request-model";
 import { listRequests } from "@/lib/requests";
 
+import { RequestFilters } from "./request-filters";
 import { RequestsTable } from "./requests-table";
 
 export const metadata: Metadata = {
@@ -12,10 +14,10 @@ export const metadata: Metadata = {
   description: "Every work request filed in WorkBot, newest first.",
 };
 
-// The heading and button are in the static shell. The list is read per
-// request: listRequests() awaits io(), so the prerender stops at the Suspense
-// boundary and ships its fallback instead.
-export default function RequestsPage() {
+// The heading and button are in the static shell. The filters and list are
+// read per request: they await searchParams, and listRequests() awaits io(),
+// so the prerender stops at the Suspense boundary and ships its fallback.
+export default function RequestsPage({ searchParams }: PageProps<"/requests">) {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
       <div className="flex items-center justify-between gap-4">
@@ -29,14 +31,26 @@ export default function RequestsPage() {
         <Suspense
           fallback={<p className="text-muted-foreground">Loading requests…</p>}
         >
-          <RequestList />
+          <FilteredRequestList searchParams={searchParams} />
         </Suspense>
       </div>
     </main>
   );
 }
 
-async function RequestList() {
-  const requests = await listRequests();
-  return <RequestsTable requests={requests} />;
+async function FilteredRequestList({
+  searchParams,
+}: Pick<PageProps<"/requests">, "searchParams">) {
+  // Unknown values parse to undefined, so a bad link shows the full list.
+  const filter = RequestFilterSchema.parse(await searchParams);
+  const requests = await listRequests(filter);
+  return (
+    <div className="flex flex-col gap-6">
+      <RequestFilters filter={filter} />
+      <RequestsTable
+        requests={requests}
+        filtered={Boolean(filter.team || filter.status)}
+      />
+    </div>
+  );
 }

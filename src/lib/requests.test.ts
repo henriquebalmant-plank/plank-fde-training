@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
-import { WorkRequestSchema } from "@/lib/request-model";
+import { WorkRequestSchema, type WorkRequest } from "@/lib/request-model";
 import {
   MAX_STORED_REQUESTS,
   createRequest,
@@ -106,6 +106,57 @@ describe("listRequests", () => {
 
     (await listRequests()).pop();
     expect(await listRequests()).toHaveLength(1);
+  });
+
+  describe("with a filter", () => {
+    // createRequest always stores status open, so seed the store directly.
+    function seed(requests: Pick<WorkRequest, "title" | "team" | "status">[]) {
+      (globalThis as { __workbotRequests?: WorkRequest[] }).__workbotRequests =
+        requests.map((request, i) => ({
+          ...request,
+          id: crypto.randomUUID(),
+          details: "Details.",
+          priority: "medium",
+          createdAt: new Date(Date.UTC(2026, 11, 8 - i)).toISOString(),
+        }));
+    }
+
+    beforeEach(() => {
+      seed([
+        { title: "Newest", team: "engineering", status: "open" },
+        { title: "Middle", team: "design", status: "done" },
+        { title: "Oldest", team: "engineering", status: "done" },
+      ]);
+    });
+
+    async function titles(filter: Parameters<typeof listRequests>[0]) {
+      return (await listRequests(filter)).map((request) => request.title);
+    }
+
+    test("an empty filter returns every request", async () => {
+      expect(await titles({})).toEqual(["Newest", "Middle", "Oldest"]);
+    });
+
+    test("filters by team, keeping newest first", async () => {
+      expect(await titles({ team: "engineering" })).toEqual([
+        "Newest",
+        "Oldest",
+      ]);
+    });
+
+    test("filters by status", async () => {
+      expect(await titles({ status: "done" })).toEqual(["Middle", "Oldest"]);
+    });
+
+    test("combines team and status", async () => {
+      expect(await titles({ team: "engineering", status: "done" })).toEqual([
+        "Oldest",
+      ]);
+    });
+
+    test("returns nothing when no request matches", async () => {
+      expect(await titles({ team: "finance" })).toEqual([]);
+    });
   });
 });
 
