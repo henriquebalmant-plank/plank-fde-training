@@ -43,7 +43,22 @@ export type Policy = PolicySummary & { body: string };
 
 /** Parses one policy file's text; throws a readable error on bad front matter. */
 export function parsePolicy(slug: string, source: string): Policy {
-  const { data, content } = matter(source);
+  // YAML only: gray-matter would otherwise run `---js` front matter as code.
+  const { data, content } = matter(source, {
+    language: "yaml",
+    engines: {
+      js: () => {
+        throw new Error(
+          `content/policies/${slug}.md: only YAML front matter is allowed`,
+        );
+      },
+      javascript: () => {
+        throw new Error(
+          `content/policies/${slug}.md: only YAML front matter is allowed`,
+        );
+      },
+    },
+  });
   const result = PolicyFrontMatterSchema.safeParse(data);
   if (!result.success) {
     const problems = result.error.issues

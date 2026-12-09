@@ -100,4 +100,9 @@ describe("parsePolicy", () => {
       /Invalid front matter in content\/policies\/snacks\.md: .*team: .*summary: .*updated: Use a YYYY-MM-DD date\./,
     );
   });
+
+  test("refuses JavaScript front matter instead of running it", () => {
+    const source = '---js\n{ title: "x" }\n---\nBody';
+    expect(() => parsePolicy("evil", source)).toThrow(/only YAML/);
+  });
 });
