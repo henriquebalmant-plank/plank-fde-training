@@ -2,31 +2,73 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
+import { VISITOR_COOKIE } from "@/lib/visitor";
 
-// With Cache Components a page sends its shell before a per-request
-// notFound() runs, so the status stays 200. Next.js says to check before
-// streaming starts, in Proxy: unmatched paths here answer a real 404.
-// Proxy runs apart from the pages and must not read shared globals such as
-// the in-memory request list, so it only rejects request ids that cannot
-// exist. Policies are known at build time, so any other slug gets a 404.
+// Proxy does two jobs on every page request:
+//
+// 1. It gives each browser an anonymous `visitor` id (a random UUID in an
+//    httpOnly cookie). Analytics uses it as PostHog's distinct_id, so a funnel
+//    can follow one browser without knowing who is using it.
+//
+// 2. With Cache Components a page sends its shell before a per-request
+//    notFound() runs, so the status stays 200. Next.js says to check before
+//    streaming starts, in Proxy: unmatched paths here answer a real 404.
+//    Proxy runs apart from the pages and must not read shared globals such as
+//    the in-memory request list, so it only rejects request ids that cannot
+//    exist. Policies are known at build time, so any other slug gets a 404.
 
 const RequestId = z.uuid();
 const policySlugs: ReadonlySet<string> = new Set(POLICY_SLUGS);
 
+/** A year: long enough to follow a browser through the funnel and back. */
+const VISITOR_MAX_AGE = 60 * 60 * 24 * 365;
+
 export function proxy(request: NextRequest) {
-  const [, section, id] = request.nextUrl.pathname.split("/");
-  if (section === "policies") {
-    return policySlugs.has(id) ? undefined : notFound(request);
+  const known = request.cookies.get(VISITOR_COOKIE)?.value;
+  const visitor = known ? undefined : crypto.randomUUID();
+
+  // Pages read the id with cookies() during this same request, so a new id
+  // also goes on the request that is forwarded to them.
+  let init: { request: { headers: Headers } } | undefined;
+  if (visitor) {
+    const headers = new Headers(request.headers);
+    const cookie = headers.get("cookie");
+    const pair = `${VISITOR_COOKIE}=${visitor}`;
+    headers.set("cookie", cookie ? `${cookie}; ${pair}` : pair);
+    init = { request: { headers } };
   }
-  if (id === "new" || RequestId.safeParse(id).success) return;
-  return notFound(request);
+
+  const response = cannotExist(request.nextUrl.pathname)
+    ? // Rewrites to a path no route serves, so Next.js renders the 404 page
+      // with status 404.
+      NextResponse.rewrite(new URL("/404-not-found", request.url), init)
+    : NextResponse.next(init);
+
+  if (visitor) {
+    response.cookies.set(VISITOR_COOKIE, visitor, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+      path: "/",
+      maxAge: VISITOR_MAX_AGE,
+    });
+  }
+  return response;
 }
 
-/** Rewrites to a path no route serves, so Next.js renders the 404 page with status 404. */
-function notFound(request: NextRequest) {
-  return NextResponse.rewrite(new URL("/404-not-found", request.url));
+/** True for a request or policy detail path that no record can answer. */
+function cannotExist(pathname: string): boolean {
+  const segments = pathname.split("/");
+  if (segments.length !== 3) return false;
+  const [, section, id] = segments;
+  if (section === "policies") return !policySlugs.has(id);
+  if (section === "requests") {
+    return id !== "new" && !RequestId.safeParse(id).success;
+  }
+  return false;
 }
 
 export const config = {
-  matcher: ["/requests/:id", "/policies/:slug"],
+  // Every page, but not API routes, Next.js assets or the favicon.
+  matcher: ["/((?!api|_next|icon\\.svg).*)"],
 };
