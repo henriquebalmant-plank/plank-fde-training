@@ -4,6 +4,7 @@ import { WorkRequestSchema } from "@/lib/request-model";
 import {
   MAX_STORED_REQUESTS,
   createRequest,
+  getRequest,
   listRequests,
 } from "@/lib/requests";
 
@@ -104,5 +105,21 @@ describe("listRequests", () => {
 
     (await listRequests()).pop();
     expect(await listRequests()).toHaveLength(1);
+  });
+});
+
+describe("getRequest", () => {
+  test("returns the request with that id", async () => {
+    await createRequest({ ...valid, title: "Other" });
+    const created = await createRequest(valid);
+    if (!created.success) throw new Error("createRequest failed");
+
+    expect(await getRequest(created.request.id)).toEqual(created.request);
+  });
+
+  test("returns undefined for an unknown id", async () => {
+    await createRequest(valid);
+
+    expect(await getRequest("no-such-id")).toBeUndefined();
   });
 });

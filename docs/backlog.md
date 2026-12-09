@@ -142,6 +142,7 @@ Design: pending (no Figma frame yet).
 - Tests run against an in-memory database.
 - `/api/health` checks the database and returns 503 when it is unreachable.
 - A request filed on the production form shows up in `/requests`, `GET /api/requests` and the admin counts. (On Day 3 it did not: each Vercel route has its own in-memory list.)
+- `/requests/<id>` for a well-formed id that does not exist returns status 404: `src/proxy.ts` looks the id up in the database. (WB-12's Proxy already returns 404 for malformed ids; it cannot read the in-memory list.)
 
 ### WB-18: Read-only database MCP server
 
