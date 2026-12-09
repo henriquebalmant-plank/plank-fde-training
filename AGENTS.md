@@ -18,7 +18,7 @@ Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pn
 
 Claude Code tools live in `.claude/`: the skills `/component <Name>`, `/api-route <name> [methods]`, `/pre-deploy` and `/pr-review [n]`; the reviewer subagents `bug-hunter`, `performance-reviewer` and `security-reviewer`, which `/pr-review` runs in parallel; and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
 
-Some folders have their own `CLAUDE.md` with rules for the files in them: `src/app/api/CLAUDE.md` for API routes. Read it before working there.
+Some folders have their own `CLAUDE.md` with rules for the files in them: `src/app/api/CLAUDE.md` for API routes, `content/policies/CLAUDE.md` for company policies. Read it before working there.
 
 ## Committing, pushing and pull requests
 
