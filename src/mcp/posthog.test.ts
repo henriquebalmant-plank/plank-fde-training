@@ -3,6 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EVENT_LIMIT,
+  MAX_MINUTES,
   posthogServer,
   stripPostHogProperties,
 } from "@/mcp/posthog";
@@ -136,6 +137,15 @@ describe("posthogServer", () => {
       const { isError, text } = await call(fetch, "get-events");
       expect(isError).toBe(true);
       expect(text).toContain("401");
+    });
+
+    it("refuses a time window longer than a year", async () => {
+      const { fetch, calls } = fakeFetch();
+      const { isError } = await call(fetch, "get-events", {
+        minutes: MAX_MINUTES + 1,
+      });
+      expect(isError).toBe(true);
+      expect(calls).toHaveLength(0);
     });
   });
 
