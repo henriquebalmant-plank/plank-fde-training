@@ -14,6 +14,8 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 | `pnpm test`      | Vitest, once (`vitest run`). Tests sit beside their file as `name.test.ts(x)` |
 | `pnpm build`     | Production build                                                              |
 
+`site/` is the public site: a second Next.js app, the pnpm workspace package `workbot-site`, on port 3001 (`pnpm --filter workbot-site dev`). `pnpm check` runs its check last; root `pnpm build` and `pnpm dev` still cover only the app. See `site/AGENTS.md`.
+
 Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pnpm format`, because shadcn writes files without semicolons.
 
 Claude Code tools live in `.claude/`: the skills `/component <Name>`, `/api-route <name> [methods]`, `/pre-deploy` and `/pr-review [n]`; the reviewer subagents `bug-hunter`, `performance-reviewer` and `security-reviewer`, which `/pr-review` runs in parallel; and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
