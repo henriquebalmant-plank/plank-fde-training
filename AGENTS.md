@@ -50,6 +50,17 @@ A Server Component renders on the server and sends no JavaScript to the browser.
 
 `src/lib/config.ts` is the only file that reads `process.env`. It starts with `import "server-only"`, reads each variable by its literal name, throws when it loads if a value is missing or invalid, and exports typed values on `config`, with fallbacks for running on your machine. Everything else imports from `@/lib/config`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
 
+## Cost policy
+
+I'm paying for this course myself, so keep costs at zero wherever the course allows.
+
+- Follow the course's instructions exactly; don't add features or services it doesn't ask for.
+- Prefer free tiers and the course's own fallbacks (leave optional keys like OpenAI, Brave and Voyage unset).
+- Before anything that costs money (a paid plan, cloud resources, paid API calls beyond live tests and evals), tell me the estimated cost and ask first.
+- Use the course's small model (claude-haiku-5-5) for live tests unless the day needs another.
+- Ask before installing any tool; use Homebrew for command-line tools.
+- After a day is verified, remind me to turn off anything that keeps billing (scheduled CI, Inngest Cloud functions, cloud resources).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
