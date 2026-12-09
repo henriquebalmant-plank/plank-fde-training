@@ -5,8 +5,9 @@ import "server-only";
 // value throws. Pages prerendered at build time (such as /admin/settings) load
 // this module, so a bad value fails `next build` and the deploy never goes out.
 //
-// Vercel sets both variables on every build and deployment. On your machine
-// they are unset, and the fallbacks below apply.
+// Vercel sets VERCEL_ENV and VERCEL_GIT_COMMIT_SHA on every build and
+// deployment. On your machine they are unset, and the fallbacks below apply.
+// The PostHog variables are optional everywhere.
 
 // The values Vercel sets. "local" is only the fallback when VERCEL_ENV is
 // unset, never a value to set by hand.
@@ -31,9 +32,44 @@ function shortCommit(value: string | undefined): string {
   return value.slice(0, 7);
 }
 
+// PostHog's US cloud, where this project lives. Set POSTHOG_HOST to use
+// another region (https://eu.i.posthog.com) or a self-hosted instance.
+const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
+
+/**
+ * The PostHog project key, or undefined when unset, which turns tracking off.
+ * Only a project key (phc_) can be set here: it can write events but not
+ * read them. The personal key (phx_) reads data and must never reach the app.
+ */
+function posthogKey(value: string | undefined): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (!value.startsWith("phc_")) {
+    throw new Error(
+      'Invalid POSTHOG_KEY: expected a PostHog project key starting with "phc_".',
+    );
+  }
+  return value;
+}
+
+function posthogHost(value: string | undefined): string {
+  if (value === undefined || value === "") return DEFAULT_POSTHOG_HOST;
+  if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) {
+    throw new Error(
+      `Invalid POSTHOG_HOST "${value}": expected an http(s) URL.`,
+    );
+  }
+  return value.replace(/\/+$/, "");
+}
+
 export const config = {
   /** Vercel environment the app runs in, or "local" on your machine. */
   environment: parseEnvironment(process.env.VERCEL_ENV),
   /** First 7 characters of the deployed commit SHA, or "local". */
   commit: shortCommit(process.env.VERCEL_GIT_COMMIT_SHA),
+  posthog: {
+    /** PostHog project key; analytics sends nothing when it is undefined. */
+    key: posthogKey(process.env.POSTHOG_KEY),
+    /** PostHog ingestion host, without a trailing slash. */
+    host: posthogHost(process.env.POSTHOG_HOST),
+  },
 } as const;

@@ -1,4 +1,7 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+
+import { Track } from "@/lib/analytics";
 
 import { RequestForm } from "./request-form";
 
@@ -8,6 +11,8 @@ export const metadata: Metadata = {
 };
 
 // The page itself is static; only the form below is a Client Component.
+// Track reads the visitor cookie, so it waits behind Suspense and the rest
+// of the page still prerenders.
 export default function NewRequestPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6">
@@ -16,6 +21,9 @@ export default function NewRequestPage() {
         Tell us what you need and which team should pick it up.
       </p>
       <RequestForm />
+      <Suspense fallback={null}>
+        <Track event="request_form_viewed" />
+      </Suspense>
     </main>
   );
 }
