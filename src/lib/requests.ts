@@ -56,3 +56,10 @@ export async function listRequests(): Promise<WorkRequest[]> {
   await io();
   return [...allRequests()];
 }
+
+/** The request with this id, or undefined when there is none. */
+export async function getRequest(id: string): Promise<WorkRequest | undefined> {
+  // Request-time data, like listRequests().
+  await io();
+  return allRequests().find((request) => request.id === id);
+}
