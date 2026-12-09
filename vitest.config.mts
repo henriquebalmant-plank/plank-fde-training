@@ -10,6 +10,9 @@ export default defineConfig({
     // Claude Code agent worktrees are separate checkouts of this repo.
     // The public site runs its own tests (pnpm --filter workbot-site test).
     exclude: [...configDefaults.exclude, ".claude/worktrees/**", "site/**"],
+    // Tests run against an in-memory database, never your local Postgres.
+    // Each test file runs in its own worker, so each gets its own database.
+    env: { DATABASE_URL: "memory://" },
     alias: {
       "@/": path("./src/"),
       // Next.js resolves `import "server-only"` to its empty build when

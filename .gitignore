@@ -29,3 +29,6 @@ next-env.d.ts
 
 # Claude Code agent worktrees: separate checkouts of this repo
 .claude/worktrees/
+
+# Embedded database used when DATABASE_URL is unset (src/lib/db.ts)
+.data/
