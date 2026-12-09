@@ -6,6 +6,7 @@ import {
   ErrorResponseSchema,
   ListResponseSchema,
 } from "./types";
+import { query } from "@/lib/db";
 
 // connection() throws outside a Next.js request scope. These tests call the
 // handlers directly, so let it resolve at once.
@@ -39,9 +40,9 @@ async function list() {
   return ListResponseSchema.parse(await response.json()).requests;
 }
 
-beforeEach(() => {
-  // Start every test with an empty store.
-  delete (globalThis as { __workbotRequests?: unknown }).__workbotRequests;
+beforeEach(async () => {
+  // Start every test with an empty table.
+  await query("delete from requests");
 });
 
 describe("GET /api/requests", () => {
