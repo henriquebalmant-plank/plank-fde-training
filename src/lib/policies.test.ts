@@ -8,6 +8,7 @@ import {
   parsePolicy,
   PolicyFrontMatterSchema,
 } from "@/lib/policies";
+import { POLICY_SLUGS } from "@/lib/policy-slugs";
 import { TEAMS } from "@/lib/request-model";
 
 // Wrap readFile in a spy that still reads real files, so tests can check
@@ -59,19 +60,12 @@ describe("getPolicy", () => {
 });
 
 describe("listPolicies", () => {
-  test("returns all 8 policies with valid front matter, sorted by title", async () => {
+  test("returns every policy with valid front matter, sorted by title", async () => {
     const policies = await listPolicies();
 
-    expect(policies.map((policy) => policy.slug).sort()).toEqual([
-      "equipment",
-      "expenses",
-      "leave",
-      "onboarding",
-      "procurement",
-      "remote-work",
-      "security",
-      "travel",
-    ]);
+    expect(policies.map((policy) => policy.slug).sort()).toEqual(
+      [...POLICY_SLUGS].sort(),
+    );
     for (const policy of policies) {
       expect({
         slug: policy.slug,
