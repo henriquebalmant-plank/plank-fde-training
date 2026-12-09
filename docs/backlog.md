@@ -15,11 +15,11 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 5 of the course, plus f
 | WB-9   | Admin console shell                          | S    | 3   | Done    |
 | WB-10  | Admin overview                               | S    | 3   | Done    |
 | WB-11  | Move settings into the admin console         | S    | 3   | Done    |
-| WB-12  | Request detail page                          | S    | 4   | Backlog |
-| WB-13  | Change a request's status                    | M    | 4   | Backlog |
-| WB-14  | Filter the requests list                     | S    | 4   | Backlog |
-| WB-15  | Company policies from Markdown files         | M    | 4   | Backlog |
-| WB-16  | Public site as a second app                  | M    | 4   | Backlog |
+| WB-12  | Request detail page                          | S    | 4   | Done    |
+| WB-13  | Change a request's status                    | M    | 4   | Done    |
+| WB-14  | Filter the requests list                     | S    | 4   | Done    |
+| WB-15  | Company policies from Markdown files         | M    | 4   | Done    |
+| WB-16  | Public site as a second app                  | M    | 4   | Done    |
 | WB-17  | Store requests in Postgres                   | M    | 5   | Backlog |
 | WB-18  | Read-only database MCP server                | M    | 5   | Backlog |
 | WB-19  | Track the intake funnel in PostHog           | M    | 5   | Backlog |
