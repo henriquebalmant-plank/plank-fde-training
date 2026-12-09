@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { listRequests } from "@/lib/requests";
 
 import { submitRequest } from "./actions";
+import { query } from "@/lib/db";
 
 // The real redirect throws a NEXT_REDIRECT error to stop the action; the mock
 // throws too, so code after redirect() still never runs.
@@ -21,9 +22,9 @@ function formData(fields: Record<string, string>): FormData {
   return data;
 }
 
-beforeEach(() => {
-  // Start every test with an empty store.
-  delete (globalThis as { __workbotRequests?: unknown }).__workbotRequests;
+beforeEach(async () => {
+  // Start every test with an empty table.
+  await query("delete from requests");
   redirect.mockClear();
   track.mockClear();
 });

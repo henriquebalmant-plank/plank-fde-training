@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod";
 
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
+import { requestExists } from "@/lib/requests";
 import { isVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
 
 // Proxy does two jobs on every page request:
@@ -13,17 +13,16 @@ import { isVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
 // 2. With Cache Components a page sends its shell before a per-request
 //    notFound() runs, so the status stays 200. Next.js says to check before
 //    streaming starts, in Proxy: unmatched paths here answer a real 404.
-//    Proxy runs apart from the pages and must not read shared globals such as
-//    the in-memory request list, so it only rejects request ids that cannot
-//    exist. Policies are known at build time, so any other slug gets a 404.
+//    Requests live in the database, which Proxy (Node.js runtime) can query,
+//    so an id with no request behind it gets a 404. Policies are known at
+//    build time, so any other slug gets a 404.
 
-const RequestId = z.uuid();
 const policySlugs: ReadonlySet<string> = new Set(POLICY_SLUGS);
 
 /** A year: long enough to follow a browser through the funnel and back. */
 const VISITOR_MAX_AGE = 60 * 60 * 24 * 365;
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   // The browser can send any value; one Proxy didn't issue gets replaced.
   const known = request.cookies.get(VISITOR_COOKIE)?.value;
   const visitor = isVisitorId(known) ? undefined : crypto.randomUUID();
@@ -44,7 +43,7 @@ export function proxy(request: NextRequest) {
     init = { request: { headers } };
   }
 
-  const response = cannotExist(request.nextUrl.pathname)
+  const response = (await isMissing(request.nextUrl.pathname))
     ? // Rewrites to a path no route serves, so Next.js renders the 404 page
       // with status 404.
       NextResponse.rewrite(new URL("/404-not-found", request.url), init)
@@ -62,15 +61,18 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-/** True for a request or policy detail path that no record can answer. */
-function cannotExist(pathname: string): boolean {
+/**
+ * True for a request or policy detail path with no record behind it. Only
+ * those paths are checked, so other pages never query the database.
+ */
+async function isMissing(pathname: string): Promise<boolean> {
   const segments = pathname.split("/");
   if (segments.length !== 3) return false;
   const [, section, id] = segments;
+  // A trailing slash (/requests/) is the list page, not a detail path.
+  if (id === "") return false;
   if (section === "policies") return !policySlugs.has(id);
-  if (section === "requests") {
-    return id !== "new" && !RequestId.safeParse(id).success;
-  }
+  if (section === "requests") return id !== "new" && !(await requestExists(id));
   return false;
 }
 

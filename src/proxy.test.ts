@@ -4,17 +4,36 @@ import {
   isRewrite,
   unstable_doesMiddlewareMatch,
 } from "next/experimental/testing/server";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
+
+import { query } from "@/lib/db";
+import { createRequest } from "@/lib/requests";
 
 import { config, proxy } from "./proxy";
 
 const VISITOR = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
+const NOT_FOUND = "http://localhost/404-not-found";
 
 const run = (path: string, headers?: HeadersInit) =>
   proxy(new NextRequest(new URL(path, "http://localhost"), { headers }));
 
 /** Runs proxy for a browser that already has its visitor cookie. */
 const runKnown = (path: string) => run(path, { cookie: `visitor=${VISITOR}` });
+
+async function storedRequestId(): Promise<string> {
+  const created = await createRequest({
+    title: "New laptop",
+    details: "My laptop no longer charges.",
+    team: "operations",
+  });
+  if (!created.success) throw new Error("createRequest failed");
+  return created.request.id;
+}
+
+// Runs against the in-memory database (DATABASE_URL=memory:// in vitest).
+beforeEach(async () => {
+  await query("delete from requests");
+});
 
 describe("proxy", () => {
   test("runs on every page but not on API routes, assets or the favicon", () => {
@@ -24,12 +43,13 @@ describe("proxy", () => {
       "/",
       "/requests",
       "/requests/new",
+      "/requests/abc",
+      "/policies/travel",
       "/admin",
       "/apiary",
     ]) {
       expect(matches(path)).toBe(true);
     }
-    expect(matches("/policies/travel")).toBe(true);
     for (const path of [
       "/api",
       "/api/health",
@@ -41,8 +61,8 @@ describe("proxy", () => {
     }
   });
 
-  test("gives a new browser a random visitor id in an httpOnly cookie", () => {
-    const response = run("/requests/new");
+  test("gives a new browser a random visitor id in an httpOnly cookie", async () => {
+    const response = await run("/requests/new");
 
     const cookie = response.cookies.get("visitor");
     expect(cookie?.value).toMatch(/^[0-9a-f-]{36}$/);
@@ -56,13 +76,12 @@ describe("proxy", () => {
     expect(response.headers.get("x-middleware-request-cookie")).toContain(
       `visitor=${cookie?.value}`,
     );
-    expect(run("/requests/new").cookies.get("visitor")?.value).not.toBe(
-      cookie?.value,
-    );
+    const next = await run("/requests/new");
+    expect(next.cookies.get("visitor")?.value).not.toBe(cookie?.value);
   });
 
-  test("marks the cookie secure over https", () => {
-    const response = proxy(
+  test("marks the cookie secure over https", async () => {
+    const response = await proxy(
       new NextRequest(new URL("/requests", "https://workbot.example")),
     );
     expect(response.cookies.get("visitor")?.secure).toBe(true);
@@ -71,8 +90,8 @@ describe("proxy", () => {
   test.each([
     ["empty", "visitor="],
     ["not a UUID", "visitor=made-up; theme=dark"],
-  ])("replaces a visitor cookie that is %s", (_case, cookie) => {
-    const response = run("/requests", { cookie });
+  ])("replaces a visitor cookie that is %s", async (_case, cookie) => {
+    const response = await run("/requests", { cookie });
 
     const issued = response.cookies.get("visitor")?.value;
     expect(issued).toMatch(/^[0-9a-f-]{36}$/);
@@ -83,42 +102,44 @@ describe("proxy", () => {
     if (cookie.includes("theme")) expect(forwarded).toContain("theme=dark");
   });
 
-  test("keeps the visitor id a browser already has", () => {
-    const response = runKnown("/requests");
+  test("keeps the visitor id a browser already has", async () => {
+    const response = await runKnown("/requests");
     expect(response.cookies.get("visitor")).toBeUndefined();
     expect(response.headers.get("set-cookie")).toBeNull();
   });
 
-  test("lets known policies through and answers 404 for any other slug", () => {
-    expect(isRewrite(runKnown("/policies/remote-work"))).toBe(false);
+  test("lets known policies through and answers 404 for any other slug", async () => {
+    expect(isRewrite(await runKnown("/policies/remote-work"))).toBe(false);
     for (const path of ["/policies/nope", "/policies/..%2Fpackage"]) {
-      expect(getRewrittenUrl(runKnown(path))).toBe(
-        "http://localhost/404-not-found",
-      );
+      expect(getRewrittenUrl(await runKnown(path))).toBe(NOT_FOUND);
     }
   });
 
-  test("lets well-formed ids, /requests/new and other pages through", () => {
+  test("lets stored requests, /requests/new and other pages through", async () => {
+    const id = await storedRequestId();
     for (const path of [
-      "/requests/3f2b8a3e-6a2f-4c1e-9b7d-2f5c8e1a4d6b",
+      `/requests/${id}`,
       "/requests/new",
       "/requests",
+      "/requests/",
       "/policies",
       "/admin/settings",
       "/",
     ]) {
-      expect(isRewrite(runKnown(path))).toBe(false);
+      expect(isRewrite(await runKnown(path))).toBe(false);
     }
   });
 
-  test("answers 404 for ids that cannot exist, cookie or not", () => {
-    for (const path of ["/requests/not-a-uuid", "/requests/..%2Fpackage"]) {
-      expect(getRewrittenUrl(runKnown(path))).toBe(
-        "http://localhost/404-not-found",
-      );
+  test("answers 404 for ids with no request, well-formed or not, cookie or not", async () => {
+    for (const path of [
+      "/requests/3f2b8a3e-6a2f-4c1e-9b7d-2f5c8e1a4d6b",
+      "/requests/not-a-uuid",
+      "/requests/..%2Fpackage",
+    ]) {
+      expect(getRewrittenUrl(await runKnown(path))).toBe(NOT_FOUND);
     }
-    const response = run("/requests/not-a-uuid");
-    expect(getRewrittenUrl(response)).toBe("http://localhost/404-not-found");
+    const response = await run("/requests/not-a-uuid");
+    expect(getRewrittenUrl(response)).toBe(NOT_FOUND);
     expect(response.cookies.get("visitor")).toBeDefined();
   });
 });

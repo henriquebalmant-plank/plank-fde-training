@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createRequest, listRequests } from "@/lib/requests";
 
 import { setStatus } from "./actions";
+import { query } from "@/lib/db";
 
 // Keep the rest of next/cache (requests.ts uses io) and mock only refresh.
 const { refresh, notFound } = vi.hoisted(() => ({
@@ -30,9 +31,9 @@ async function storedRequestId(): Promise<string> {
   return result.request.id;
 }
 
-beforeEach(() => {
-  // Start every test with an empty store.
-  delete (globalThis as { __workbotRequests?: unknown }).__workbotRequests;
+beforeEach(async () => {
+  // Start every test with an empty table.
+  await query("delete from requests");
   refresh.mockClear();
   notFound.mockClear();
   track.mockClear();

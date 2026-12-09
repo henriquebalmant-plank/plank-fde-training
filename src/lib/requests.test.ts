@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
+import { query } from "@/lib/db";
 import { WorkRequestSchema, type WorkRequest } from "@/lib/request-model";
 import {
-  MAX_STORED_REQUESTS,
   createRequest,
   getRequest,
   listRequests,
+  requestExists,
   updateRequestStatus,
 } from "@/lib/requests";
 
@@ -16,9 +17,9 @@ const valid = {
   priority: "high",
 };
 
-beforeEach(() => {
-  // Start every test with an empty store.
-  delete (globalThis as { __workbotRequests?: unknown }).__workbotRequests;
+beforeEach(async () => {
+  // Start every test with an empty table (DATABASE_URL=memory:// in vitest).
+  await query("delete from requests");
 });
 
 describe("createRequest", () => {
@@ -90,17 +91,6 @@ describe("listRequests", () => {
     expect(titles).toEqual(["Second", "First"]);
   });
 
-  test("keeps at most MAX_STORED_REQUESTS, dropping the oldest", async () => {
-    for (let i = 0; i <= MAX_STORED_REQUESTS; i++) {
-      await createRequest({ ...valid, title: `Request ${i}` });
-    }
-
-    const requests = await listRequests();
-    expect(requests).toHaveLength(MAX_STORED_REQUESTS);
-    expect(requests[0].title).toBe(`Request ${MAX_STORED_REQUESTS}`);
-    expect(requests.at(-1)?.title).toBe("Request 1");
-  });
-
   test("returns a copy, so callers cannot change the store", async () => {
     await createRequest(valid);
 
@@ -109,20 +99,21 @@ describe("listRequests", () => {
   });
 
   describe("with a filter", () => {
-    // createRequest always stores status open, so seed the store directly.
-    function seed(requests: Pick<WorkRequest, "title" | "team" | "status">[]) {
-      (globalThis as { __workbotRequests?: WorkRequest[] }).__workbotRequests =
-        requests.map((request, i) => ({
-          ...request,
-          id: crypto.randomUUID(),
-          details: "Details.",
-          priority: "medium",
-          createdAt: new Date(Date.UTC(2026, 11, 8 - i)).toISOString(),
-        }));
+    // createRequest always stores status open, so seed the table directly.
+    async function seed(
+      requests: Pick<WorkRequest, "title" | "team" | "status">[],
+    ) {
+      for (const [i, { title, team, status }] of requests.entries()) {
+        await query(
+          `insert into requests (title, details, team, priority, status, created_at)
+           values ($1, 'Details.', $2, 'medium', $3, $4)`,
+          [title, team, status, new Date(Date.UTC(2026, 11, 8 - i))],
+        );
+      }
     }
 
-    beforeEach(() => {
-      seed([
+    beforeEach(async () => {
+      await seed([
         { title: "Newest", team: "engineering", status: "open" },
         { title: "Middle", team: "design", status: "done" },
         { title: "Oldest", team: "engineering", status: "done" },
@@ -173,6 +164,18 @@ describe("getRequest", () => {
     await createRequest(valid);
 
     expect(await getRequest("no-such-id")).toBeUndefined();
+    expect(await getRequest(crypto.randomUUID())).toBeUndefined();
+  });
+});
+
+describe("requestExists", () => {
+  test("is true for a stored request and false otherwise", async () => {
+    const created = await createRequest(valid);
+    if (!created.success) throw new Error("createRequest failed");
+
+    expect(await requestExists(created.request.id)).toBe(true);
+    expect(await requestExists(crypto.randomUUID())).toBe(false);
+    expect(await requestExists("not-a-uuid")).toBe(false);
   });
 });
 
@@ -202,9 +205,14 @@ describe("updateRequestStatus", () => {
     expect(stored.status).toBe("open");
   });
 
-  test("reports an unknown id as not found", async () => {
-    const result = await updateRequestStatus(crypto.randomUUID(), "done");
-
-    expect(result).toEqual({ success: false, reason: "not-found" });
+  test("reports an unknown or malformed id as not found", async () => {
+    expect(await updateRequestStatus(crypto.randomUUID(), "done")).toEqual({
+      success: false,
+      reason: "not-found",
+    });
+    expect(await updateRequestStatus("not-a-uuid", "done")).toEqual({
+      success: false,
+      reason: "not-found",
+    });
   });
 });
