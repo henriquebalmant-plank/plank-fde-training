@@ -18,6 +18,8 @@ vi.mock("next/cache", async (importOriginal) => ({
   refresh,
 }));
 vi.mock("next/navigation", () => ({ notFound }));
+const { track } = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock("@/lib/analytics", () => ({ track }));
 
 async function storedRequestId(): Promise<string> {
   const result = await createRequest({
@@ -34,6 +36,7 @@ beforeEach(async () => {
   await query("delete from requests");
   refresh.mockClear();
   notFound.mockClear();
+  track.mockClear();
 });
 
 describe("setStatus", () => {
@@ -45,6 +48,11 @@ describe("setStatus", () => {
     const [request] = await listRequests();
     expect(request.status).toBe("in_progress");
     expect(refresh).toHaveBeenCalledOnce();
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_status_changed", {
+      requestId: id,
+      team: "operations",
+      status: "in_progress",
+    });
   });
 
   test("leaves the request unchanged when the status is invalid", async () => {
@@ -55,6 +63,7 @@ describe("setStatus", () => {
     const [request] = await listRequests();
     expect(request.status).toBe("open");
     expect(refresh).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
   });
 
   test("shows not found for an unknown id", async () => {

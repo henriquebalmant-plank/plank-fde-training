@@ -15,7 +15,8 @@ minimumReleaseAgeExclude:
   - eslint-config-next@16.5.1
   - next@16.5.1
 
-# esbuild (via tsx) ships its binary as an optional dependency; its
-# postinstall script only re-checks it, so it is not needed.
+# Packages whose install scripts may run. esbuild (used by tsx, which runs the
+# MCP servers) gets its binary from an optional dependency, so its script can
+# stay off.
 allowBuilds:
   esbuild: false

@@ -15,6 +15,15 @@
       "type": "http",
       "url": "https://mcp.figma.com/mcp"
     },
+    "database": {
+      "command": "node",
+      "args": [
+        "--env-file-if-exists=.env.local",
+        "--import",
+        "tsx",
+        "mcp/database.ts"
+      ]
+    },
     "posthog": {
       "command": "node",
       "args": [
