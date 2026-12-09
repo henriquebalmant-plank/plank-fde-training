@@ -4,7 +4,9 @@ import { WorkRequestSchema, type WorkRequest } from "@/lib/request-model";
 import {
   MAX_STORED_REQUESTS,
   createRequest,
+  getRequest,
   listRequests,
+  updateRequestStatus,
 } from "@/lib/requests";
 
 const valid = {
@@ -155,5 +157,54 @@ describe("listRequests", () => {
     test("returns nothing when no request matches", async () => {
       expect(await titles({ team: "finance" })).toEqual([]);
     });
+  });
+});
+
+describe("getRequest", () => {
+  test("returns the request with that id", async () => {
+    await createRequest({ ...valid, title: "Other" });
+    const created = await createRequest(valid);
+    if (!created.success) throw new Error("createRequest failed");
+
+    expect(await getRequest(created.request.id)).toEqual(created.request);
+  });
+
+  test("returns undefined for an unknown id", async () => {
+    await createRequest(valid);
+
+    expect(await getRequest("no-such-id")).toBeUndefined();
+  });
+});
+
+describe("updateRequestStatus", () => {
+  test("sets a valid status on the stored request", async () => {
+    const created = await createRequest(valid);
+    if (!created.success) throw new Error("setup failed");
+
+    const result = await updateRequestStatus(created.request.id, "done");
+
+    expect(result).toEqual({
+      success: true,
+      request: { ...created.request, status: "done" },
+    });
+    const [stored] = await listRequests();
+    expect(stored.status).toBe("done");
+  });
+
+  test("rejects a status that is not in the schema and changes nothing", async () => {
+    const created = await createRequest(valid);
+    if (!created.success) throw new Error("setup failed");
+
+    const result = await updateRequestStatus(created.request.id, "archived");
+
+    expect(result).toEqual({ success: false, reason: "invalid-status" });
+    const [stored] = await listRequests();
+    expect(stored.status).toBe("open");
+  });
+
+  test("reports an unknown id as not found", async () => {
+    const result = await updateRequestStatus(crypto.randomUUID(), "done");
+
+    expect(result).toEqual({ success: false, reason: "not-found" });
   });
 });

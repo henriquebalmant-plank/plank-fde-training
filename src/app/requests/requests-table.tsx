@@ -77,7 +77,14 @@ export function RequestsTable({
       <TableBody>
         {requests.map((request) => (
           <TableRow key={request.id}>
-            <TableCell className="font-medium">{request.title}</TableCell>
+            <TableCell className="font-medium">
+              <Link
+                href={`/requests/${request.id}`}
+                className="underline-offset-4 hover:underline"
+              >
+                {request.title}
+              </Link>
+            </TableCell>
             <TableCell>{TEAM_LABELS[request.team]}</TableCell>
             <TableCell>
               <Badge variant={PRIORITY_BADGE[request.priority]}>
