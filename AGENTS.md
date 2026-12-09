@@ -50,6 +50,8 @@ A Server Component renders on the server and sends no JavaScript to the browser.
 
 `src/lib/config.ts` is the only file that reads `process.env`. It starts with `import "server-only"`, reads each variable by its literal name, throws when it loads if a value is missing or invalid, and exports typed values on `config`, with fallbacks for running on your machine. Everything else imports from `@/lib/config`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`.
 
+The one exception is the MCP server entry points in `mcp/` (outside `src/`). Claude Code runs them with plain Node, not Next.js, where `import "server-only"` throws, so each one reads its own variables from `.env.local` and throws if a required one is missing.
+
 ## Cost policy
 
 I'm paying for this course myself, so keep costs at zero wherever the course allows.
