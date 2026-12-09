@@ -7,6 +7,7 @@ import {
 } from "@/lib/request-model";
 
 import { PRIORITY_BADGE, STATUS_BADGE } from "../request-badges";
+import { StatusButtons } from "./status-buttons";
 
 // UTC so the date doesn't depend on the server's time zone.
 const dateFormat = new Intl.DateTimeFormat("en-US", {
@@ -40,7 +41,6 @@ export function RequestDetail({ request }: { request: WorkRequest }) {
 
       <p className="whitespace-pre-wrap">{request.details}</p>
 
-      {/* WB-13 adds the status buttons here. */}
       <section aria-label="Status" className="border-t pt-6">
         <h2 className="text-sm font-medium text-muted-foreground">Status</h2>
         <p className="mt-2">
@@ -48,6 +48,9 @@ export function RequestDetail({ request }: { request: WorkRequest }) {
             {STATUS_LABELS[request.status]}
           </Badge>
         </p>
+        <div className="mt-4">
+          <StatusButtons requestId={request.id} current={request.status} />
+        </div>
       </section>
     </article>
   );

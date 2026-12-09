@@ -1,9 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import type { WorkRequest } from "@/lib/request-model";
 
 import { RequestDetail } from "./request-detail";
+
+// The status buttons only bind the action; nothing here runs it.
+vi.mock("./actions", () => ({ setStatus: vi.fn() }));
 
 const request: WorkRequest = {
   id: "6f1c1a52-4c1e-4f7e-9d4a-2b8e1c3d5f60",
@@ -30,12 +33,15 @@ describe("RequestDetail", () => {
     expect(html).toContain("Dec 7, 2026");
   });
 
-  test("leaves a status section for the status controls", () => {
+  test("shows the status with a button for each other status", () => {
     const html = renderToStaticMarkup(<RequestDetail request={request} />);
 
     const section = html.match(
       /<section aria-label="Status"[^>]*>[\s\S]*?<\/section>/,
     )?.[0];
-    expect(section).toContain("In progress");
+    expect(section).toMatch(
+      /In progress[\s\S]*Mark as Open[\s\S]*Mark as Done/,
+    );
+    expect(section).not.toContain("Mark as In progress");
   });
 });
