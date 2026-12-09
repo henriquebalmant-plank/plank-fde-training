@@ -61,6 +61,18 @@ export const WorkRequestSchema = NewRequestSchema.extend({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * Filters for the requests list, from the URL's search params. An unknown or
+ * repeated value becomes undefined, so `?team=legal` shows the unfiltered list
+ * instead of an error.
+ */
+export const RequestFilterSchema = z.object({
+  team: z.enum(TEAMS).optional().catch(undefined),
+  status: z.enum(STATUSES).optional().catch(undefined),
+});
+
+export type RequestFilter = z.infer<typeof RequestFilterSchema>;
+
 /** Input before parsing: priority may be left out. */
 export type NewRequestInput = z.input<typeof NewRequestSchema>;
 export type NewRequest = z.infer<typeof NewRequestSchema>;

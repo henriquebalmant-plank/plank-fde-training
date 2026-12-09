@@ -59,4 +59,13 @@ describe("RequestsTable", () => {
     expect(html).toContain('href="/requests/new"');
     expect(html).not.toContain("<table");
   });
+
+  test("says no requests match, linking to the unfiltered list, when filtered to nothing", () => {
+    const html = renderToStaticMarkup(<RequestsTable requests={[]} filtered />);
+
+    expect(html).toContain("No requests match these filters.");
+    expect(html).toContain('href="/requests"');
+    expect(html).not.toContain("No requests yet.");
+    expect(html).not.toContain("<table");
+  });
 });
