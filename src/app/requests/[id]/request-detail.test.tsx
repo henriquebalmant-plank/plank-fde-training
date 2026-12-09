@@ -33,8 +33,9 @@ describe("RequestDetail", () => {
   test("leaves a status section for the status controls", () => {
     const html = renderToStaticMarkup(<RequestDetail request={request} />);
 
-    expect(html).toMatch(
-      /<section aria-label="Status"[^>]*>[\s\S]*In progress/,
-    );
+    const section = html.match(
+      /<section aria-label="Status"[^>]*>[\s\S]*?<\/section>/,
+    )?.[0];
+    expect(section).toContain("In progress");
   });
 });

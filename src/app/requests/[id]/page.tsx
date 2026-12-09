@@ -30,7 +30,7 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
           fallback={<p className="text-muted-foreground">Loading request…</p>}
         >
           {params.then(({ id }) => (
-            <Request id={id} />
+            <RequestContent id={id} />
           ))}
         </Suspense>
       </div>
@@ -38,7 +38,7 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
   );
 }
 
-async function Request({ id }: { id: string }) {
+async function RequestContent({ id }: { id: string }) {
   const request = await getRequest(id);
   if (!request) notFound();
   return <RequestDetail request={request} />;
