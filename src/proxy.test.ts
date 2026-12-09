@@ -20,14 +20,22 @@ describe("proxy", () => {
   test("runs on every page but not on API routes, assets or the favicon", () => {
     const matches = (url: string) =>
       unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
-    for (const path of ["/", "/requests", "/requests/new", "/admin"]) {
+    for (const path of [
+      "/",
+      "/requests",
+      "/requests/new",
+      "/admin",
+      "/apiary",
+    ]) {
       expect(matches(path)).toBe(true);
     }
     expect(matches("/policies/travel")).toBe(true);
     for (const path of [
+      "/api",
       "/api/health",
       "/_next/static/chunks/app.js",
       "/icon.svg",
+      "/robots.txt",
     ]) {
       expect(matches(path)).toBe(false);
     }
@@ -58,6 +66,21 @@ describe("proxy", () => {
       new NextRequest(new URL("/requests", "https://workbot.example")),
     );
     expect(response.cookies.get("visitor")?.secure).toBe(true);
+  });
+
+  test.each([
+    ["empty", "visitor="],
+    ["not a UUID", "visitor=made-up; theme=dark"],
+  ])("replaces a visitor cookie that is %s", (_case, cookie) => {
+    const response = run("/requests", { cookie });
+
+    const issued = response.cookies.get("visitor")?.value;
+    expect(issued).toMatch(/^[0-9a-f-]{36}$/);
+    // The forwarded request carries only the new id, and keeps other cookies.
+    const forwarded = response.headers.get("x-middleware-request-cookie");
+    expect(forwarded?.match(/visitor=/g)).toHaveLength(1);
+    expect(forwarded).toContain(`visitor=${issued}`);
+    if (cookie.includes("theme")) expect(forwarded).toContain("theme=dark");
   });
 
   test("keeps the visitor id a browser already has", () => {

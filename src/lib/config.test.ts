@@ -1,0 +1,50 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+/** Loads config.ts afresh with the given environment. */
+async function loadConfig(env: Record<string, string>) {
+  vi.resetModules();
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  return (await import("./config")).config;
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("config.posthog", () => {
+  test("is off with the US host when nothing is set", async () => {
+    const config = await loadConfig({ POSTHOG_KEY: "", POSTHOG_HOST: "" });
+    expect(config.posthog).toEqual({
+      key: undefined,
+      host: "https://us.i.posthog.com",
+    });
+  });
+
+  test("takes a project key and a host without its trailing slash", async () => {
+    const config = await loadConfig({
+      POSTHOG_KEY: "phc_abc",
+      POSTHOG_HOST: "https://eu.i.posthog.com/",
+    });
+    expect(config.posthog).toEqual({
+      key: "phc_abc",
+      host: "https://eu.i.posthog.com",
+    });
+  });
+
+  test("refuses a personal key", async () => {
+    await expect(loadConfig({ POSTHOG_KEY: "phx_secret" })).rejects.toThrow(
+      'starting with "phc_"',
+    );
+  });
+
+  test("refuses a plain http host except on this machine", async () => {
+    await expect(
+      loadConfig({ POSTHOG_HOST: "http://posthog.example" }),
+    ).rejects.toThrow("Invalid POSTHOG_HOST");
+    await expect(loadConfig({ POSTHOG_HOST: "not a url" })).rejects.toThrow(
+      "Invalid POSTHOG_HOST",
+    );
+    const config = await loadConfig({ POSTHOG_HOST: "http://localhost:8000" });
+    expect(config.posthog.host).toBe("http://localhost:8000");
+  });
+});

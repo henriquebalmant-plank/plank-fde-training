@@ -53,9 +53,13 @@ function posthogKey(value: string | undefined): string | undefined {
 
 function posthogHost(value: string | undefined): string {
   if (value === undefined || value === "") return DEFAULT_POSTHOG_HOST;
-  if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) {
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  // The project key travels in each event, so only https, except for a
+  // PostHog running on this machine.
+  const local = url?.hostname === "localhost" || url?.hostname === "127.0.0.1";
+  if (url?.protocol !== "https:" && !(local && url?.protocol === "http:")) {
     throw new Error(
-      `Invalid POSTHOG_HOST "${value}": expected an http(s) URL.`,
+      `Invalid POSTHOG_HOST "${value}": expected an https URL (http only for localhost).`,
     );
   }
   return value.replace(/\/+$/, "");

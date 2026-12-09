@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
-import { VISITOR_COOKIE } from "@/lib/visitor";
+import { isVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
 
 // Proxy does two jobs on every page request:
 //
@@ -24,17 +24,23 @@ const policySlugs: ReadonlySet<string> = new Set(POLICY_SLUGS);
 const VISITOR_MAX_AGE = 60 * 60 * 24 * 365;
 
 export function proxy(request: NextRequest) {
+  // The browser can send any value; one Proxy didn't issue gets replaced.
   const known = request.cookies.get(VISITOR_COOKIE)?.value;
-  const visitor = known ? undefined : crypto.randomUUID();
+  const visitor = isVisitorId(known) ? undefined : crypto.randomUUID();
 
   // Pages read the id with cookies() during this same request, so a new id
-  // also goes on the request that is forwarded to them.
+  // also replaces any old one on the request that is forwarded to them.
   let init: { request: { headers: Headers } } | undefined;
   if (visitor) {
     const headers = new Headers(request.headers);
-    const cookie = headers.get("cookie");
-    const pair = `${VISITOR_COOKIE}=${visitor}`;
-    headers.set("cookie", cookie ? `${cookie}; ${pair}` : pair);
+    const others = (headers.get("cookie") ?? "")
+      .split(";")
+      .map((pair) => pair.trim())
+      .filter((pair) => pair !== "" && !pair.startsWith(`${VISITOR_COOKIE}=`));
+    headers.set(
+      "cookie",
+      [...others, `${VISITOR_COOKIE}=${visitor}`].join("; "),
+    );
     init = { request: { headers } };
   }
 
@@ -69,6 +75,6 @@ function cannotExist(pathname: string): boolean {
 }
 
 export const config = {
-  // Every page, but not API routes, Next.js assets or the favicon.
-  matcher: ["/((?!api|_next|icon\\.svg).*)"],
+  // Every page, but not API routes, Next.js assets, the favicon or robots.txt.
+  matcher: ["/((?!api/|api$|_next/|icon\\.svg$|robots\\.txt$).*)"],
 };
