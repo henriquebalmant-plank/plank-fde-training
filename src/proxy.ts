@@ -1,31 +1,87 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
-import { requestExists } from "@/lib/requests";
+import { isVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
 
-// With Cache Components a page sends its shell before a per-request
-// notFound() runs, so the status stays 200. Next.js says to check before
-// streaming starts, in Proxy: unmatched paths here answer a real 404.
-// Requests live in the database, which Proxy (Node.js runtime) can query, so
-// an id with no request behind it gets a 404. Policies are known at build
-// time, so any other slug gets a 404.
+// Proxy does two jobs on every page request:
+//
+// 1. It gives each browser an anonymous `visitor` id (a random UUID in an
+//    httpOnly cookie). Analytics uses it as PostHog's distinct_id, so a funnel
+//    can follow one browser without knowing who is using it.
+//
+// 2. With Cache Components a page sends its shell before a per-request
+//    notFound() runs, so the status stays 200. Next.js says to check before
+//    streaming starts, in Proxy: unmatched paths here answer a real 404.
+//    Requests live in the database, which Proxy (Node.js runtime) can query,
+//    so an id with no request behind it gets a 404. Policies are known at
+//    build time, so any other slug gets a 404.
 
 const policySlugs: ReadonlySet<string> = new Set(POLICY_SLUGS);
 
+/** A year: long enough to follow a browser through the funnel and back. */
+const VISITOR_MAX_AGE = 60 * 60 * 24 * 365;
+
 export async function proxy(request: NextRequest) {
-  const [, section, id] = request.nextUrl.pathname.split("/");
-  if (section === "policies") {
-    return policySlugs.has(id) ? undefined : notFound(request);
+  // The browser can send any value; one Proxy didn't issue gets replaced.
+  const known = request.cookies.get(VISITOR_COOKIE)?.value;
+  const visitor = isVisitorId(known) ? undefined : crypto.randomUUID();
+
+  // Pages read the id with cookies() during this same request, so a new id
+  // also replaces any old one on the request that is forwarded to them.
+  let init: { request: { headers: Headers } } | undefined;
+  if (visitor) {
+    const headers = new Headers(request.headers);
+    const others = (headers.get("cookie") ?? "")
+      .split(";")
+      .map((pair) => pair.trim())
+      .filter((pair) => pair !== "" && !pair.startsWith(`${VISITOR_COOKIE}=`));
+    headers.set(
+      "cookie",
+      [...others, `${VISITOR_COOKIE}=${visitor}`].join("; "),
+    );
+    init = { request: { headers } };
   }
-  if (id === "new" || (await requestExists(id))) return;
-  return notFound(request);
+
+  const response = (await isMissing(request.nextUrl.pathname))
+    ? // Rewrites to a path no route serves, so Next.js renders the 404 page
+      // with status 404.
+      NextResponse.rewrite(new URL("/404-not-found", request.url), init)
+    : NextResponse.next(init);
+
+  if (visitor) {
+    response.cookies.set(VISITOR_COOKIE, visitor, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+      path: "/",
+      maxAge: VISITOR_MAX_AGE,
+    });
+  }
+  return response;
 }
 
-/** Rewrites to a path no route serves, so Next.js renders the 404 page with status 404. */
-function notFound(request: NextRequest) {
-  return NextResponse.rewrite(new URL("/404-not-found", request.url));
+/**
+ * True for a request or policy detail path with no record behind it. Only
+ * those paths are checked, so other pages never query the database.
+ */
+async function isMissing(pathname: string): Promise<boolean> {
+  const segments = pathname.split("/");
+  if (segments.length !== 3) return false;
+  const [, section, id] = segments;
+  // A trailing slash (/requests/) is the list page, not a detail path.
+  if (id === "") return false;
+  if (section === "policies") return !policySlugs.has(id);
+  if (section === "requests") {
+    if (id === "new") return false;
+    // Loaded only here, so Proxy on any other page never loads the database
+    // client, even on a cold start.
+    const { requestExists } = await import("@/lib/requests");
+    return !(await requestExists(id));
+  }
+  return false;
 }
 
 export const config = {
-  matcher: ["/requests/:id", "/policies/:slug"],
+  // Every page, but not API routes, Next.js assets, the favicon or robots.txt.
+  matcher: ["/((?!api/|api$|_next/|icon\\.svg$|robots\\.txt$).*)"],
 };

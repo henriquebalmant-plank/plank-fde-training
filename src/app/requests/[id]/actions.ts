@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { notFound } from "next/navigation";
 
+import { track } from "@/lib/analytics";
 import { updateRequestStatus } from "@/lib/requests";
 
 // Public by design until sign-in exists (WB-21): anyone can change a status.
@@ -17,6 +18,13 @@ export async function setStatus(id: string, status: string): Promise<void> {
     // leave the request as it was.
     return;
   }
+
+  const { request } = result;
+  await track("request_status_changed", {
+    requestId: request.id,
+    team: request.team,
+    status: request.status,
+  });
 
   refresh();
 }

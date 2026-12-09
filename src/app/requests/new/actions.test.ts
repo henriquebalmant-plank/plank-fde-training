@@ -13,6 +13,8 @@ const { redirect } = vi.hoisted(() => ({
   }),
 }));
 vi.mock("next/navigation", () => ({ redirect }));
+const { track } = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock("@/lib/analytics", () => ({ track }));
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -24,6 +26,7 @@ beforeEach(async () => {
   // Start every test with an empty table.
   await query("delete from requests");
   redirect.mockClear();
+  track.mockClear();
 });
 
 describe("submitRequest", () => {
@@ -43,6 +46,7 @@ describe("submitRequest", () => {
     expect(state.values).toEqual(submitted);
     expect(redirect).not.toHaveBeenCalled();
     expect(await listRequests()).toEqual([]);
+    expect(track).not.toHaveBeenCalled();
   });
 
   test("stores a valid request and redirects to the list", async () => {
@@ -66,6 +70,12 @@ describe("submitRequest", () => {
       // An empty priority falls back to the default.
       priority: "medium",
       status: "open",
+    });
+    // Ids and enum values only: the title and details stay out of analytics.
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
+      requestId: request.id,
+      team: "operations",
+      priority: "medium",
     });
   });
 });

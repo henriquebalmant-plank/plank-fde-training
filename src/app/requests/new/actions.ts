@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { track } from "@/lib/analytics";
 import type { NewRequestInput } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
 
@@ -42,6 +43,13 @@ export async function submitRequest(
   if (!result.success) {
     return { errors: z.flattenError(result.error).fieldErrors, values };
   }
+
+  const { request } = result;
+  await track("request_submitted", {
+    requestId: request.id,
+    team: request.team,
+    priority: request.priority,
+  });
 
   // redirect throws, so nothing after it runs.
   redirect("/requests");

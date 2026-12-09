@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import {
   getRewrittenUrl,
+  isRewrite,
   unstable_doesMiddlewareMatch,
 } from "next/experimental/testing/server";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -10,8 +11,24 @@ import { createRequest } from "@/lib/requests";
 
 import { config, proxy } from "./proxy";
 
-const run = (path: string) =>
-  proxy(new NextRequest(new URL(path, "http://localhost")));
+const VISITOR = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
+const NOT_FOUND = "http://localhost/404-not-found";
+
+const run = (path: string, headers?: HeadersInit) =>
+  proxy(new NextRequest(new URL(path, "http://localhost"), { headers }));
+
+/** Runs proxy for a browser that already has its visitor cookie. */
+const runKnown = (path: string) => run(path, { cookie: `visitor=${VISITOR}` });
+
+async function storedRequestId(): Promise<string> {
+  const created = await createRequest({
+    title: "New laptop",
+    details: "My laptop no longer charges.",
+    team: "operations",
+  });
+  if (!created.success) throw new Error("createRequest failed");
+  return created.request.id;
+}
 
 // Runs against the in-memory database (DATABASE_URL=memory:// in vitest).
 beforeEach(async () => {
@@ -19,46 +36,110 @@ beforeEach(async () => {
 });
 
 describe("proxy", () => {
-  test("runs only on request and policy detail paths", () => {
+  test("runs on every page but not on API routes, assets or the favicon", () => {
     const matches = (url: string) =>
       unstable_doesMiddlewareMatch({ config, nextConfig: {}, url });
-    expect(matches("/requests/abc")).toBe(true);
-    expect(matches("/requests")).toBe(false);
-    expect(matches("/admin")).toBe(false);
-    expect(matches("/policies/travel")).toBe(true);
-    expect(matches("/policies")).toBe(false);
-  });
-
-  test("lets known policies through and answers 404 for any other slug", async () => {
-    expect(await run("/policies/remote-work")).toBeUndefined();
-    for (const path of ["/policies/nope", "/policies/..%2Fpackage"]) {
-      const response = await run(path);
-      expect(response).toBeDefined();
-      expect(getRewrittenUrl(response!)).toBe("http://localhost/404-not-found");
+    for (const path of [
+      "/",
+      "/requests",
+      "/requests/new",
+      "/requests/abc",
+      "/policies/travel",
+      "/admin",
+      "/apiary",
+    ]) {
+      expect(matches(path)).toBe(true);
+    }
+    for (const path of [
+      "/api",
+      "/api/health",
+      "/_next/static/chunks/app.js",
+      "/icon.svg",
+      "/robots.txt",
+    ]) {
+      expect(matches(path)).toBe(false);
     }
   });
 
-  test("lets stored requests and /requests/new through", async () => {
-    const created = await createRequest({
-      title: "New laptop",
-      details: "My laptop no longer charges.",
-      team: "operations",
-    });
-    if (!created.success) throw new Error("createRequest failed");
+  test("gives a new browser a random visitor id in an httpOnly cookie", async () => {
+    const response = await run("/requests/new");
 
-    expect(await run(`/requests/${created.request.id}`)).toBeUndefined();
-    expect(await run("/requests/new")).toBeUndefined();
+    const cookie = response.cookies.get("visitor");
+    expect(cookie?.value).toMatch(/^[0-9a-f-]{36}$/);
+    expect(cookie).toMatchObject({
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      secure: false,
+    });
+    // The page rendering this same request sees the new id too.
+    expect(response.headers.get("x-middleware-request-cookie")).toContain(
+      `visitor=${cookie?.value}`,
+    );
+    const next = await run("/requests/new");
+    expect(next.cookies.get("visitor")?.value).not.toBe(cookie?.value);
   });
 
-  test("answers 404 for ids with no request, well-formed or not", async () => {
+  test("marks the cookie secure over https", async () => {
+    const response = await proxy(
+      new NextRequest(new URL("/requests", "https://workbot.example")),
+    );
+    expect(response.cookies.get("visitor")?.secure).toBe(true);
+  });
+
+  test.each([
+    ["empty", "visitor="],
+    ["not a UUID", "visitor=made-up; theme=dark"],
+  ])("replaces a visitor cookie that is %s", async (_case, cookie) => {
+    const response = await run("/requests", { cookie });
+
+    const issued = response.cookies.get("visitor")?.value;
+    expect(issued).toMatch(/^[0-9a-f-]{36}$/);
+    // The forwarded request carries only the new id, and keeps other cookies.
+    const forwarded = response.headers.get("x-middleware-request-cookie");
+    expect(forwarded?.match(/visitor=/g)).toHaveLength(1);
+    expect(forwarded).toContain(`visitor=${issued}`);
+    if (cookie.includes("theme")) expect(forwarded).toContain("theme=dark");
+  });
+
+  test("keeps the visitor id a browser already has", async () => {
+    const response = await runKnown("/requests");
+    expect(response.cookies.get("visitor")).toBeUndefined();
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  test("lets known policies through and answers 404 for any other slug", async () => {
+    expect(isRewrite(await runKnown("/policies/remote-work"))).toBe(false);
+    for (const path of ["/policies/nope", "/policies/..%2Fpackage"]) {
+      expect(getRewrittenUrl(await runKnown(path))).toBe(NOT_FOUND);
+    }
+  });
+
+  test("lets stored requests, /requests/new and other pages through", async () => {
+    const id = await storedRequestId();
+    for (const path of [
+      `/requests/${id}`,
+      "/requests/new",
+      "/requests",
+      "/requests/",
+      "/policies",
+      "/admin/settings",
+      "/",
+    ]) {
+      expect(isRewrite(await runKnown(path))).toBe(false);
+    }
+  });
+
+  test("answers 404 for ids with no request, well-formed or not, cookie or not", async () => {
     for (const path of [
       "/requests/3f2b8a3e-6a2f-4c1e-9b7d-2f5c8e1a4d6b",
       "/requests/not-a-uuid",
       "/requests/..%2Fpackage",
     ]) {
-      const response = await run(path);
-      expect(response).toBeDefined();
-      expect(getRewrittenUrl(response!)).toBe("http://localhost/404-not-found");
+      expect(getRewrittenUrl(await runKnown(path))).toBe(NOT_FOUND);
     }
+    const response = await run("/requests/not-a-uuid");
+    expect(getRewrittenUrl(response)).toBe(NOT_FOUND);
+    expect(response.cookies.get("visitor")).toBeDefined();
   });
 });
