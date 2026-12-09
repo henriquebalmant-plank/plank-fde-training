@@ -8,7 +8,8 @@ const path = (relative: string) =>
 export default defineConfig({
   test: {
     // Claude Code agent worktrees are separate checkouts of this repo.
-    exclude: [...configDefaults.exclude, ".claude/worktrees/**"],
+    // The public site runs its own tests (pnpm --filter workbot-site test).
+    exclude: [...configDefaults.exclude, ".claude/worktrees/**", "site/**"],
     alias: {
       "@/": path("./src/"),
       // Next.js resolves `import "server-only"` to its empty build when
