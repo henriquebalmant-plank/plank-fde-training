@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { buttonVariants } from "@/components/ui/button";
-import { track } from "@/lib/analytics";
+import { Track } from "@/lib/analytics";
 import { getRequest } from "@/lib/requests";
 
 import { RequestDetail } from "./request-detail";
@@ -42,10 +42,19 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 async function RequestContent({ id }: { id: string }) {
   const request = await getRequest(id);
   if (!request) notFound();
-  await track("request_viewed", {
-    requestId: request.id,
-    team: request.team,
-    status: request.status,
-  });
-  return <RequestDetail request={request} />;
+  return (
+    <>
+      <RequestDetail request={request} />
+      <Suspense fallback={null}>
+        <Track
+          event="request_viewed"
+          properties={{
+            requestId: request.id,
+            team: request.team,
+            status: request.status,
+          }}
+        />
+      </Suspense>
+    </>
+  );
 }

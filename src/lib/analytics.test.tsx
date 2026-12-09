@@ -1,16 +1,22 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-const { posthog, after, cookieStore } = vi.hoisted(() => ({
+const { posthog, after, cookieStore, requestHeaders } = vi.hoisted(() => ({
   posthog: { key: undefined as string | undefined, host: "https://ph.test" },
   // Collects the after() callbacks so a test can run them when it chooses.
   after: vi.fn<(callback: () => Promise<void>) => void>(),
   cookieStore: { get: vi.fn() },
+  requestHeaders: { current: new Headers() },
 }));
 vi.mock("@/lib/config", () => ({ config: { posthog } }));
 vi.mock("next/server", () => ({ after }));
-vi.mock("next/headers", () => ({ cookies: async () => cookieStore }));
+vi.mock("next/headers", () => ({
+  cookies: async () => cookieStore,
+  headers: async () => requestHeaders.current,
+}));
 
 import { Track, track } from "./analytics";
+
+const VISITOR = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -23,7 +29,8 @@ beforeEach(() => {
   posthog.key = "phc_test";
   after.mockReset();
   cookieStore.get.mockReset();
-  cookieStore.get.mockReturnValue({ value: "visitor-1" });
+  cookieStore.get.mockReturnValue({ value: VISITOR });
+  requestHeaders.current = new Headers();
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(new Response("{}"));
   vi.stubGlobal("fetch", fetchMock);
@@ -49,7 +56,7 @@ describe("track", () => {
     expect(body).toEqual({
       api_key: "phc_test",
       event: "request_viewed",
-      distinct_id: "visitor-1",
+      distinct_id: VISITOR,
       properties: {
         requestId: "r-1",
         team: "operations",
@@ -58,6 +65,8 @@ describe("track", () => {
       timestamp: expect.any(String),
     });
     expect(cookieStore.get).toHaveBeenCalledWith("visitor");
+    // A slow PostHog is cut off rather than keeping the function running.
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
   test("sends nothing and reads no cookie when no PostHog key is set", async () => {
@@ -70,15 +79,22 @@ describe("track", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test("still counts the event under a fresh id when the cookie is missing", async () => {
-    cookieStore.get.mockReturnValue(undefined);
+  test.each([
+    ["missing", undefined],
+    ["not a UUID", { value: "x".repeat(4000) }],
+  ])(
+    "counts the event under a fresh id when the cookie is %s",
+    async (_case, cookie) => {
+      cookieStore.get.mockReturnValue(cookie);
 
-    await track("request_form_viewed");
-    await flushAfter();
+      await track("request_form_viewed");
+      await flushAfter();
 
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    expect(body.distinct_id).toMatch(/^[0-9a-f-]{36}$/);
-  });
+      const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+      expect(body.distinct_id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(body.distinct_id).not.toBe(cookie?.value);
+    },
+  );
 
   test("logs instead of throwing when PostHog cannot be reached", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -101,4 +117,22 @@ describe("Track", () => {
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body.event).toBe("request_form_viewed");
   });
+
+  test.each([
+    ["with JavaScript (Next-Action header)", { "next-action": "abc123" }],
+    [
+      "without JavaScript (form post)",
+      { "content-type": "multipart/form-data; boundary=x" },
+    ],
+  ])(
+    "does not count the page rendered for a Server Action %s",
+    async (_case, init) => {
+      requestHeaders.current = new Headers(init);
+
+      const element = await Track({ event: "request_viewed" });
+
+      expect(element).toBeNull();
+      expect(after).not.toHaveBeenCalled();
+    },
+  );
 });
