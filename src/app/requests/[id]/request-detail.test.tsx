@@ -36,9 +36,12 @@ describe("RequestDetail", () => {
   test("shows the status with a button for each other status", () => {
     const html = renderToStaticMarkup(<RequestDetail request={request} />);
 
-    expect(html).toMatch(
-      /<section aria-label="Status"[^>]*>[\s\S]*In progress[\s\S]*Mark as Open[\s\S]*Mark as Done/,
+    const section = html.match(
+      /<section aria-label="Status"[^>]*>[\s\S]*?<\/section>/,
+    )?.[0];
+    expect(section).toMatch(
+      /In progress[\s\S]*Mark as Open[\s\S]*Mark as Done/,
     );
-    expect(html).not.toContain("Mark as In progress");
+    expect(section).not.toContain("Mark as In progress");
   });
 });
