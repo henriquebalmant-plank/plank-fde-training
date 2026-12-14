@@ -87,7 +87,8 @@ function parseFlags(): Session {
 /** One dimmed line per tool call: its name and input, and whether it failed. */
 function formatCall(call: ToolCall): string {
   const input = JSON.stringify(call.input) ?? "";
-  const shown = input.length > 120 ? `${input.slice(0, 119)}…` : input;
+  const chars = Array.from(input);
+  const shown = chars.length > 120 ? `${chars.slice(0, 119).join("")}…` : input;
   const line = `${call.name} ${shown}${call.failed ? " (failed)" : ""}`;
   // Dim on a terminal only; styleText leaves piped output plain.
   return styleText("dim", line, { stream: process.stdout });

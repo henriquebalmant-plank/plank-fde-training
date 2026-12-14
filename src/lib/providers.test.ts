@@ -7,6 +7,7 @@ import {
   anthropic,
   MAX_ROUNDS,
   openai,
+  openaiTool,
   type Completion,
   type Provider,
   type ToolCall,
@@ -170,6 +171,20 @@ describe("anthropic", () => {
     });
     expect(body).not.toHaveProperty("temperature");
     expect(body).not.toHaveProperty("output_config");
+  });
+
+  test("keeps message_start's cache counts when message_delta leaves them out", async () => {
+    const events = anthropicEvents(5);
+    const start = events[0] as Anthropic.RawMessageStartEvent;
+    start.message.usage = {
+      ...start.message.usage,
+      cache_creation_input_tokens: 100,
+      cache_read_input_tokens: 1000,
+    };
+    const { usage } = await run(
+      anthropic({ apiKey: "test", fetch: fakeFetch(events) }),
+    );
+    expect(usage.inputTokens).toBe(1105);
   });
 
   test("counts cache writes and reads as input tokens", async () => {
@@ -659,5 +674,37 @@ describe("openai tool loop", () => {
       withTools,
     );
     expect(calls[0]).toMatchObject({ input: "n=21", failed: true });
+  });
+});
+
+describe("openaiTool", () => {
+  test("every registered tool is strict, with no extra properties", async () => {
+    const { createTools } = await import("./tools");
+    for (const t of createTools({ query: async () => [], braveKey: "k" })) {
+      const param = openaiTool(t);
+      expect(param.strict).toBe(true);
+      expect(param.parameters).toMatchObject({ additionalProperties: false });
+      const props = Object.keys(
+        (param.parameters as { properties: object }).properties,
+      );
+      expect((param.parameters as { required: string[] }).required).toEqual(
+        props,
+      );
+    }
+  });
+
+  test("a tool with an optional field is sent non-strict", () => {
+    const param = openaiTool(
+      tool({
+        name: "greet",
+        description: "Greets someone, e.g. Ana.",
+        input: z.object({ name: z.string(), title: z.string().optional() }),
+        async run({ name }) {
+          return name;
+        },
+      }),
+    );
+    expect(param.strict).toBe(false);
+    expect(param.parameters).not.toHaveProperty("additionalProperties");
   });
 });

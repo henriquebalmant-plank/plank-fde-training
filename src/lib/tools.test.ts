@@ -1,6 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { createTools, inputSchema, runTool, tool, type Query } from "./tools";
+import {
+  MAX_RESULT_CHARS,
+  createTools,
+  inputSchema,
+  runTool,
+  tool,
+  type Query,
+} from "./tools";
 
 const query: Query = async () => [];
 
@@ -126,5 +133,23 @@ describe("runTool", () => {
       failed: true,
       result: "broken failed: disk full",
     });
+  });
+});
+
+describe("runTool result cap", () => {
+  test("cuts a long result and says so", async () => {
+    const long = tool({
+      name: "long",
+      description: "Returns a lot of text, for the cap test.",
+      input: z.object({}),
+      async run() {
+        return "a".repeat(MAX_RESULT_CHARS + 50);
+      },
+    });
+    const { result, failed } = await runTool([long], "long", {});
+    expect(failed).toBe(false);
+    expect(result).toBe(
+      `${"a".repeat(MAX_RESULT_CHARS)}\n[cut at ${MAX_RESULT_CHARS} characters]`,
+    );
   });
 });

@@ -119,6 +119,28 @@ function anthropicInput(usage: {
   );
 }
 
+/**
+ * An OpenAI function tool. Strict mode needs every property required and no
+ * extra properties, so a tool with an optional field is sent non-strict
+ * rather than refused; runTool parses the input with the schema either way.
+ */
+export function openaiTool(tool: Tool): OpenAI.Responses.FunctionTool {
+  const schema = inputSchema(tool);
+  const properties = Object.keys(
+    (schema.properties as Record<string, unknown> | undefined) ?? {},
+  );
+  const required = (schema.required as string[] | undefined) ?? [];
+  const strict = properties.every((name) => required.includes(name));
+  return {
+    type: "function",
+    name: tool.name,
+    description: tool.description,
+    // The input-mode schema leaves additionalProperties out.
+    parameters: strict ? { ...schema, additionalProperties: false } : schema,
+    strict,
+  };
+}
+
 /** Creates the SDK client on first use, so a missing key fails at the request. */
 function lazy<T>(create: () => T): () => T {
   let client: T | undefined;
@@ -183,14 +205,23 @@ export function anthropic(options: ProviderOptions = {}): Provider {
         });
 
         const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+        let started: Anthropic.Usage | undefined;
         for await (const event of stream) {
           if (event.type === "message_start") {
-            usage.inputTokens = anthropicInput(event.message.usage);
+            started = event.message.usage;
+            usage.inputTokens = anthropicInput(started);
           } else if (event.type === "message_delta") {
             // The final event's counts win; message_start's input is the fallback.
-            if (event.usage.input_tokens !== null) {
-              usage.inputTokens = anthropicInput(event.usage);
-            }
+            // A count the delta leaves out keeps message_start's value.
+            const u = event.usage;
+            usage.inputTokens = anthropicInput({
+              input_tokens: u.input_tokens ?? started?.input_tokens ?? 0,
+              cache_creation_input_tokens:
+                u.cache_creation_input_tokens ??
+                started?.cache_creation_input_tokens,
+              cache_read_input_tokens:
+                u.cache_read_input_tokens ?? started?.cache_read_input_tokens,
+            });
             usage.outputTokens = event.usage.output_tokens;
           } else if (
             event.type === "content_block_delta" &&
@@ -247,16 +278,7 @@ export function openai(options: ProviderOptions = {}): Provider {
         ...completion.messages,
       ];
       const total: Usage = { inputTokens: 0, outputTokens: 0 };
-      const toolParams: OpenAI.Responses.FunctionTool[] = tools.map((t) => ({
-        type: "function",
-        name: t.name,
-        description: t.description,
-        // Strict needs every property required and no extras. The input-mode
-        // schema leaves additionalProperties out, so it is set here; fields
-        // must not be optional.
-        parameters: { ...inputSchema(t), additionalProperties: false },
-        strict: true,
-      }));
+      const toolParams: OpenAI.Responses.FunctionTool[] = tools.map(openaiTool);
       const text = roundText(events);
 
       for (let round = 1; ; round++) {

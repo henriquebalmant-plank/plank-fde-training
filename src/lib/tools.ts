@@ -74,13 +74,25 @@ export async function runTool(
   if (!parsed.success) {
     return {
       failed: true,
-      result: `Invalid input for ${name}:\n${z.prettifyError(parsed.error)}`,
+      result: cap(
+        `Invalid input for ${name}:\n${z.prettifyError(parsed.error)}`,
+      ),
     };
   }
   try {
-    return { failed: false, result: await found.run(parsed.data) };
+    return { failed: false, result: cap(await found.run(parsed.data)) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { failed: true, result: `${name} failed: ${message}` };
+    return { failed: true, result: cap(`${name} failed: ${message}`) };
   }
+}
+
+/** The longest tool result sent back: a read_url page plus its wrapper fits. */
+export const MAX_RESULT_CHARS = 10_000;
+
+function cap(text: string): string {
+  if (text.length <= MAX_RESULT_CHARS) return text;
+  // Don't end on half of a surrogate pair.
+  const cut = text.slice(0, MAX_RESULT_CHARS).replace(/[\ud800-\udbff]$/, "");
+  return `${cut}\n[cut at ${MAX_RESULT_CHARS} characters]`;
 }
