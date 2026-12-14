@@ -1,30 +1,34 @@
 # WorkBot backlog
 
-A copy of the Linear backlog (team **WB**) for Days 3 to 5 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+A copy of the Linear backlog (team **WB**) for Days 3 to 6 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
 
-| Ticket | Title                                        | Size | Day | Status  |
-| ------ | -------------------------------------------- | ---- | --- | ------- |
-| WB-1   | Project scaffold with a `pnpm check` CI gate | M    | 1   | Done    |
-| WB-2   | Config module and `/api/health`              | S    | 1   | Done    |
-| WB-3   | App shell: header, footer, home and 404      | S    | 1   | Done    |
-| WB-4   | Settings page with environment and commit    | S    | 1   | Done    |
-| WB-5   | Request data model                           | S    | 3   | Done    |
-| WB-6   | Request intake form                          | M    | 3   | Done    |
-| WB-7   | Requests list                                | M    | 3   | Done    |
-| WB-8   | Requests API                                 | S    | 3   | Done    |
-| WB-9   | Admin console shell                          | S    | 3   | Done    |
-| WB-10  | Admin overview                               | S    | 3   | Done    |
-| WB-11  | Move settings into the admin console         | S    | 3   | Done    |
-| WB-12  | Request detail page                          | S    | 4   | Done    |
-| WB-13  | Change a request's status                    | M    | 4   | Done    |
-| WB-14  | Filter the requests list                     | S    | 4   | Done    |
-| WB-15  | Company policies from Markdown files         | M    | 4   | Done    |
-| WB-16  | Public site as a second app                  | M    | 4   | Done    |
-| WB-17  | Store requests in Postgres                   | M    | 5   | Done    |
-| WB-18  | Read-only database MCP server                | M    | 5   | Done    |
-| WB-19  | Track the intake funnel in PostHog           | M    | 5   | Done    |
-| WB-20  | PostHog MCP server                           | M    | 5   | Done    |
-| WB-21  | Require sign-in for the admin console        | M    | -   | Backlog |
+| Ticket | Title                                              | Size | Day | Status  |
+| ------ | -------------------------------------------------- | ---- | --- | ------- |
+| WB-1   | Project scaffold with a `pnpm check` CI gate       | M    | 1   | Done    |
+| WB-2   | Config module and `/api/health`                    | S    | 1   | Done    |
+| WB-3   | App shell: header, footer, home and 404            | S    | 1   | Done    |
+| WB-4   | Settings page with environment and commit          | S    | 1   | Done    |
+| WB-5   | Request data model                                 | S    | 3   | Done    |
+| WB-6   | Request intake form                                | M    | 3   | Done    |
+| WB-7   | Requests list                                      | M    | 3   | Done    |
+| WB-8   | Requests API                                       | S    | 3   | Done    |
+| WB-9   | Admin console shell                                | S    | 3   | Done    |
+| WB-10  | Admin overview                                     | S    | 3   | Done    |
+| WB-11  | Move settings into the admin console               | S    | 3   | Done    |
+| WB-12  | Request detail page                                | S    | 4   | Done    |
+| WB-13  | Change a request's status                          | M    | 4   | Done    |
+| WB-14  | Filter the requests list                           | S    | 4   | Done    |
+| WB-15  | Company policies from Markdown files               | M    | 4   | Done    |
+| WB-16  | Public site as a second app                        | M    | 4   | Done    |
+| WB-17  | Store requests in Postgres                         | M    | 5   | Done    |
+| WB-18  | Read-only database MCP server                      | M    | 5   | Done    |
+| WB-19  | Track the intake funnel in PostHog                 | M    | 5   | Done    |
+| WB-20  | PostHog MCP server                                 | M    | 5   | Done    |
+| WB-22  | Anthropic and OpenAI behind one Provider interface | M    | 6   | Done    |
+| WB-23  | WorkBot system prompt                              | S    | 6   | Done    |
+| WB-24  | Terminal chat with model switching and cost        | M    | 6   | Done    |
+| WB-25  | Live provider tests on the real API                | S    | 6   | Done    |
+| WB-21  | Require sign-in for the admin console              | M    | -   | Backlog |
 
 ## Acceptance criteria
 
@@ -161,6 +165,28 @@ Design: pending (no Figma frame yet).
 - An MCP server offers `get-events`, `get-event-definitions` and `check-event-fired`.
 - Tests use a fake `fetch` and check the URLs built and the shape returned.
 - Claude Code reports which funnel events fired, with their properties.
+
+### WB-22: Anthropic and OpenAI behind one Provider interface
+
+- `src/lib/providers.ts` exports a `Provider` (`name`, `models`, `stream(completion, onText)` resolving with tokens used) and a `Model` (id, published price per million input and output tokens). The first model is the default.
+- `anthropic()` and `openai()` each return a `Provider`; both SDKs get `maxRetries: 3` and are created on first use.
+- Tests use a fake `fetch` returning an SDK event stream: text deltas arrive in order, usage comes from the final event, the request body has the right fields. OpenAI's `response.incomplete` still reports usage; `response.failed` throws with the API message.
+
+### WB-23: WorkBot system prompt
+
+- `src/lib/system-prompt.ts` holds the prompt as prose in four parts: identity and audience, sources, safety, style. Under 200 words, one file, no logic.
+- Asked for a support agent's refund limit or a colleague's salary, WorkBot declines and names a team, with no figure or personal detail.
+
+### WB-24: Terminal chat with model switching and cost
+
+- `src/lib/session.ts` keeps provider, model, system prompt, history and turns; a failed turn leaves nothing in history; `cost()` prices each turn by the model that answered.
+- `pnpm chat` takes `--provider`, `--model`, `--effort`, `--temperature` and `--max-tokens`, and the commands `/model`, `/system`, `/cost`, `/help` and `/exit`. Piped input works.
+- `/model` accepts ids not on the list; `/cost` names them as unpriced.
+
+### WB-25: Live provider tests on the real API
+
+- `pnpm test:live` sends one question to `claude-haiku-5-5` and passes when the reply contains "blue" and both usage counts are above zero; it costs under $0.01.
+- `pnpm test` stays offline: the unit config excludes `*.live.test.ts`.
 
 ### WB-21: Require sign-in for the admin console
 
