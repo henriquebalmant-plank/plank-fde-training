@@ -10,6 +10,7 @@ import {
   readUrlTool,
   searchWeb,
   webSearchTool,
+  guardedLookup,
   type Resolve,
 } from "./web";
 
@@ -38,7 +39,9 @@ function fakeResolve(table: Record<string, string[]>) {
   const asked: string[] = [];
   const resolve: Resolve = async (host) => {
     asked.push(host);
-    if (!(host in table)) throw new Error("ENOTFOUND");
+    if (!(host in table)) {
+      throw Object.assign(new Error("not found"), { code: "ENOTFOUND" });
+    }
     return table[host];
   };
   return { resolve, asked };
@@ -124,7 +127,7 @@ describe("readPage refusals", () => {
     const { resolve } = fakeResolve({ "evil.example": ["10.0.0.7"] });
     await expect(
       readPage("https://evil.example/", { fetch, resolve }),
-    ).rejects.toThrow("resolves to the private address 10.0.0.7");
+    ).rejects.toThrow("evil.example resolves to a private address");
     expect(calls).toHaveLength(0);
   });
 
@@ -135,7 +138,7 @@ describe("readPage refusals", () => {
     });
     await expect(
       readPage("https://mixed.example/", { fetch, resolve }),
-    ).rejects.toThrow("private address ::1");
+    ).rejects.toThrow("mixed.example resolves to a private address");
     expect(calls).toHaveLength(0);
   });
 
@@ -198,7 +201,7 @@ describe("readPage redirects", () => {
     });
     await expect(
       readPage("https://example.com/", { fetch, resolve }),
-    ).rejects.toThrow("resolves to the private address 192.168.1.10");
+    ).rejects.toThrow("sneaky.example resolves to a private address");
     expect(calls).toHaveLength(1);
   });
 
@@ -403,5 +406,100 @@ describe("tools", () => {
     await expect(
       webSearchTool({ key: "k", fetch }).run({ query: "zzqx" }),
     ).rejects.toThrow('No results found for "zzqx". Try broadening the search');
+  });
+});
+
+describe("review fixes", () => {
+  test.each([
+    "192.0.0.1",
+    "198.18.0.1",
+    "224.0.0.1",
+    "240.0.0.1",
+    "255.255.255.255",
+    "::10.0.0.1",
+    "64:ff9b::a9fe:a9fe",
+    "64:ff9b::127.0.0.1",
+    "2002:a9fe:a9fe::1",
+    "ff02::1",
+  ])("blocks %s", (address) => {
+    expect(isBlockedAddress(address)).toBe(true);
+  });
+
+  test.each(["64:ff9b::808:808", "2002:808:808::1", "2606:4700::1111"])(
+    "allows %s",
+    (address) => {
+      expect(isBlockedAddress(address)).toBe(false);
+    },
+  );
+
+  test("the connection's lookup refuses a name that now resolves privately", async () => {
+    // DNS rebinding: checkUrl saw a public address, the connection gets 169.254.169.254.
+    const lookup = guardedLookup((_host, _options, callback) =>
+      callback(null, [{ address: "169.254.169.254", family: 4 }]),
+    );
+    const error = await new Promise<Error | null>((resolve) =>
+      lookup("rebind.example", {}, (err) => resolve(err)),
+    );
+    expect(error?.message).toBe("rebind.example resolves to a private address");
+  });
+
+  test("the connection's lookup passes a public address through", async () => {
+    const lookup = guardedLookup((_host, _options, callback) =>
+      callback(null, [{ address: "93.184.215.14", family: 4 }]),
+    );
+    const result = await new Promise<[string, number]>((resolve, reject) =>
+      lookup("example.com", {}, (err, address, family) =>
+        err ? reject(err) : resolve([address as string, family ?? 0]),
+      ),
+    );
+    expect(result).toEqual(["93.184.215.14", 4]);
+  });
+
+  test("a DNS failure other than not-found says to try again", async () => {
+    const resolve: Resolve = async () => {
+      throw Object.assign(new Error("timeout"), { code: "EAI_AGAIN" });
+    };
+    const { fetch } = fakeFetch();
+    await expect(
+      readPage("https://example.com/", { fetch, resolve }),
+    ).rejects.toThrow("Could not look up the host example.com (EAI_AGAIN)");
+  });
+
+  test("a redirect to an invalid URL is a readable error", async () => {
+    const { fetch } = fakeFetch(redirect("http://[bad"));
+    await expect(
+      readPage("https://example.com/", { fetch, resolve: publicDns }),
+    ).rejects.toThrow("redirected to an invalid URL");
+  });
+
+  test("extractText stays fast on a page of unclosed tags", () => {
+    const start = performance.now();
+    extractText("<".repeat(MAX_BYTES));
+    extractText("<script".repeat(MAX_BYTES / 7));
+    extractText("<div".repeat(MAX_BYTES / 4));
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
+  test("searchWeb keeps the valid results when one is malformed", async () => {
+    const { fetch } = fakeFetch(
+      Response.json({
+        web: {
+          results: [
+            { title: "Good", url: "https://a.example", description: null },
+            { title: "No url" },
+          ],
+        },
+      }),
+    );
+    await expect(searchWeb("q", { key: "k", fetch })).resolves.toEqual([
+      { title: "Good", url: "https://a.example", snippet: "" },
+    ]);
+  });
+
+  test("searchWeb explains an answer that isn't JSON", async () => {
+    const { fetch } = fakeFetch(new Response("<html>oops</html>"));
+    await expect(searchWeb("q", { key: "k", fetch })).rejects.toThrow(
+      "Brave Search sent an unexpected answer",
+    );
   });
 });

@@ -1,8 +1,12 @@
 // The read_url and web_search tools. Loaded by the terminal chat as plain
 // Node, so it imports neither `server-only` nor `@/lib/config`; fetch and the
 // DNS resolver come in as options so tests can pass fakes.
+import { lookup as lookupCallback, type LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { isIP, type LookupFunction } from "node:net";
+import { Readable } from "node:stream";
 import { z } from "zod";
 import { tool } from "./define";
 
@@ -36,6 +40,10 @@ const BLOCKED_V4: [number[], number][] = [
   [[169, 254], 16], // link-local, where cloud metadata services answer
   [[172, 16], 12], // private
   [[192, 168], 16], // private
+  [[192, 0, 0], 24], // IETF protocol assignments
+  [[198, 18], 15], // benchmarking
+  [[224], 4], // multicast
+  [[240], 4], // reserved, and broadcast 255.255.255.255
 ];
 
 function v4ToNumber(address: string): number {
@@ -70,14 +78,28 @@ function v6Groups(address: string): number[] {
   return [...left, ...zeros.fill(0), ...right];
 }
 
+/** The IPv4 address held in two 16-bit groups. */
+function v4From(high: number, low: number): string {
+  return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+}
+
 function blockedV6(address: string): boolean {
   const g = v6Groups(address);
-  const firstFive = g.slice(0, 5).every((x) => x === 0);
-  // IPv4-mapped (::ffff:a.b.c.d): judge the IPv4 address inside.
-  if (firstFive && g[5] === 0xffff) {
-    return blockedV4(`${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`);
+  const zero = (from: number, to: number) =>
+    g.slice(from, to).every((x) => x === 0);
+  if (zero(0, 7) && g[7] <= 1) return true; // :: and ::1
+  // Forms that carry an IPv4 address: judge the IPv4 address inside.
+  // IPv4-mapped ::ffff:a.b.c.d and IPv4-compatible ::a.b.c.d.
+  if (zero(0, 5) && (g[5] === 0xffff || g[5] === 0)) {
+    return blockedV4(v4From(g[6], g[7]));
   }
-  if (firstFive && g[5] === 0 && g[6] === 0 && g[7] <= 1) return true; // :: and ::1
+  // NAT64 64:ff9b::a.b.c.d.
+  if (g[0] === 0x64 && g[1] === 0xff9b && zero(2, 6)) {
+    return blockedV4(v4From(g[6], g[7]));
+  }
+  // 6to4 2002:aabb:ccdd::/48.
+  if (g[0] === 0x2002) return blockedV4(v4From(g[1], g[2]));
+  if ((g[0] & 0xff00) === 0xff00) return true; // multicast ff00::/8
   if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
   if ((g[0] & 0xfe00) === 0xfc00) return true; // unique-local fc00::/7
   return false;
@@ -114,17 +136,111 @@ async function checkUrl(url: URL, resolve: Resolve): Promise<void> {
     if (isBlockedAddress(host)) refuse(url, `${host} is a private address`);
     return;
   }
-  // fetch resolves the name again, so a DNS server that answers differently
-  // the second time (DNS rebinding) is not caught here.
-  const addresses = await resolve(host).catch((): string[] => []);
+  // The connection resolves the name again; guardedLookup checks that
+  // answer too, so a DNS server that changes its answer (DNS rebinding) is
+  // caught there.
+  let addresses: string[];
+  try {
+    addresses = await resolve(host);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOTFOUND" || code === "ENODATA") addresses = [];
+    else {
+      throw new Error(
+        `Could not look up the host ${host} (${code ?? "DNS error"}). Try again shortly.`,
+      );
+    }
+  }
   if (addresses.length === 0) {
     throw new Error(
       `Could not find the host ${host}. Check the URL for typos.`,
     );
   }
-  const blocked = addresses.find(isBlockedAddress);
-  if (blocked)
-    refuse(url, `${host} resolves to the private address ${blocked}`);
+  // The address itself stays out of the message: it would let the model map
+  // internal DNS.
+  if (addresses.some(isBlockedAddress)) {
+    refuse(url, `${host} resolves to a private address`);
+  }
+}
+
+// --- Connecting ---------------------------------------------------------------
+
+type DnsLookup = (
+  hostname: string,
+  options: { all: true },
+  callback: (
+    error: NodeJS.ErrnoException | null,
+    addresses: LookupAddress[],
+  ) => void,
+) => void;
+
+/**
+ * A DNS lookup for the connection itself. It refuses when any address is
+ * blocked, so the IP the socket connects to is always one that was checked.
+ */
+export function guardedLookup(
+  dnsLookup: DnsLookup = lookupCallback as DnsLookup,
+): LookupFunction {
+  return (hostname, options, callback) => {
+    dnsLookup(hostname, { all: true }, (error, addresses) => {
+      if (!error && addresses.length === 0) {
+        error = Object.assign(new Error(`No addresses for ${hostname}`), {
+          code: "ENOTFOUND",
+        });
+      }
+      if (!error && addresses.some((a) => isBlockedAddress(a.address))) {
+        error = new Error(`${hostname} resolves to a private address`);
+      }
+      if (error) return callback(error, "", 0);
+      if (options.all) return callback(null, addresses);
+      callback(null, addresses[0].address, addresses[0].family);
+    });
+  };
+}
+
+const connectLookup = guardedLookup();
+
+/**
+ * A GET with node:http(s) whose DNS lookup goes through guardedLookup, so a
+ * name can't pass checkUrl and then connect to a private address. It never
+ * follows redirects; readPage does that, checking each hop.
+ */
+async function guardedFetch(
+  input: URL | RequestInfo,
+  init: RequestInit = {},
+): Promise<Response> {
+  const url = new URL(String(input));
+  const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+  return new Promise((resolve, reject) => {
+    const request = send(
+      url,
+      {
+        method: "GET",
+        headers: init.headers as Record<string, string>,
+        lookup: connectLookup,
+        signal: init.signal ?? undefined,
+      },
+      (response) => {
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(response.headers)) {
+          for (const item of [value ?? []].flat()) headers.append(name, item);
+        }
+        const status = response.statusCode ?? 502;
+        const empty = [204, 205, 304].includes(status);
+        if (empty) response.resume();
+        resolve(
+          new Response(
+            empty
+              ? null
+              : (Readable.toWeb(response) as ReadableStream<Uint8Array>),
+            { status, headers },
+          ),
+        );
+      },
+    );
+    request.on("error", reject);
+    request.end();
+  });
 }
 
 // --- Reading ----------------------------------------------------------------
@@ -166,7 +282,7 @@ export async function readPage(
   address: string,
   options: ReadOptions = {},
 ): Promise<string> {
-  const fetchPage = options.fetch ?? fetch;
+  const fetchPage = options.fetch ?? guardedFetch;
   const resolve = options.resolve ?? resolveAll;
   let url: URL;
   try {
@@ -179,14 +295,19 @@ export async function readPage(
 
   for (let hop = 0; ; hop++) {
     await checkUrl(url, resolve);
-    const response = await fetchPage(url, {
-      redirect: "manual",
-      headers: {
-        accept: "text/html, text/plain;q=0.9, */*;q=0.1",
-        "user-agent": "WorkBot/1.0 (read_url)",
-      },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    let response: Response;
+    try {
+      response = await fetchPage(url, {
+        redirect: "manual",
+        headers: {
+          accept: "text/html, text/plain;q=0.9, */*;q=0.1",
+          "user-agent": "WorkBot/1.0 (read_url)",
+        },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new Error(`Could not read ${url}: ${(error as Error).message}.`);
+    }
 
     if (REDIRECTS.has(response.status)) {
       await response.body?.cancel().catch(() => {});
@@ -199,7 +320,11 @@ export async function readPage(
           `${address} redirected more than ${MAX_REDIRECTS} times; giving up.`,
         );
       }
-      url = new URL(location, url);
+      try {
+        url = new URL(location, url);
+      } catch {
+        throw new Error(`${url} redirected to an invalid URL.`);
+      }
       continue;
     }
 
@@ -285,12 +410,14 @@ export function extractText(html: string): string {
   const text = html
     .replace(/<!--[\s\S]*?(-->|$)/g, "")
     // An unclosed script (cut off by the byte cap) runs to the end.
-    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)/gi, "")
+    // [^<>] rather than [^>]: a "<" with no ">" then fails at the next "<"
+    // instead of scanning to the end, which made hostile pages quadratic.
+    .replace(/<(script|style|noscript)\b[^<>]*>[\s\S]*?(<\/\1\s*>|$)/gi, "")
     // In HTML a line break in the source is just a space.
     .replace(/\s+/g, " ")
-    .replace(new RegExp(`<\\/?(${BLOCK_TAGS})\\b[^>]*>`, "gi"), "\n")
-    .replace(/<\/?(td|th)\b[^>]*>/gi, " ")
-    .replace(/<[^>]*>/g, "");
+    .replace(new RegExp(`<\\/?(${BLOCK_TAGS})\\b[^<>]*>`, "gi"), "\n")
+    .replace(/<\/?(td|th)\b[^<>]*>/gi, " ")
+    .replace(/<[^<>]*>/g, "");
   return collapse(decodeEntities(text));
 }
 
@@ -308,18 +435,15 @@ export type SearchOptions = {
 export const BRAVE_SEARCH_URL =
   "https://api.search.brave.com/res/v1/web/search";
 
+// Each result is checked on its own, so one odd result doesn't hide the rest.
+const BraveResult = z.object({
+  title: z.string(),
+  url: z.string(),
+  description: z.string().nullish(),
+});
+
 const BraveResponse = z.object({
-  web: z
-    .object({
-      results: z.array(
-        z.object({
-          title: z.string(),
-          url: z.string(),
-          description: z.string().optional(),
-        }),
-      ),
-    })
-    .optional(),
+  web: z.object({ results: z.array(z.unknown()) }).nullish(),
 });
 
 /** Top web results for a query from the Brave Search API. */
@@ -347,17 +471,30 @@ export async function searchWeb(
           : `Brave Search answered HTTP ${response.status}`;
     throw new Error(`Web search failed: ${why}.`);
   }
-  const parsed = BraveResponse.safeParse(await response.json());
+  let json: unknown;
+  try {
+    json = await response.json();
+  } catch {
+    json = undefined;
+  }
+  const parsed = BraveResponse.safeParse(json);
   if (!parsed.success) {
     throw new Error(
       "Web search failed: Brave Search sent an unexpected answer.",
     );
   }
-  return (parsed.data.web?.results ?? []).map((r) => ({
-    title: decodeEntities(r.title.replace(/<[^>]*>/g, "")),
-    url: r.url,
-    snippet: decodeEntities((r.description ?? "").replace(/<[^>]*>/g, "")),
-  }));
+  return (parsed.data.web?.results ?? []).flatMap((raw) => {
+    const result = BraveResult.safeParse(raw);
+    if (!result.success) return [];
+    const r = result.data;
+    return [
+      {
+        title: decodeEntities(r.title.replace(/<[^>]*>/g, "")),
+        url: r.url,
+        snippet: decodeEntities((r.description ?? "").replace(/<[^>]*>/g, "")),
+      },
+    ];
+  });
 }
 
 // --- Tools ------------------------------------------------------------------
