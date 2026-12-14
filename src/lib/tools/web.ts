@@ -4,7 +4,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { z } from "zod";
-import { tool } from "../tools";
+import { tool } from "./define";
 
 /** The most bytes of a body readPage reads. */
 export const MAX_BYTES = 512 * 1024;
