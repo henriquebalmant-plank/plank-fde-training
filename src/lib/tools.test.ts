@@ -50,10 +50,12 @@ describe("createTools", () => {
     expect(createTools({ query }).map((t) => t.name)).toEqual([
       "calculator",
       "read_url",
+      "save_note",
     ]);
     expect(createTools({ query, braveKey: "key" }).map((t) => t.name)).toEqual([
       "calculator",
       "read_url",
+      "save_note",
       "web_search",
     ]);
   });

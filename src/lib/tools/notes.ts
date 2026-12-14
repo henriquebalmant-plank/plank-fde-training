@@ -4,7 +4,8 @@
 // imports stay relative.
 import { z } from "zod";
 
-import { tool, type Query } from "../tools";
+import type { Query } from "../tools";
+import { tool } from "./define";
 
 /** The longest note, so one call can't fill the table with a whole document. */
 export const MAX_NOTE_LENGTH = 2000;

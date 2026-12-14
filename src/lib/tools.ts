@@ -4,6 +4,7 @@
 // Next.js; its dependencies come in through `createTools`' options.
 import { z } from "zod";
 import { calculator } from "./tools/calculator";
+import { saveNoteTool } from "./tools/notes";
 import { readUrlTool, webSearchTool } from "./tools/web";
 import type { Tool } from "./tools/define";
 
@@ -40,12 +41,13 @@ export type ToolOptions = {
 
 /** calculator, read_url, save_note, and web_search when braveKey is set. */
 export function createTools(options: ToolOptions): Tool[] {
-  const { braveKey, fetch } = options;
+  const { braveKey, fetch, query } = options;
   return [
     calculator,
     // read_url always uses its own guarded connection, never options.fetch:
     // a plain fetch would skip the DNS-rebinding check.
     readUrlTool(),
+    saveNoteTool(query),
     ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
   ];
 }
