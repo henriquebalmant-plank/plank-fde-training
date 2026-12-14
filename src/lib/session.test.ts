@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
-import type { Completion, Provider, Usage } from "./providers";
+import { z } from "zod";
+import type { Completion, Provider, ToolCall, Usage } from "./providers";
 import { Session } from "./session";
+import { tool } from "./tools";
 
 /** A provider that replies with canned chunks and records each request. */
 function fakeProvider(
@@ -15,10 +17,10 @@ function fakeProvider(
       { id: `${name}-small`, inputPrice: 1, outputPrice: 5 },
       { id: `${name}-large`, inputPrice: 3, outputPrice: 15 },
     ],
-    async stream(completion, onText) {
+    async stream(completion, events) {
       requests.push(structuredClone(completion));
       if (reply instanceof Error) throw reply;
-      for (const chunk of reply) onText(chunk);
+      for (const chunk of reply) events.text(chunk);
       return usage;
     },
   };
@@ -43,10 +45,12 @@ describe("Session", () => {
     });
 
     const chunks: string[] = [];
-    expect(await session.send("Hi", (t) => chunks.push(t))).toBe("Hello");
+    expect(await session.send("Hi", { text: (t) => chunks.push(t) })).toBe(
+      "Hello",
+    );
     expect(chunks).toEqual(["Hel", "lo"]);
 
-    await session.send("Again", () => {});
+    await session.send("Again", { text: () => {} });
     expect(requests[1]).toEqual({
       model: "anthropic-small",
       system: "Be brief.",
@@ -65,11 +69,13 @@ describe("Session", () => {
   test("a failed turn leaves nothing in the history or the cost", async () => {
     const { provider } = fakeProvider("anthropic", ["ok"]);
     const session = new Session({ ...base, provider });
-    await session.send("Hi", () => {});
+    await session.send("Hi", { text: () => {} });
 
     const failing = fakeProvider("anthropic", new Error("overloaded"));
     session.use(failing.provider);
-    await expect(session.send("Again", () => {})).rejects.toThrow("overloaded");
+    await expect(session.send("Again", { text: () => {} })).rejects.toThrow(
+      "overloaded",
+    );
 
     expect(session.history).toEqual([
       { role: "user", content: "Hi" },
@@ -82,10 +88,10 @@ describe("Session", () => {
     const anthropic = fakeProvider("anthropic", ["one"]);
     const openai = fakeProvider("openai", ["two"]);
     const session = new Session({ ...base, provider: anthropic.provider });
-    await session.send("First", () => {});
+    await session.send("First", { text: () => {} });
 
     session.use(openai.provider, "openai-large");
-    await session.send("Second", () => {});
+    await session.send("Second", { text: () => {} });
 
     expect(openai.requests[0].model).toBe("openai-large");
     expect(openai.requests[0].messages).toEqual([
@@ -105,9 +111,9 @@ describe("Session", () => {
       outputTokens: 1_000_000,
     });
     const session = new Session({ ...base, provider });
-    await session.send("Hi", () => {}); // small: 2 * $1 + 1 * $5 = $7
+    await session.send("Hi", { text: () => {} }); // small: 2 * $1 + 1 * $5 = $7
     session.use(provider, "anthropic-large");
-    await session.send("Hi", () => {}); // large: 2 * $3 + 1 * $15 = $21
+    await session.send("Hi", { text: () => {} }); // large: 2 * $3 + 1 * $15 = $21
 
     expect(session.cost()).toEqual({
       inputTokens: 4_000_000,
@@ -123,10 +129,10 @@ describe("Session", () => {
       outputTokens: 1_000_000,
     });
     const session = new Session({ ...base, provider });
-    await session.send("Hi", () => {}); // $1 + $5 = $6
+    await session.send("Hi", { text: () => {} }); // $1 + $5 = $6
     session.use(provider, "anthropic-unlisted");
-    await session.send("Hi", () => {});
-    await session.send("Hi", () => {});
+    await session.send("Hi", { text: () => {} });
+    await session.send("Hi", { text: () => {} });
 
     expect(session.cost()).toEqual({
       inputTokens: 3_000_000,
@@ -134,5 +140,48 @@ describe("Session", () => {
       dollars: 6,
       unpriced: ["anthropic/anthropic-unlisted"],
     });
+  });
+
+  test("passes its tools, forwards calls and keeps only text in the history", async () => {
+    const echo = tool({
+      name: "echo",
+      description: "Echoes text.",
+      input: z.object({ text: z.string() }),
+      async run({ text }) {
+        return text;
+      },
+    });
+    const requests: Completion[] = [];
+    const call: ToolCall = {
+      name: "echo",
+      input: { text: "hi" },
+      result: "hi",
+      failed: false,
+    };
+    const provider: Provider = {
+      name: "anthropic",
+      models: [{ id: "m", inputPrice: 1, outputPrice: 1 }],
+      async stream(completion, events) {
+        requests.push(completion);
+        events.text("Echoing. ");
+        events.tool?.(call);
+        events.text("It said hi.");
+        return { inputTokens: 1, outputTokens: 1 };
+      },
+    };
+    const session = new Session({ ...base, provider, tools: [echo] });
+    const calls: ToolCall[] = [];
+    const reply = await session.send("Echo hi", {
+      text: () => {},
+      tool: (c) => calls.push(c),
+    });
+
+    expect(requests[0].tools).toEqual([echo]);
+    expect(calls).toEqual([call]);
+    expect(reply).toBe("Echoing. It said hi.");
+    expect(session.history).toEqual([
+      { role: "user", content: "Echo hi" },
+      { role: "assistant", content: "Echoing. It said hi." },
+    ]);
   });
 });

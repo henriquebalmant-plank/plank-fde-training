@@ -1,7 +1,15 @@
 // A chat conversation and its cost. It imports neither `server-only` nor
 // `@/lib/config`, because the terminal chat (cli/chat.ts) runs it outside
 // Next.js.
-import type { Effort, Message, Model, Provider, Usage } from "./providers";
+import type {
+  Effort,
+  Message,
+  Model,
+  Provider,
+  StreamEvents,
+  Usage,
+} from "./providers";
+import type { Tool } from "./tools";
 
 /** One answered turn: who answered it and what it used. */
 export type Turn = {
@@ -27,6 +35,8 @@ export type SessionOptions = {
   maxTokens: number;
   temperature?: number;
   effort?: Effort;
+  /** Tools the model may call on every turn. */
+  tools?: Tool[];
 };
 
 export class Session {
@@ -36,6 +46,7 @@ export class Session {
   maxTokens: number;
   temperature?: number;
   effort?: Effort;
+  tools?: Tool[];
   readonly history: Message[] = [];
   readonly turns: Turn[] = [];
 
@@ -46,13 +57,15 @@ export class Session {
     this.maxTokens = options.maxTokens;
     this.temperature = options.temperature;
     this.effort = options.effort;
+    this.tools = options.tools;
   }
 
   /**
    * Streams one reply to `text` and stores both messages. If the provider
-   * throws, the error propagates and the history is left as it was.
+   * throws, the error propagates and the history is left as it was. Tool
+   * calls go to `events.tool`; the history keeps only the text of the reply.
    */
-  async send(text: string, onText: (text: string) => void): Promise<string> {
+  async send(text: string, events: StreamEvents): Promise<string> {
     const messages: Message[] = [
       ...this.history,
       { role: "user", content: text },
@@ -67,10 +80,14 @@ export class Session {
         maxTokens: this.maxTokens,
         temperature: this.temperature,
         effort: this.effort,
+        tools: this.tools,
       },
-      (delta) => {
-        reply += delta;
-        onText(delta);
+      {
+        text(delta) {
+          reply += delta;
+          events.text(delta);
+        },
+        tool: (call) => events.tool?.(call),
       },
     );
     this.history.push(messages[messages.length - 1], {
