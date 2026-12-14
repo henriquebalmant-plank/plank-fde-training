@@ -184,4 +184,22 @@ describe("Session", () => {
       { role: "assistant", content: "Echoing. It said hi." },
     ]);
   });
+
+  test("record() counts a call in cost() and leaves the history alone", async () => {
+    const { provider } = fakeProvider("anthropic", ["ok"]);
+    const session = new Session({ ...base, provider });
+    session.record("anthropic-large", {
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+    }); // $3 + $15
+    session.record("anthropic-unlisted", { inputTokens: 5, outputTokens: 5 });
+
+    expect(session.history).toEqual([]);
+    expect(session.cost()).toEqual({
+      inputTokens: 1_000_005,
+      outputTokens: 1_000_005,
+      dollars: 18,
+      unpriced: ["anthropic/anthropic-unlisted"],
+    });
+  });
 });

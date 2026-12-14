@@ -94,13 +94,25 @@ export class Session {
       role: "assistant",
       content: reply,
     });
+    this.record(model, usage, provider);
+    return reply;
+  }
+
+  /**
+   * Counts a model call made outside send(), such as a step of /research, in
+   * cost(). It changes no history.
+   */
+  record(
+    model: string,
+    usage: Usage,
+    provider: Provider = this.provider,
+  ): void {
     this.turns.push({
       provider: provider.name,
       model,
       usage,
       price: provider.models.find((m) => m.id === model),
     });
-    return reply;
   }
 
   /**
