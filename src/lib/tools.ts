@@ -51,3 +51,36 @@ export function createTools(options: ToolOptions): Tool[] {
     ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
   ];
 }
+
+/**
+ * Runs the named tool on the model's input. Never throws: an unknown tool,
+ * input its schema rejects, or a throw from the tool comes back as a failed
+ * result whose text tells the model what went wrong.
+ */
+export async function runTool(
+  tools: Tool[],
+  name: string,
+  input: unknown,
+): Promise<{ result: string; failed: boolean }> {
+  const found = tools.find((t) => t.name === name);
+  if (!found) {
+    const names = tools.map((t) => t.name).join(", ") || "none";
+    return {
+      failed: true,
+      result: `There is no tool named "${name}". Available tools: ${names}.`,
+    };
+  }
+  const parsed = found.input.safeParse(input);
+  if (!parsed.success) {
+    return {
+      failed: true,
+      result: `Invalid input for ${name}:\n${z.prettifyError(parsed.error)}`,
+    };
+  }
+  try {
+    return { failed: false, result: await found.run(parsed.data) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { failed: true, result: `${name} failed: ${message}` };
+  }
+}

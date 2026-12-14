@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { createTools, inputSchema, tool, type Query } from "./tools";
+import { createTools, inputSchema, runTool, tool, type Query } from "./tools";
 
 const query: Query = async () => [];
 
@@ -77,5 +77,54 @@ describe("createTools", () => {
       expect(t.name).toMatch(/^[a-z][a-z0-9_]*$/);
       expect(t.description.length).toBeGreaterThan(20);
     }
+  });
+});
+
+const double = tool({
+  name: "double",
+  description: "Doubles a number. Call it to double, e.g. 21 gives 42.",
+  input: z.object({ n: z.number() }),
+  async run({ n }) {
+    return String(n * 2);
+  },
+});
+
+const broken = tool({
+  name: "broken",
+  description: "Always fails.",
+  input: z.object({}),
+  async run() {
+    throw new Error("disk full");
+  },
+});
+
+describe("runTool", () => {
+  test("runs the tool on parsed input", async () => {
+    expect(await runTool([double], "double", { n: 21 })).toEqual({
+      failed: false,
+      result: "42",
+    });
+  });
+
+  test("an unknown tool fails and lists the tools there are", async () => {
+    expect(await runTool([double, broken], "triple", { n: 1 })).toEqual({
+      failed: true,
+      result:
+        'There is no tool named "triple". Available tools: double, broken.',
+    });
+  });
+
+  test("input the schema rejects fails without running the tool", async () => {
+    const { failed, result } = await runTool([double], "double", { n: "21" });
+    expect(failed).toBe(true);
+    expect(result).toMatch(/^Invalid input for double:/);
+    expect(result).toContain("n");
+  });
+
+  test("a throw comes back as a failed result", async () => {
+    expect(await runTool([broken], "broken", {})).toEqual({
+      failed: true,
+      result: "broken failed: disk full",
+    });
   });
 });
