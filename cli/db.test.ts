@@ -14,10 +14,16 @@ describe("cli query function", () => {
     expect(rows).toEqual([{ text: "Ship WB-28 on Monday" }]);
   });
 
-  test("reads DATABASE_URL, which is memory:// under vitest", async () => {
-    expect(process.env.DATABASE_URL).toBe("memory://");
-    await expect(
-      query("select count(*)::int as n from notes"),
-    ).resolves.toEqual([{ n: 0 }]);
+  test("reads the URL when it first queries, not when it is created", async () => {
+    let url = "postgres://never-used";
+    const late = createQuery(() => url);
+    url = "memory://";
+    await expect(late("select count(*)::int as n from notes")).resolves.toEqual(
+      [{ n: 0 }],
+    );
+  });
+
+  test("the chat's query function works on the test database", async () => {
+    await expect(query("select 1 as one")).resolves.toEqual([{ one: 1 }]);
   });
 });
