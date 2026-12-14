@@ -46,9 +46,21 @@ describe("inputSchema", () => {
 });
 
 describe("createTools", () => {
-  test("registers the calculator", () => {
+  test("registers web_search only with a Brave key", () => {
+    expect(createTools({ query }).map((t) => t.name)).toEqual([
+      "calculator",
+      "read_url",
+    ]);
+    expect(createTools({ query, braveKey: "key" }).map((t) => t.name)).toEqual([
+      "calculator",
+      "read_url",
+      "web_search",
+    ]);
+  });
+
+  test("registers the calculator first", () => {
     const tools = createTools({ query });
-    expect(tools.map((t) => t.name)).toEqual(["calculator"]);
+    expect(tools[0].name).toBe("calculator");
     expect(inputSchema(tools[0])).toMatchObject({
       type: "object",
       required: ["expression"],
@@ -56,7 +68,7 @@ describe("createTools", () => {
   });
 
   test("gives every tool a unique snake_case name and a description", () => {
-    const tools = createTools({ query });
+    const tools = createTools({ query, braveKey: "key" });
     const names = tools.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
     for (const t of tools) {
