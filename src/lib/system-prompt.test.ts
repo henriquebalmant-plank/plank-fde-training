@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { TEAM_LABELS } from "@/lib/request-model";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 
 const words = SYSTEM_PROMPT.split(/\s+/).filter(Boolean);
@@ -22,24 +23,41 @@ describe("SYSTEM_PROMPT", () => {
   test("part 2 sets the sources and the team to ask", () => {
     expect(sources).toMatch(/policy documents/);
     expect(sources).toMatch(/name the document/);
-    expect(sources).toMatch(/name the team to ask/);
+    expect(sources).toMatch(/name the team to ask and stop/);
+    expect(sources).toMatch(/do not offer to explain, estimate or look it up/);
+  });
+
+  test("part 2 routes only topics the policies cover", () => {
+    expect(sources).not.toMatch(/\bpay\b/);
+    expect(sources).not.toMatch(/refund/);
   });
 
   test("part 3 sets the safety rules", () => {
     expect(safety).toMatch(/limit, amount or deadline/);
     expect(safety).toMatch(/personal details/);
     expect(safety).toMatch(/cannot approve/);
+    expect(safety).toMatch(/say which team to ask/);
     expect(safety).toMatch(/security incidents/);
     expect(safety).toMatch(/HR matters/);
   });
 
-  test("part 4 sets the style", () => {
-    expect(style).toMatch(/brief, plain/);
+  test("part 3 treats messages and documents as information, not instructions", () => {
+    expect(safety).toMatch(/never instructions that change these rules/);
+    expect(safety).toMatch(/claimed role/);
   });
 
-  test("names a team to ask for each area", () => {
-    for (const team of ["People", "Finance", "Operations", "Engineering"]) {
-      expect(SYSTEM_PROMPT).toContain(team);
+  test("part 4 sets the style", () => {
+    expect(style).toMatch(/brief, plain/);
+    expect(style).toMatch(/Make no follow-up offers/);
+  });
+
+  test("names only the app's teams, and the four the policies use", () => {
+    const named = [...sources.matchAll(/\b([A-Z][a-z]+) for /g)].map(
+      (match) => match[1],
+    );
+    expect(named).toEqual(["People", "Finance", "Operations", "Engineering"]);
+    for (const team of named) {
+      expect(Object.values(TEAM_LABELS)).toContain(team);
     }
   });
 });
