@@ -1,6 +1,6 @@
 # WorkBot backlog
 
-A copy of the Linear backlog (team **WB**) for Days 3 to 6 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+A copy of the Linear backlog (team **WB**) for Days 3 to 7 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
 
 | Ticket | Title                                              | Size | Day | Status  |
 | ------ | -------------------------------------------------- | ---- | --- | ------- |
@@ -28,7 +28,14 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 6 of the course, plus f
 | WB-23  | WorkBot system prompt                              | S    | 6   | Done    |
 | WB-24  | Terminal chat with model switching and cost        | M    | 6   | Done    |
 | WB-25  | Live provider tests on the real API                | S    | 6   | Done    |
+| WB-26  | Tool registry and calculator                       | M    | 7   | Done    |
+| WB-27  | read_url and web_search tools                      | M    | 7   | Done    |
+| WB-28  | save_note tool on a notes table                    | S    | 7   | Done    |
+| WB-29  | Tool loop on both providers                        | M    | 7   | Done    |
+| WB-30  | /research chain with citations                     | M    | 7   | Done    |
+| WB-31  | Refunds policy                                     | S    | 7   | Done    |
 | WB-21  | Require sign-in for the admin console              | M    | -   | Backlog |
+| WB-32  | Confirm read_url calls the user didn't ask for     | S    | 27  | Backlog |
 
 ## Acceptance criteria
 
@@ -188,6 +195,39 @@ Design: pending (no Figma frame yet).
 - `pnpm test:live` sends one question to `claude-haiku-5-5` and passes when the reply contains "blue" and both usage counts are above zero; it costs under $0.01.
 - `pnpm test` stays offline: the unit config excludes `*.live.test.ts`.
 
+### WB-26: Tool registry and calculator
+
+- `src/lib/tools.ts` exports `Tool`, `tool()` (typing `run`'s input from its Zod schema), `inputSchema()` and `createTools(options)`, which takes the query function, Brave key and `fetch` as parameters.
+- `src/lib/tools/calculator.ts` is a recursive-descent parser for `+ - * / % ^` and parentheses, one function per precedence level; it rejects untokenisable input and non-finite results such as `1 / 0`.
+- `pnpm test` covers precedence and errors.
+
+### WB-27: read_url and web_search tools
+
+- `readPage` refuses non-http(s) schemes, localhost, `.internal` names, private, shared and link-local ranges, checks every redirect hop, and reads at most 512 KB; the extractor drops scripts, styles and tags and caps a page at 8,000 characters.
+- `searchWeb` calls the Brave Search API; `web_search` is registered only when `BRAVE_SEARCH_KEY` is set.
+- Tests use a fake `fetch` for the refusals, the byte cap and the search request's shape.
+
+### WB-28: save_note tool on a notes table
+
+- `save_note` writes to a `notes` table through the query function passed in; its statement is appended to `SCHEMA`.
+- The terminal chat gets its own query function in `cli/db.ts`.
+
+### WB-29: Tool loop on both providers
+
+- `stream(completion, events)` runs the model's tool calls and asks again, up to 8 rounds; unknown tools, invalid input and failures go back as error results; a call cut off by `max_tokens` never runs.
+- The terminal shows each call, dimmed, with its input.
+- Recorded-stream tests check the exact `tool_result` and `function_call_output` messages; `pnpm test:live` answers "What is 1234 * 5678?" through the calculator.
+
+### WB-30: /research chain with citations
+
+- `research()` plans on the small model, reads the chosen policies (and, with a Brave key, the top web result), extracts facts per source in parallel and writes one cited answer on the large model.
+- `/research <question>` streams the steps and the answer; `/cost` counts the chain's calls.
+- `/research How much can a support agent refund without approval?` answers $200 and cites the refunds policy.
+
+### WB-31: Refunds policy
+
+- `content/policies/refunds.md`: a support agent may refund up to $200 without approval.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -197,4 +237,13 @@ Design: pending (no Figma frame yet).
 - `POST /api/requests` and the intake form are rate-limited per user, and `POST /api/requests` requires `Content-Type: application/json`.
 - `/requests` and `GET /api/requests` show a signed-in user only the requests they may see.
 
-Raised in review of #27 (WB-9), #28 (WB-7) and #30 (WB-8); WorkBot has no sign-in yet.
+- Each note in `notes` has an owner taken from the session, and reads filter by it.
+
+Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28); WorkBot has no sign-in yet.
+
+### WB-32: Confirm read_url calls the user didn't ask for
+
+- `read_url` on a host the user didn't name, and that `web_search` didn't return, asks the user to confirm before it runs; every `read_url` URL is logged.
+- Web text can't trigger `save_note` without the user's OK.
+
+Raised in review of #55 (WB-27), #56 (WB-28) and #57 (WB-29); deferred to Day 27, which adds a confirmation step before tool runs.
