@@ -166,9 +166,25 @@ describe("anthropic", () => {
       messages: completion.messages,
       max_tokens: 100,
       stream: true,
+      cache_control: { type: "ephemeral" },
     });
     expect(body).not.toHaveProperty("temperature");
     expect(body).not.toHaveProperty("output_config");
+  });
+
+  test("counts cache writes and reads as input tokens", async () => {
+    const events = anthropicEvents();
+    const start = events[0] as Anthropic.RawMessageStartEvent;
+    start.message.usage = {
+      ...start.message.usage,
+      input_tokens: 5,
+      cache_creation_input_tokens: 100,
+      cache_read_input_tokens: 1000,
+    };
+    const { usage } = await run(
+      anthropic({ apiKey: "test", fetch: fakeFetch(events) }),
+    );
+    expect(usage.inputTokens).toBe(1105);
   });
 
   test("maps effort to output_config.effort and passes temperature when set", async () => {
@@ -451,6 +467,27 @@ describe("anthropic tool loop", () => {
     );
     expect(texts.join("")).toBe("Let me check. The sky is blue.");
     expect(usage).toEqual({ inputTokens: 42, outputTokens: 14 });
+  });
+
+  test("puts a blank line between two rounds' text", async () => {
+    const first = anthropicToolEvents([
+      { id: "toolu_1", name: "double", json: '{"n": 1}' },
+    ]).map((event) =>
+      event.type === "content_block_delta" && event.delta.type === "text_delta"
+        ? {
+            ...event,
+            delta: { type: "text_delta" as const, text: "Checking." },
+          }
+        : event,
+    );
+    const { texts } = await run(
+      anthropic({
+        apiKey: "test",
+        fetch: fakeFetch(first, anthropicEvents()),
+      }),
+      withTools,
+    );
+    expect(texts.join("")).toBe("Checking.\n\nThe sky is blue.");
   });
 
   test("a call cut off by max_tokens runs nothing and ends the turn", async () => {

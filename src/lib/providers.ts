@@ -81,6 +81,44 @@ function runCalls(
   );
 }
 
+/**
+ * Passes text on, putting a blank line between the text of two rounds, so
+ * "Let me check." and "It is 42." don't run together.
+ */
+function roundText(events: StreamEvents) {
+  let last = "";
+  let newRound = false;
+  return {
+    nextRound() {
+      newRound = true;
+    },
+    write(delta: string) {
+      if (!delta) return;
+      if (newRound && last && !/\s$/.test(last)) events.text("\n\n");
+      newRound = false;
+      last = delta;
+      events.text(delta);
+    },
+  };
+}
+
+/**
+ * Every input token of an Anthropic request: cache writes and reads are
+ * counted apart from input_tokens. /cost prices them all at the input price,
+ * which overstates cache reads (billed at a tenth) rather than understating.
+ */
+function anthropicInput(usage: {
+  input_tokens: number | null;
+  cache_creation_input_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+}): number {
+  return (
+    (usage.input_tokens ?? 0) +
+    (usage.cache_creation_input_tokens ?? 0) +
+    (usage.cache_read_input_tokens ?? 0)
+  );
+}
+
 /** Creates the SDK client on first use, so a missing key fails at the request. */
 function lazy<T>(create: () => T): () => T {
   let client: T | undefined;
@@ -118,9 +156,19 @@ export function anthropic(options: ProviderOptions = {}): Provider {
       const tools = completion.tools ?? [];
       const messages: Anthropic.MessageParam[] = [...completion.messages];
       const total: Usage = { inputTokens: 0, outputTokens: 0 };
+      const toolParams: Anthropic.Tool[] = tools.map((t) => ({
+        name: t.name,
+        description: t.description,
+        input_schema: inputSchema(t) as Anthropic.Tool.InputSchema,
+      }));
+      const text = roundText(events);
 
       for (let round = 1; ; round++) {
+        text.nextRound();
         const stream = client().messages.stream({
+          // Caches the prompt up to the last block, so each later round of
+          // the loop reads the system prompt, tools and history from cache.
+          cache_control: { type: "ephemeral" },
           model: completion.model,
           system: completion.system,
           messages,
@@ -131,28 +179,24 @@ export function anthropic(options: ProviderOptions = {}): Provider {
           ...(completion.effort && {
             output_config: { effort: completion.effort },
           }),
-          ...(tools.length > 0 && {
-            tools: tools.map((t) => ({
-              name: t.name,
-              description: t.description,
-              input_schema: inputSchema(t) as Anthropic.Tool.InputSchema,
-            })),
-          }),
+          ...(toolParams.length > 0 && { tools: toolParams }),
         });
 
         const usage: Usage = { inputTokens: 0, outputTokens: 0 };
         for await (const event of stream) {
           if (event.type === "message_start") {
-            usage.inputTokens = event.message.usage.input_tokens;
+            usage.inputTokens = anthropicInput(event.message.usage);
           } else if (event.type === "message_delta") {
             // The final event's counts win; message_start's input is the fallback.
-            usage.inputTokens = event.usage.input_tokens ?? usage.inputTokens;
+            if (event.usage.input_tokens !== null) {
+              usage.inputTokens = anthropicInput(event.usage);
+            }
             usage.outputTokens = event.usage.output_tokens;
           } else if (
             event.type === "content_block_delta" &&
             event.delta.type === "text_delta"
           ) {
-            events.text(event.delta.text);
+            text.write(event.delta.text);
           }
         }
         total.inputTokens += usage.inputTokens;
@@ -203,8 +247,20 @@ export function openai(options: ProviderOptions = {}): Provider {
         ...completion.messages,
       ];
       const total: Usage = { inputTokens: 0, outputTokens: 0 };
+      const toolParams: OpenAI.Responses.FunctionTool[] = tools.map((t) => ({
+        type: "function",
+        name: t.name,
+        description: t.description,
+        // Strict needs every property required and no extras. The input-mode
+        // schema leaves additionalProperties out, so it is set here; fields
+        // must not be optional.
+        parameters: { ...inputSchema(t), additionalProperties: false },
+        strict: true,
+      }));
+      const text = roundText(events);
 
       for (let round = 1; ; round++) {
+        text.nextRound();
         const response = await respond(input);
         total.inputTokens += response.usage?.input_tokens ?? 0;
         total.outputTokens += response.usage?.output_tokens ?? 0;
@@ -254,24 +310,13 @@ export function openai(options: ProviderOptions = {}): Provider {
           ...(completion.effort && {
             reasoning: { effort: completion.effort },
           }),
-          ...(tools.length > 0 && {
-            tools: tools.map((t) => ({
-              type: "function" as const,
-              name: t.name,
-              description: t.description,
-              // Strict needs every property required and no extras. The
-              // input-mode schema leaves additionalProperties out, so it is
-              // set here; fields must not be optional.
-              parameters: { ...inputSchema(t), additionalProperties: false },
-              strict: true,
-            })),
-          }),
+          ...(toolParams.length > 0 && { tools: toolParams }),
         });
 
         for await (const event of stream) {
           switch (event.type) {
             case "response.output_text.delta":
-              events.text(event.delta);
+              text.write(event.delta);
               break;
             case "response.completed":
             case "response.incomplete":
