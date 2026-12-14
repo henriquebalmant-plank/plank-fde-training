@@ -16,4 +16,10 @@ export const SCHEMA: readonly string[] = [
   )`,
   `create index if not exists requests_created_at_idx
     on requests (created_at desc, seq desc)`,
+  // Notes WorkBot saves with the save_note tool (src/lib/tools/notes.ts).
+  `create table if not exists notes (
+    id uuid primary key default gen_random_uuid(),
+    text text not null,
+    created_at timestamptz not null default now()
+  )`,
 ];
