@@ -11,13 +11,18 @@
 // 2 ^ -1 is 0.5. `%` is the remainder with the dividend's sign, as in
 // JavaScript: -7 % 3 is -1.
 import { z } from "zod";
-import { tool } from "../tools";
+import { tool } from "./define";
 
 type Token =
   | { kind: "number"; value: number; at: number }
   | { kind: "operator"; value: string; at: number };
 
 const OPERATORS = "+-*/%^()";
+
+/** Longest expression accepted, in characters. */
+export const MAX_LENGTH = 500;
+/** Deepest nesting of parentheses and unary minus, so the parser can't overflow the stack. */
+export const MAX_DEPTH = 100;
 
 /** Splits an expression into numbers and operators, or throws. */
 export function tokenize(expression: string): Token[] {
@@ -46,8 +51,21 @@ export function tokenize(expression: string): Token[] {
 
 /** Evaluates an arithmetic expression, or throws an error that says why not. */
 export function evaluate(expression: string): number {
+  if (expression.length > MAX_LENGTH) {
+    throw new Error(
+      `The expression is longer than ${MAX_LENGTH} characters; split it into smaller calculations.`,
+    );
+  }
   const tokens = tokenize(expression);
   let position = 0;
+  let depth = 0;
+  const enter = () => {
+    if (++depth > MAX_DEPTH) {
+      throw new Error(
+        `The expression nests deeper than ${MAX_DEPTH} levels; simplify it.`,
+      );
+    }
+  };
 
   const peek = () => tokens[position];
   const isOperator = (value: string) => {
@@ -87,7 +105,10 @@ export function evaluate(expression: string): number {
   function parseUnary(): number {
     if (isOperator("-")) {
       position++;
-      return -parseUnary();
+      enter();
+      const value = -parseUnary();
+      depth--;
+      return value;
     }
     return parsePower();
   }
@@ -110,7 +131,9 @@ export function evaluate(expression: string): number {
     }
     if (isOperator("(")) {
       position++;
+      enter();
       const value = parseExpression();
+      depth--;
       if (!isOperator(")")) {
         throw new Error(
           `Unbalanced parentheses: expected ")" but found ${describe(peek())}.`,
@@ -142,12 +165,13 @@ export function evaluate(expression: string): number {
 export const calculator = tool({
   name: "calculator",
   description:
-    "Evaluates an arithmetic expression exactly. Call it for any calculation, however simple, instead of working it out yourself. " +
+    "Evaluates an arithmetic expression with floating-point arithmetic (0.1 + 0.2 gives 0.30000000000000004). Call it for any calculation, however simple, instead of working it out yourself. " +
     "Supports + - * / % (remainder), ^ (power, right-associative, binds tighter than unary minus) and parentheses. " +
     'Example: {"expression": "(1200 * 0.15) + 3 ^ 2"} returns "189".',
   input: z.object({
     expression: z
       .string()
+      .max(MAX_LENGTH)
       .describe('The expression to evaluate, e.g. "(1200 * 0.15) + 3 ^ 2".'),
   }),
   async run({ expression }) {

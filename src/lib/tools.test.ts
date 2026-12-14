@@ -28,6 +28,21 @@ describe("inputSchema", () => {
     });
     expect(schema).not.toHaveProperty("$schema");
   });
+
+  test("leaves a field with a default out of required", () => {
+    const greet = tool({
+      name: "greet",
+      description: "Greets someone. Example: {name: 'Ana'}.",
+      input: z.object({
+        name: z.string(),
+        punctuation: z.string().default("!"),
+      }),
+      async run({ name, punctuation }) {
+        return `Hello, ${name}${punctuation}`;
+      },
+    });
+    expect(inputSchema(greet)).toMatchObject({ required: ["name"] });
+  });
 });
 
 describe("createTools", () => {
@@ -41,7 +56,7 @@ describe("createTools", () => {
   });
 
   test("gives every tool a unique snake_case name and a description", () => {
-    const tools = createTools({ query, braveKey: "key" });
+    const tools = createTools({ query });
     const names = tools.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
     for (const t of tools) {

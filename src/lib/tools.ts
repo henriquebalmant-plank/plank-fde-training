@@ -4,29 +4,18 @@
 // Next.js; its dependencies come in through `createTools`' options.
 import { z } from "zod";
 import { calculator } from "./tools/calculator";
+import type { Tool } from "./tools/define";
 
-/** Run's result is text for the model. Throw to report a failure. */
-export type Tool<S extends z.ZodType = z.ZodType> = {
-  /** snake_case, e.g. "calculator". */
-  name: string;
-  /** Says when to call it, with an example. */
-  description: string;
-  /** A z.object(...). The tool loop parses the model's input with it first. */
-  input: S;
-  // Method syntax on purpose: it makes `input` bivariant, so a Tool<ZodObject>
-  // fits in a Tool[].
-  run(input: z.infer<S>): Promise<string>;
-};
-
-/** Defines a tool, typing `run`'s input from the schema. */
-export function tool<S extends z.ZodType>(definition: Tool<S>): Tool<S> {
-  return definition;
-}
+export { tool, type Tool } from "./tools/define";
 
 /** JSON Schema for the tool's input, via z.toJSONSchema. */
 export function inputSchema(tool: Tool): Record<string, unknown> {
-  // Providers want the schema object itself, without the `$schema` dialect key.
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(tool.input);
+  // The model writes the input, so describe what parsing accepts ("input"):
+  // a field with a default is optional. Providers want the schema object
+  // itself, without the `$schema` dialect key.
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(tool.input, {
+    io: "input",
+  });
   void _dialect;
   return schema;
 }

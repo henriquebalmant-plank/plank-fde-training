@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { calculator, evaluate } from "./calculator";
+import { MAX_DEPTH, MAX_LENGTH, calculator, evaluate } from "./calculator";
 
 describe("evaluate", () => {
   test.each([
@@ -37,6 +37,24 @@ describe("evaluate", () => {
     ["10 ^ 400", /not a finite number/],
   ])("rejects %j", (expression, message) => {
     expect(() => evaluate(expression)).toThrow(message);
+  });
+});
+
+describe("limits", () => {
+  test("rejects an expression longer than MAX_LENGTH", () => {
+    expect(() => evaluate("1+".repeat(MAX_LENGTH) + "1")).toThrow(
+      /longer than 500 characters/,
+    );
+  });
+
+  test("rejects nesting deeper than MAX_DEPTH", () => {
+    const deep = "(".repeat(MAX_DEPTH + 1) + "1" + ")".repeat(MAX_DEPTH + 1);
+    expect(() => evaluate(deep)).toThrow(/deeper than 100 levels/);
+    expect(() => evaluate("-".repeat(MAX_DEPTH + 1) + "1")).toThrow(
+      /deeper than 100 levels/,
+    );
+    const ok = "(".repeat(MAX_DEPTH) + "1" + ")".repeat(MAX_DEPTH);
+    expect(evaluate(ok)).toBe(1);
   });
 });
 
