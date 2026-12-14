@@ -43,7 +43,9 @@ export function createTools(options: ToolOptions): Tool[] {
   const { braveKey, fetch } = options;
   return [
     calculator,
-    readUrlTool({ fetch }),
+    // read_url always uses its own guarded connection, never options.fetch:
+    // a plain fetch would skip the DNS-rebinding check.
+    readUrlTool(),
     ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
   ];
 }
