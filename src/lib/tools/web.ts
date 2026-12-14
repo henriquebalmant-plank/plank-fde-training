@@ -213,7 +213,7 @@ const connectLookup = guardedLookup();
  * name can't pass checkUrl and then connect to a private address. It never
  * follows redirects; readPage does that, checking each hop.
  */
-async function guardedFetch(
+export async function guardedFetch(
   input: URL | RequestInfo,
   init: RequestInit = {},
 ): Promise<Response> {
@@ -233,17 +233,28 @@ async function guardedFetch(
         for (const [name, value] of Object.entries(response.headers)) {
           for (const item of [value ?? []].flat()) headers.append(name, item);
         }
-        const status = response.statusCode ?? 502;
+        const status = response.statusCode ?? 0;
+        // Response only takes 200 to 599; anything else is a broken server.
+        if (status < 200 || status > 599) {
+          response.destroy();
+          reject(new Error(`the server answered an invalid status ${status}`));
+          return;
+        }
         const empty = [204, 205, 304].includes(status);
         if (empty) response.resume();
-        resolve(
-          new Response(
-            empty
-              ? null
-              : (Readable.toWeb(response) as ReadableStream<Uint8Array>),
-            { status, headers },
-          ),
-        );
+        try {
+          resolve(
+            new Response(
+              empty
+                ? null
+                : (Readable.toWeb(response) as ReadableStream<Uint8Array>),
+              { status, headers },
+            ),
+          );
+        } catch (error) {
+          response.destroy();
+          reject(error);
+        }
       },
     );
     request.on("error", reject);
