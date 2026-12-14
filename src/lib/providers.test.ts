@@ -1,30 +1,60 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type OpenAI from "openai";
 import { describe, expect, test, vi } from "vitest";
+import { z } from "zod";
 
-import { anthropic, openai, type Completion } from "./providers";
+import {
+  anthropic,
+  MAX_ROUNDS,
+  openai,
+  openaiTool,
+  type Completion,
+  type Provider,
+  type ToolCall,
+} from "./providers";
+import { tool } from "./tools";
 
 type AnthropicEvent = Anthropic.RawMessageStreamEvent;
 type OpenAIEvent = OpenAI.Responses.ResponseStreamEvent;
 
-/** A fake fetch that answers every request with one SSE stream of `events`. */
-function fakeFetch(events: { type: string }[]) {
-  const body = events
-    .map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
-    .join("");
-  return vi.fn<typeof fetch>(
-    async () =>
-      new Response(body, {
-        status: 200,
-        headers: { "content-type": "text/event-stream" },
-      }),
-  );
+/**
+ * A fake fetch that answers the nth request with the nth SSE stream, and the
+ * last stream once they run out. One stream answers every request.
+ */
+function fakeFetch(...streams: { type: string }[][]) {
+  let n = 0;
+  return vi.fn<typeof fetch>(async () => {
+    const events = streams[Math.min(n++, streams.length - 1)];
+    const body = events
+      .map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
+      .join("");
+    return new Response(body, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    });
+  });
 }
 
-async function requestBody(fetchMock: ReturnType<typeof fakeFetch>) {
-  const init = fetchMock.mock.calls[0][1];
+async function requestBody(fetchMock: ReturnType<typeof fakeFetch>, n = 0) {
+  const init = fetchMock.mock.calls[n][1];
   return JSON.parse(String(init?.body));
 }
+
+const double = tool({
+  name: "double",
+  description: "Doubles a number. Call it to double any number, e.g. 21.",
+  input: z.object({ n: z.number() }),
+  run: vi.fn(async ({ n }: { n: number }) => String(n * 2)),
+});
+
+// The input-mode JSON Schema Anthropic gets; OpenAI's strict tools also need
+// additionalProperties: false.
+const doubleSchema = {
+  type: "object",
+  properties: { n: { type: "number" } },
+  required: ["n"],
+};
+const strictDoubleSchema = { ...doubleSchema, additionalProperties: false };
 
 const completion: Completion = {
   model: "test-model",
@@ -37,13 +67,14 @@ const completion: Completion = {
   maxTokens: 100,
 };
 
-async function run(
-  provider: ReturnType<typeof anthropic>,
-  c: Completion = completion,
-) {
+async function run(provider: Provider, c: Completion = completion) {
   const texts: string[] = [];
-  const usage = await provider.stream(c, (text) => texts.push(text));
-  return { texts, usage };
+  const calls: ToolCall[] = [];
+  const usage = await provider.stream(c, {
+    text: (text) => texts.push(text),
+    tool: (call) => calls.push(call),
+  });
+  return { texts, calls, usage };
 }
 
 function anthropicEvents(
@@ -136,9 +167,39 @@ describe("anthropic", () => {
       messages: completion.messages,
       max_tokens: 100,
       stream: true,
+      cache_control: { type: "ephemeral" },
     });
     expect(body).not.toHaveProperty("temperature");
     expect(body).not.toHaveProperty("output_config");
+  });
+
+  test("keeps message_start's cache counts when message_delta leaves them out", async () => {
+    const events = anthropicEvents(5);
+    const start = events[0] as Anthropic.RawMessageStartEvent;
+    start.message.usage = {
+      ...start.message.usage,
+      cache_creation_input_tokens: 100,
+      cache_read_input_tokens: 1000,
+    };
+    const { usage } = await run(
+      anthropic({ apiKey: "test", fetch: fakeFetch(events) }),
+    );
+    expect(usage.inputTokens).toBe(1105);
+  });
+
+  test("counts cache writes and reads as input tokens", async () => {
+    const events = anthropicEvents();
+    const start = events[0] as Anthropic.RawMessageStartEvent;
+    start.message.usage = {
+      ...start.message.usage,
+      input_tokens: 5,
+      cache_creation_input_tokens: 100,
+      cache_read_input_tokens: 1000,
+    };
+    const { usage } = await run(
+      anthropic({ apiKey: "test", fetch: fakeFetch(events) }),
+    );
+    expect(usage.inputTokens).toBe(1105);
   });
 
   test("maps effort to output_config.effort and passes temperature when set", async () => {
@@ -292,5 +353,358 @@ describe("openai", () => {
     const fetchMock = fakeFetch(openaiEvents(completed));
     openai({ fetch: fetchMock });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+/** An Anthropic stream that asks for tools: text, then one tool_use per call. */
+function anthropicToolEvents(
+  uses: { id: string; name: string; json: string }[],
+  stopReason: "tool_use" | "max_tokens" = "tool_use",
+): AnthropicEvent[] {
+  const [start, , , , , , end] = anthropicEvents();
+  return [
+    start,
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "text", text: "", citations: null },
+    },
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text: "Let me check. " },
+    },
+    { type: "content_block_stop", index: 0 },
+    ...uses.flatMap((use, i): AnthropicEvent[] => [
+      {
+        type: "content_block_start",
+        index: i + 1,
+        content_block: {
+          type: "tool_use",
+          id: use.id,
+          name: use.name,
+          input: {},
+        } as Anthropic.ToolUseBlock,
+      },
+      {
+        type: "content_block_delta",
+        index: i + 1,
+        delta: { type: "input_json_delta", partial_json: use.json },
+      },
+      { type: "content_block_stop", index: i + 1 },
+    ]),
+    {
+      ...(end as Anthropic.RawMessageDeltaEvent),
+      delta: {
+        container: null,
+        stop_details: null,
+        stop_reason: stopReason,
+        stop_sequence: null,
+      },
+    },
+    { type: "message_stop" },
+  ];
+}
+
+describe("anthropic tool loop", () => {
+  const withTools: Completion = { ...completion, tools: [double] };
+
+  test("runs every call, answers in one user message in order, and sums usage", async () => {
+    vi.mocked(double.run).mockClear();
+    const fetchMock = fakeFetch(
+      anthropicToolEvents([
+        { id: "toolu_1", name: "double", json: '{"n": 21}' },
+        { id: "toolu_2", name: "triple", json: '{"n": 1}' },
+        { id: "toolu_3", name: "double", json: '{"n": "x"}' },
+      ]),
+      anthropicEvents(),
+    );
+    const { texts, calls, usage } = await run(
+      anthropic({ apiKey: "test", fetch: fetchMock }),
+      withTools,
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const first = await requestBody(fetchMock, 0);
+    expect(first.tools).toEqual([
+      {
+        name: "double",
+        description: double.description,
+        input_schema: doubleSchema,
+      },
+    ]);
+
+    const second = await requestBody(fetchMock, 1);
+    expect(second.messages.slice(0, 3)).toEqual(completion.messages);
+    expect(second.messages[3]).toMatchObject({
+      role: "assistant",
+      content: [
+        { type: "text", text: "Let me check. " },
+        { type: "tool_use", id: "toolu_1", name: "double", input: { n: 21 } },
+        { type: "tool_use", id: "toolu_2", name: "triple", input: { n: 1 } },
+        { type: "tool_use", id: "toolu_3", name: "double", input: { n: "x" } },
+      ],
+    });
+    expect(second.messages[4]).toEqual({
+      role: "user",
+      content: [
+        { type: "tool_result", tool_use_id: "toolu_1", content: "42" },
+        {
+          type: "tool_result",
+          tool_use_id: "toolu_2",
+          content: 'There is no tool named "triple". Available tools: double.',
+          is_error: true,
+        },
+        {
+          type: "tool_result",
+          tool_use_id: "toolu_3",
+          content: expect.stringMatching(/^Invalid input for double:/),
+          is_error: true,
+        },
+      ],
+    });
+    expect(second.messages).toHaveLength(5);
+
+    expect(double.run).toHaveBeenCalledTimes(1);
+    // Reported as each finishes, so in any order.
+    expect(calls).toHaveLength(3);
+    expect(calls).toContainEqual({
+      name: "double",
+      input: { n: 21 },
+      result: "42",
+      failed: false,
+    });
+    expect(calls).toContainEqual(
+      expect.objectContaining({ name: "triple", failed: true }),
+    );
+    expect(calls).toContainEqual(
+      expect.objectContaining({ input: { n: "x" }, failed: true }),
+    );
+    expect(texts.join("")).toBe("Let me check. The sky is blue.");
+    expect(usage).toEqual({ inputTokens: 42, outputTokens: 14 });
+  });
+
+  test("puts a blank line between two rounds' text", async () => {
+    const first = anthropicToolEvents([
+      { id: "toolu_1", name: "double", json: '{"n": 1}' },
+    ]).map((event) =>
+      event.type === "content_block_delta" && event.delta.type === "text_delta"
+        ? {
+            ...event,
+            delta: { type: "text_delta" as const, text: "Checking." },
+          }
+        : event,
+    );
+    const { texts } = await run(
+      anthropic({
+        apiKey: "test",
+        fetch: fakeFetch(first, anthropicEvents()),
+      }),
+      withTools,
+    );
+    expect(texts.join("")).toBe("Checking.\n\nThe sky is blue.");
+  });
+
+  test("a call cut off by max_tokens runs nothing and ends the turn", async () => {
+    vi.mocked(double.run).mockClear();
+    const fetchMock = fakeFetch(
+      anthropicToolEvents(
+        [{ id: "toolu_1", name: "double", json: '{"n": 2' }],
+        "max_tokens",
+      ),
+    );
+    const { calls } = await run(
+      anthropic({ apiKey: "test", fetch: fetchMock }),
+      withTools,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(double.run).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  test(`stops after ${MAX_ROUNDS} requests, not running the last one's calls`, async () => {
+    vi.mocked(double.run).mockClear();
+    const fetchMock = fakeFetch(
+      anthropicToolEvents([
+        { id: "toolu_1", name: "double", json: '{"n": 1}' },
+      ]),
+    );
+    const { usage } = await run(
+      anthropic({ apiKey: "test", fetch: fetchMock }),
+      withTools,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(MAX_ROUNDS);
+    expect(double.run).toHaveBeenCalledTimes(MAX_ROUNDS - 1);
+    expect(usage).toEqual({
+      inputTokens: 21 * MAX_ROUNDS,
+      outputTokens: 7 * MAX_ROUNDS,
+    });
+  });
+
+  test("sends no tools field without tools", async () => {
+    const fetchMock = fakeFetch(anthropicEvents());
+    await run(anthropic({ apiKey: "test", fetch: fetchMock }));
+    expect(await requestBody(fetchMock)).not.toHaveProperty("tools");
+  });
+});
+
+describe("openai tool loop", () => {
+  const withTools: Completion = { ...completion, tools: [double] };
+  const reasoning = {
+    type: "reasoning",
+    id: "rs_1",
+    summary: [],
+    encrypted_content: "opaque",
+  };
+  const functionCall = (call_id: string, args: string) => ({
+    type: "function_call",
+    id: `fc_${call_id}`,
+    call_id,
+    name: "double",
+    arguments: args,
+    status: "completed",
+  });
+  const finished = (
+    type: "response.completed" | "response.incomplete",
+    output: unknown[],
+  ): OpenAIEvent[] => [
+    {
+      type,
+      response: openaiResponse(
+        type === "response.completed" ? "completed" : "incomplete",
+        { output: output as OpenAI.Responses.ResponseOutputItem[] },
+      ),
+      sequence_number: 1,
+    } as OpenAIEvent,
+  ];
+  const completed: OpenAIEvent = {
+    type: "response.completed",
+    response: openaiResponse("completed"),
+    sequence_number: 4,
+  };
+
+  test("sends strict function tools, then the output items with function_call_output", async () => {
+    vi.mocked(double.run).mockClear();
+    const fetchMock = fakeFetch(
+      finished("response.completed", [
+        reasoning,
+        functionCall("call_1", '{"n":21}'),
+        functionCall("call_2", '{"n":"x"}'),
+      ]),
+      openaiEvents(completed),
+    );
+    const { texts, calls, usage } = await run(
+      openai({ apiKey: "test", fetch: fetchMock }),
+      withTools,
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const first = await requestBody(fetchMock, 0);
+    expect(first.tools).toEqual([
+      {
+        type: "function",
+        name: "double",
+        description: double.description,
+        parameters: strictDoubleSchema,
+        strict: true,
+      },
+    ]);
+
+    const second = await requestBody(fetchMock, 1);
+    expect(second.input).toEqual([
+      ...completion.messages,
+      reasoning,
+      functionCall("call_1", '{"n":21}'),
+      functionCall("call_2", '{"n":"x"}'),
+      { type: "function_call_output", call_id: "call_1", output: "42" },
+      {
+        type: "function_call_output",
+        call_id: "call_2",
+        output: expect.stringMatching(/^Invalid input for double:/),
+      },
+    ]);
+
+    expect(double.run).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(2);
+    expect(calls).toContainEqual(
+      expect.objectContaining({ input: { n: 21 }, failed: false }),
+    );
+    expect(calls).toContainEqual(
+      expect.objectContaining({ input: { n: "x" }, failed: true }),
+    );
+    expect(texts.join("")).toBe("The sky is blue.");
+    expect(usage).toEqual({ inputTokens: 60, outputTokens: 18 });
+  });
+
+  test("an incomplete response runs nothing and ends the turn", async () => {
+    vi.mocked(double.run).mockClear();
+    const fetchMock = fakeFetch(
+      finished("response.incomplete", [functionCall("call_1", '{"n": 2')]),
+    );
+    const { calls } = await run(
+      openai({ apiKey: "test", fetch: fetchMock }),
+      withTools,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(double.run).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  test(`stops after ${MAX_ROUNDS} requests`, async () => {
+    vi.mocked(double.run).mockClear();
+    const fetchMock = fakeFetch(
+      finished("response.completed", [functionCall("call_1", '{"n":1}')]),
+    );
+    const { usage } = await run(
+      openai({ apiKey: "test", fetch: fetchMock }),
+      withTools,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(MAX_ROUNDS);
+    expect(double.run).toHaveBeenCalledTimes(MAX_ROUNDS - 1);
+    expect(usage.inputTokens).toBe(30 * MAX_ROUNDS);
+  });
+
+  test("arguments that aren't JSON come back as an error", async () => {
+    const fetchMock = fakeFetch(
+      finished("response.completed", [functionCall("call_1", "n=21")]),
+      openaiEvents(completed),
+    );
+    const { calls } = await run(
+      openai({ apiKey: "test", fetch: fetchMock }),
+      withTools,
+    );
+    expect(calls[0]).toMatchObject({ input: "n=21", failed: true });
+  });
+});
+
+describe("openaiTool", () => {
+  test("every registered tool is strict, with no extra properties", async () => {
+    const { createTools } = await import("./tools");
+    for (const t of createTools({ query: async () => [], braveKey: "k" })) {
+      const param = openaiTool(t);
+      expect(param.strict).toBe(true);
+      expect(param.parameters).toMatchObject({ additionalProperties: false });
+      const props = Object.keys(
+        (param.parameters as { properties: object }).properties,
+      );
+      expect((param.parameters as { required: string[] }).required).toEqual(
+        props,
+      );
+    }
+  });
+
+  test("a tool with an optional field is sent non-strict", () => {
+    const param = openaiTool(
+      tool({
+        name: "greet",
+        description: "Greets someone, e.g. Ana.",
+        input: z.object({ name: z.string(), title: z.string().optional() }),
+        async run({ name }) {
+          return name;
+        },
+      }),
+    );
+    expect(param.strict).toBe(false);
+    expect(param.parameters).not.toHaveProperty("additionalProperties");
   });
 });

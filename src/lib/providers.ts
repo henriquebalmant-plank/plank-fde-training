@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 
+import { inputSchema, runTool, type Tool } from "./tools";
+
 // No `server-only` and no `@/lib/config` here: the terminal chat (cli/)
 // loads this module as plain Node, outside Next.js. Callers pass the key.
 
@@ -14,6 +16,24 @@ export type Completion = {
   maxTokens: number;
   temperature?: number;
   effort?: Effort;
+  /** Tools the model may call. The provider runs them and loops. */
+  tools?: Tool[];
+};
+
+/** One tool call the model made, and what went back to it. */
+export type ToolCall = {
+  name: string;
+  input: unknown;
+  /** The text sent back to the model. */
+  result: string;
+  /** Sent back as an error result. */
+  failed: boolean;
+};
+
+export type StreamEvents = {
+  text(delta: string): void;
+  /** Fires once per call, after it runs. */
+  tool?(call: ToolCall): void;
 };
 
 export type Usage = { inputTokens: number; outputTokens: number };
@@ -25,15 +45,101 @@ export type Provider = {
   name: "anthropic" | "openai";
   /** The first model is the default. */
   models: Model[];
-  stream(
-    completion: Completion,
-    onText: (text: string) => void,
-  ): Promise<Usage>;
+  /**
+   * Streams one reply. With tools, it runs the model's calls and asks again,
+   * for at most MAX_ROUNDS requests; usage is summed over all of them.
+   */
+  stream(completion: Completion, events: StreamEvents): Promise<Usage>;
 };
 
 export type ProviderOptions = { apiKey?: string; fetch?: typeof fetch };
 
 const MAX_RETRIES = 3;
+
+/**
+ * Model requests per turn. A reply that still asks for tools on the last one
+ * ends the turn without running them, since nothing would read the results.
+ */
+export const MAX_ROUNDS = 8;
+
+/** Runs every call at once and reports each as it finishes; keeps the order. */
+function runCalls(
+  tools: Tool[],
+  calls: { name: string; input: unknown }[],
+  events: StreamEvents,
+): Promise<ToolCall[]> {
+  return Promise.all(
+    calls.map(async ({ name, input }) => {
+      const call: ToolCall = {
+        name,
+        input,
+        ...(await runTool(tools, name, input)),
+      };
+      events.tool?.(call);
+      return call;
+    }),
+  );
+}
+
+/**
+ * Passes text on, putting a blank line between the text of two rounds, so
+ * "Let me check." and "It is 42." don't run together.
+ */
+function roundText(events: StreamEvents) {
+  let last = "";
+  let newRound = false;
+  return {
+    nextRound() {
+      newRound = true;
+    },
+    write(delta: string) {
+      if (!delta) return;
+      if (newRound && last && !/\s$/.test(last)) events.text("\n\n");
+      newRound = false;
+      last = delta;
+      events.text(delta);
+    },
+  };
+}
+
+/**
+ * Every input token of an Anthropic request: cache writes and reads are
+ * counted apart from input_tokens. /cost prices them all at the input price,
+ * which overstates cache reads (billed at a tenth) rather than understating.
+ */
+function anthropicInput(usage: {
+  input_tokens: number | null;
+  cache_creation_input_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+}): number {
+  return (
+    (usage.input_tokens ?? 0) +
+    (usage.cache_creation_input_tokens ?? 0) +
+    (usage.cache_read_input_tokens ?? 0)
+  );
+}
+
+/**
+ * An OpenAI function tool. Strict mode needs every property required and no
+ * extra properties, so a tool with an optional field is sent non-strict
+ * rather than refused; runTool parses the input with the schema either way.
+ */
+export function openaiTool(tool: Tool): OpenAI.Responses.FunctionTool {
+  const schema = inputSchema(tool);
+  const properties = Object.keys(
+    (schema.properties as Record<string, unknown> | undefined) ?? {},
+  );
+  const required = (schema.required as string[] | undefined) ?? [];
+  const strict = properties.every((name) => required.includes(name));
+  return {
+    type: "function",
+    name: tool.name,
+    description: tool.description,
+    // The input-mode schema leaves additionalProperties out.
+    parameters: strict ? { ...schema, additionalProperties: false } : schema,
+    strict,
+  };
+}
 
 /** Creates the SDK client on first use, so a missing key fails at the request. */
 function lazy<T>(create: () => T): () => T {
@@ -68,36 +174,87 @@ export function anthropic(options: ProviderOptions = {}): Provider {
   return {
     name: "anthropic",
     models: ANTHROPIC_MODELS,
-    async stream(completion, onText) {
-      const stream = client().messages.stream({
-        model: completion.model,
-        system: completion.system,
-        messages: completion.messages,
-        max_tokens: completion.maxTokens,
-        ...(completion.temperature !== undefined && {
-          temperature: completion.temperature,
-        }),
-        ...(completion.effort && {
-          output_config: { effort: completion.effort },
-        }),
-      });
+    async stream(completion, events) {
+      const tools = completion.tools ?? [];
+      const messages: Anthropic.MessageParam[] = [...completion.messages];
+      const total: Usage = { inputTokens: 0, outputTokens: 0 };
+      const toolParams: Anthropic.Tool[] = tools.map((t) => ({
+        name: t.name,
+        description: t.description,
+        input_schema: inputSchema(t) as Anthropic.Tool.InputSchema,
+      }));
+      const text = roundText(events);
 
-      const usage: Usage = { inputTokens: 0, outputTokens: 0 };
-      for await (const event of stream) {
-        if (event.type === "message_start") {
-          usage.inputTokens = event.message.usage.input_tokens;
-        } else if (event.type === "message_delta") {
-          // The final event's counts win; message_start's input is the fallback.
-          usage.inputTokens = event.usage.input_tokens ?? usage.inputTokens;
-          usage.outputTokens = event.usage.output_tokens;
-        } else if (
-          event.type === "content_block_delta" &&
-          event.delta.type === "text_delta"
-        ) {
-          onText(event.delta.text);
+      for (let round = 1; ; round++) {
+        text.nextRound();
+        const stream = client().messages.stream({
+          // Caches the prompt up to the last block, so each later round of
+          // the loop reads the system prompt, tools and history from cache.
+          cache_control: { type: "ephemeral" },
+          model: completion.model,
+          system: completion.system,
+          messages,
+          max_tokens: completion.maxTokens,
+          ...(completion.temperature !== undefined && {
+            temperature: completion.temperature,
+          }),
+          ...(completion.effort && {
+            output_config: { effort: completion.effort },
+          }),
+          ...(toolParams.length > 0 && { tools: toolParams }),
+        });
+
+        const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+        let started: Anthropic.Usage | undefined;
+        for await (const event of stream) {
+          if (event.type === "message_start") {
+            started = event.message.usage;
+            usage.inputTokens = anthropicInput(started);
+          } else if (event.type === "message_delta") {
+            // The final event's counts win; message_start's input is the fallback.
+            // A count the delta leaves out keeps message_start's value.
+            const u = event.usage;
+            usage.inputTokens = anthropicInput({
+              input_tokens: u.input_tokens ?? started?.input_tokens ?? 0,
+              cache_creation_input_tokens:
+                u.cache_creation_input_tokens ??
+                started?.cache_creation_input_tokens,
+              cache_read_input_tokens:
+                u.cache_read_input_tokens ?? started?.cache_read_input_tokens,
+            });
+            usage.outputTokens = event.usage.output_tokens;
+          } else if (
+            event.type === "content_block_delta" &&
+            event.delta.type === "text_delta"
+          ) {
+            text.write(event.delta.text);
+          }
         }
+        total.inputTokens += usage.inputTokens;
+        total.outputTokens += usage.outputTokens;
+
+        // Only a finished tool_use stop runs anything: a max_tokens stop may
+        // have cut a call's input short.
+        const message = await stream.finalMessage();
+        if (message.stop_reason !== "tool_use" || round === MAX_ROUNDS) {
+          return total;
+        }
+        const uses = message.content.filter((b) => b.type === "tool_use");
+        const calls = await runCalls(tools, uses, events);
+        messages.push(
+          { role: "assistant", content: message.content },
+          {
+            role: "user",
+            // Every result in one message, in the order of the calls.
+            content: uses.map((use, i) => ({
+              type: "tool_result" as const,
+              tool_use_id: use.id,
+              content: calls[i].result,
+              ...(calls[i].failed && { is_error: true }),
+            })),
+          },
+        );
       }
-      return usage;
     },
   };
 }
@@ -115,43 +272,96 @@ export function openai(options: ProviderOptions = {}): Provider {
   return {
     name: "openai",
     models: OPENAI_MODELS,
-    async stream(completion, onText) {
-      const stream = await client().responses.create({
-        model: completion.model,
-        instructions: completion.system,
-        input: completion.messages,
-        max_output_tokens: completion.maxTokens,
-        stream: true,
-        ...(completion.temperature !== undefined && {
-          temperature: completion.temperature,
-        }),
-        ...(completion.effort && {
-          reasoning: { effort: completion.effort },
-        }),
-      });
+    async stream(completion, events) {
+      const tools = completion.tools ?? [];
+      const input: OpenAI.Responses.ResponseInputItem[] = [
+        ...completion.messages,
+      ];
+      const total: Usage = { inputTokens: 0, outputTokens: 0 };
+      const toolParams: OpenAI.Responses.FunctionTool[] = tools.map(openaiTool);
+      const text = roundText(events);
 
-      for await (const event of stream) {
-        switch (event.type) {
-          case "response.output_text.delta":
-            onText(event.delta);
-            break;
-          case "response.completed":
-          case "response.incomplete": {
-            const usage = event.response.usage;
-            return {
-              inputTokens: usage?.input_tokens ?? 0,
-              outputTokens: usage?.output_tokens ?? 0,
-            };
-          }
-          case "response.failed":
-            throw new Error(
-              event.response.error?.message ?? "OpenAI response failed",
-            );
-          case "error":
-            throw new Error(event.message);
+      for (let round = 1; ; round++) {
+        text.nextRound();
+        const response = await respond(input);
+        total.inputTokens += response.usage?.input_tokens ?? 0;
+        total.outputTokens += response.usage?.output_tokens ?? 0;
+
+        // An incomplete response may hold a call with cut-off arguments.
+        if (response.status !== "completed" || round === MAX_ROUNDS) {
+          return total;
         }
+        const functionCalls = response.output.filter(
+          (item) => item.type === "function_call",
+        );
+        if (functionCalls.length === 0) return total;
+
+        const calls = await runCalls(
+          tools,
+          functionCalls.map((c) => ({
+            name: c.name,
+            input: parseJson(c.arguments),
+          })),
+          events,
+        );
+        // The whole output goes back, reasoning items included: a reasoning
+        // model needs them to carry on after the results.
+        input.push(
+          ...(response.output as OpenAI.Responses.ResponseInputItem[]),
+          ...functionCalls.map((c, i) => ({
+            type: "function_call_output" as const,
+            call_id: c.call_id,
+            output: calls[i].result,
+          })),
+        );
       }
-      throw new Error("OpenAI stream ended without a final response");
+
+      /** One streamed request; returns the final response. */
+      async function respond(
+        input: OpenAI.Responses.ResponseInputItem[],
+      ): Promise<OpenAI.Responses.Response> {
+        const stream = await client().responses.create({
+          model: completion.model,
+          instructions: completion.system,
+          input,
+          max_output_tokens: completion.maxTokens,
+          stream: true,
+          ...(completion.temperature !== undefined && {
+            temperature: completion.temperature,
+          }),
+          ...(completion.effort && {
+            reasoning: { effort: completion.effort },
+          }),
+          ...(toolParams.length > 0 && { tools: toolParams }),
+        });
+
+        for await (const event of stream) {
+          switch (event.type) {
+            case "response.output_text.delta":
+              text.write(event.delta);
+              break;
+            case "response.completed":
+            case "response.incomplete":
+              return event.response;
+            case "response.failed":
+              throw new Error(
+                event.response.error?.message ?? "OpenAI response failed",
+              );
+            case "error":
+              throw new Error(event.message);
+          }
+        }
+        throw new Error("OpenAI stream ended without a final response");
+      }
     },
   };
+}
+
+/** The model's arguments as JSON, or the raw text so the schema rejects it. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }

@@ -31,5 +31,7 @@ export default defineConfig({
     include: ["src/**/*.live.test.ts"],
     env: readEnvFile(".env.local"),
     testTimeout: 180_000,
+    // Show what live tests log, such as a tool call, even when they pass.
+    silent: false,
   },
 });

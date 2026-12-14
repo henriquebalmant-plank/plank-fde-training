@@ -4,17 +4,21 @@
 // --temperature <n>, --max-tokens <n>. Type /help in the chat for commands.
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY and OPENAI_API_KEY itself.
+// so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY and BRAVE_SEARCH_KEY itself,
+// and DATABASE_URL through cli/db.ts.
 import { createInterface } from "node:readline/promises";
-import { parseArgs } from "node:util";
+import { parseArgs, styleText } from "node:util";
 import {
   anthropic,
   openai,
   type Effort,
   type Provider,
+  type ToolCall,
 } from "../src/lib/providers";
 import { Session, type Cost } from "../src/lib/session";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
+import { createTools } from "../src/lib/tools";
+import { query } from "./db";
 
 const EFFORTS: Effort[] = ["low", "medium", "high"];
 
@@ -76,7 +80,18 @@ function parseFlags(): Session {
     maxTokens,
     temperature,
     effort,
+    tools: createTools({ query, braveKey: process.env.BRAVE_SEARCH_KEY }),
   });
+}
+
+/** One dimmed line per tool call: its name and input, and whether it failed. */
+function formatCall(call: ToolCall): string {
+  const input = JSON.stringify(call.input) ?? "";
+  const chars = Array.from(input);
+  const shown = chars.length > 120 ? `${chars.slice(0, 119).join("")}…` : input;
+  const line = `${call.name} ${shown}${call.failed ? " (failed)" : ""}`;
+  // Dim on a terminal only; styleText leaves piped output plain.
+  return styleText("dim", line, { stream: process.stdout });
 }
 
 function listModels(session: Session): string {
@@ -183,20 +198,28 @@ async function main() {
   // order, piped input included.
   for await (const raw of rl) {
     const line = raw.trim();
-    let streamed = false;
+    // Whether the reply so far ends mid-line, so a call or error starts a new one.
+    let midLine = false;
     try {
       if (line.startsWith("/")) {
         if (!command(session, line)) break;
       } else if (line) {
-        await session.send(line, (text) => {
-          streamed = true;
-          process.stdout.write(text);
+        await session.send(line, {
+          text(text) {
+            process.stdout.write(text);
+            if (text) midLine = !text.endsWith("\n");
+          },
+          tool(call) {
+            if (midLine) process.stdout.write("\n");
+            process.stdout.write(`${formatCall(call)}\n`);
+            midLine = false;
+          },
         });
         process.stdout.write("\n");
       }
     } catch (error) {
       // The failed turn left no history; the chat goes on.
-      if (streamed) process.stdout.write("\n");
+      if (midLine) process.stdout.write("\n");
       console.error(`Error: ${(error as Error).message}`);
     }
     prompt();
