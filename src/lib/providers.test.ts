@@ -46,12 +46,14 @@ const double = tool({
   run: vi.fn(async ({ n }: { n: number }) => String(n * 2)),
 });
 
+// The input-mode JSON Schema Anthropic gets; OpenAI's strict tools also need
+// additionalProperties: false.
 const doubleSchema = {
   type: "object",
   properties: { n: { type: "number" } },
   required: ["n"],
-  additionalProperties: false,
 };
+const strictDoubleSchema = { ...doubleSchema, additionalProperties: false };
 
 const completion: Completion = {
   model: "test-model",
@@ -551,7 +553,7 @@ describe("openai tool loop", () => {
         type: "function",
         name: "double",
         description: double.description,
-        parameters: doubleSchema,
+        parameters: strictDoubleSchema,
         strict: true,
       },
     ]);

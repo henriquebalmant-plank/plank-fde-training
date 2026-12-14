@@ -259,9 +259,10 @@ export function openai(options: ProviderOptions = {}): Provider {
               type: "function" as const,
               name: t.name,
               description: t.description,
-              // Strict needs every property required and no extras, which
-              // z.object's schema gives as long as no field is optional.
-              parameters: inputSchema(t),
+              // Strict needs every property required and no extras. The
+              // input-mode schema leaves additionalProperties out, so it is
+              // set here; fields must not be optional.
+              parameters: { ...inputSchema(t), additionalProperties: false },
               strict: true,
             })),
           }),
