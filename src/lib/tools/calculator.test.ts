@@ -35,6 +35,9 @@ describe("evaluate", () => {
     ["1 / 0", /not a finite number \(Infinity\)/],
     ["0 / 0", /not a finite number \(NaN\)/],
     ["10 ^ 400", /not a finite number/],
+    ["1 / (1 / 0)", /not a finite number \(Infinity\)/],
+    ["1 / (10 ^ 400)", /not a finite number/],
+    ["1 / " + "9".repeat(400), /not a finite number/],
   ])("rejects %j", (expression, message) => {
     expect(() => evaluate(expression)).toThrow(message);
   });

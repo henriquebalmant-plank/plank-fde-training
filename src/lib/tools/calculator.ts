@@ -77,12 +77,23 @@ export function evaluate(expression: string): number {
       ? `"${token.value}" at position ${token.at + 1}`
       : "the end of the expression";
 
+  // Every intermediate value must be finite too: otherwise 1 / (1 / 0)
+  // would quietly come out as 0.
+  const finite = (value: number) => {
+    if (!Number.isFinite(value)) {
+      throw new Error(
+        `The result is not a finite number (${value}), e.g. from dividing by zero.`,
+      );
+    }
+    return value;
+  };
+
   function parseExpression(): number {
     let value = parseTerm();
     while (isOperator("+") || isOperator("-")) {
       const operator = tokens[position++].value;
       const right = parseTerm();
-      value = operator === "+" ? value + right : value - right;
+      value = finite(operator === "+" ? value + right : value - right);
     }
     return value;
   }
@@ -92,12 +103,13 @@ export function evaluate(expression: string): number {
     while (isOperator("*") || isOperator("/") || isOperator("%")) {
       const operator = tokens[position++].value;
       const right = parseUnary();
-      value =
+      value = finite(
         operator === "*"
           ? value * right
           : operator === "/"
             ? value / right
-            : value % right;
+            : value % right,
+      );
     }
     return value;
   }
@@ -118,7 +130,10 @@ export function evaluate(expression: string): number {
     if (isOperator("^")) {
       position++;
       // The exponent is parsed at the unary level, so 2 ^ 3 ^ 2 is 2 ^ 9.
-      return base ** parseUnary();
+      enter();
+      const exponent = parseUnary();
+      depth--;
+      return finite(base ** exponent);
     }
     return base;
   }
@@ -127,7 +142,7 @@ export function evaluate(expression: string): number {
     const token = peek();
     if (token?.kind === "number") {
       position++;
-      return token.value;
+      return finite(token.value);
     }
     if (isOperator("(")) {
       position++;
