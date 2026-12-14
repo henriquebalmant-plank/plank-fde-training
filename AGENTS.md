@@ -13,6 +13,7 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 | `pnpm typecheck` | `next typegen && tsc --noEmit`                                                |
 | `pnpm test`      | Vitest, once (`vitest run`). Tests sit beside their file as `name.test.ts(x)` |
 | `pnpm test:live` | Live tests (`*.live.test.ts`) on the real APIs with `.env.local` keys; costs money. Run after changing `src/lib/providers.ts` or an SDK version. |
+| `pnpm chat`      | Chat with WorkBot in the terminal; `/help` lists its commands                 |
 | `pnpm build`     | Production build                                                              |
 
 `site/` is the public site: a second Next.js app, the pnpm workspace package `workbot-site`, on port 3001 (`pnpm --filter workbot-site dev`). `pnpm check` runs its check last; root `pnpm build` and `pnpm dev` still cover only the app. See `site/AGENTS.md`.
@@ -49,7 +50,7 @@ A Server Component renders on the server and sends no JavaScript to the browser.
 
 **One module reads `process.env`**
 
-`src/lib/config.ts` is the only file that reads `process.env`. It starts with `import "server-only"`, reads each variable by its literal name, throws when it loads if a value is missing or invalid, and exports typed values on `config`, with fallbacks for running on your machine. Everything else imports from `@/lib/config`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`. The one exception is the MCP server entry points in `mcp/`: Claude Code starts them as plain Node processes (`.mcp.json`), outside Next.js, where `config.ts` can't load, so they read their own variables. The servers themselves live in `src/mcp/` and take their dependencies (such as the query function) as parameters so tests can pass fakes.
+`src/lib/config.ts` is the only file that reads `process.env`. It starts with `import "server-only"`, reads each variable by its literal name, throws when it loads if a value is missing or invalid, and exports typed values on `config`, with fallbacks for running on your machine. Everything else imports from `@/lib/config`. A Client Component that needs a public value gets it as a prop from a Server Component. Never put secrets in `NEXT_PUBLIC_` variables, because Next.js copies their values into the browser bundle at build time. Keep real values in `.env.local` (gitignored) and document each variable in `.env.example`. The exceptions are the MCP server entry points in `mcp/` and the terminal chat in `cli/`: Claude Code starts the MCP servers as plain Node processes (`.mcp.json`), and `pnpm chat` runs `cli/chat.ts` the same way, outside Next.js, where `config.ts` can't load, so they read their own variables. The code they load from `src/lib/` (`providers.ts`, `session.ts`, `system-prompt.ts`) must not import `server-only` or `@/lib/config`. The MCP servers themselves live in `src/mcp/` and take their dependencies (such as the query function) as parameters so tests can pass fakes.
 
 ## Cost policy
 

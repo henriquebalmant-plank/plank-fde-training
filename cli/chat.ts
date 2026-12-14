@@ -1,0 +1,207 @@
+// The terminal chat. Run it with `pnpm chat`, which is:
+//   node --env-file-if-exists=.env.local --import tsx cli/chat.ts
+// Flags: --provider anthropic|openai, --model <id>, --effort low|medium|high,
+// --temperature <n>, --max-tokens <n>. Type /help in the chat for commands.
+//
+// It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
+// so it reads ANTHROPIC_API_KEY and OPENAI_API_KEY itself.
+import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
+import {
+  anthropic,
+  openai,
+  type Effort,
+  type Provider,
+} from "../src/lib/providers";
+import { Session, type Cost } from "../src/lib/session";
+import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
+
+const EFFORTS: Effort[] = ["low", "medium", "high"];
+
+const HELP = `Commands:
+  /model                     list the models
+  /model <provider> [model]  switch provider (and model); the chat continues
+  /model <model>             switch model on the current provider
+  /system [text]             show the system prompt, or replace it
+  /cost                      tokens and dollars so far
+  /help                      this list
+  /exit                      quit
+A model id that isn't listed still works; /cost names it as unpriced.`;
+
+// The SDK clients are created on first use, so a missing key fails at the
+// request, not here.
+const providers: Record<Provider["name"], Provider> = {
+  anthropic: anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }),
+  openai: openai({ apiKey: process.env.OPENAI_API_KEY }),
+};
+
+function isProviderName(name: string): name is Provider["name"] {
+  return Object.hasOwn(providers, name);
+}
+
+function parseFlags(): Session {
+  const { values } = parseArgs({
+    options: {
+      provider: { type: "string", default: "anthropic" },
+      model: { type: "string" },
+      effort: { type: "string" },
+      temperature: { type: "string" },
+      "max-tokens": { type: "string", default: "1024" },
+    },
+  });
+
+  if (!isProviderName(values.provider)) {
+    throw new Error(
+      `--provider must be one of: ${Object.keys(providers).join(", ")}`,
+    );
+  }
+  const effort = values.effort as Effort | undefined;
+  if (effort !== undefined && !EFFORTS.includes(effort)) {
+    throw new Error(`--effort must be one of: ${EFFORTS.join(", ")}`);
+  }
+  const temperature =
+    values.temperature === undefined ? undefined : Number(values.temperature);
+  if (temperature !== undefined && !(temperature >= 0 && temperature <= 2)) {
+    throw new Error("--temperature must be a number from 0 to 2");
+  }
+  const maxTokens = Number(values["max-tokens"]);
+  if (!Number.isInteger(maxTokens) || maxTokens < 1) {
+    throw new Error("--max-tokens must be a whole number above 0");
+  }
+
+  return new Session({
+    provider: providers[values.provider],
+    model: values.model,
+    system: SYSTEM_PROMPT,
+    maxTokens,
+    temperature,
+    effort,
+  });
+}
+
+function listModels(session: Session): string {
+  return Object.values(providers)
+    .map((provider) => {
+      const rows = provider.models.map((m) => {
+        const current = provider === session.provider && m.id === session.model;
+        return `  ${current ? "*" : " "} ${m.id}  $${m.inputPrice} in, $${m.outputPrice} out per million tokens`;
+      });
+      const unlisted =
+        provider === session.provider &&
+        !provider.models.some((m) => m.id === session.model);
+      if (unlisted) rows.push(`  * ${session.model}  unpriced`);
+      return `${provider.name}\n${rows.join("\n")}`;
+    })
+    .join("\n");
+}
+
+function formatCost(cost: Cost): string {
+  const lines = [
+    `Tokens: ${cost.inputTokens.toLocaleString("en-US")} in, ${cost.outputTokens.toLocaleString("en-US")} out`,
+    `Cost: $${cost.dollars.toFixed(6)}`,
+  ];
+  if (cost.unpriced.length > 0) {
+    lines.push(`Unpriced, not in the cost: ${cost.unpriced.join(", ")}`);
+  }
+  return lines.join("\n");
+}
+
+/** Handles a /command. Returns false when the chat should end. */
+function command(session: Session, line: string): boolean {
+  const [name, ...args] = line.split(/\s+/);
+  switch (name) {
+    case "/exit":
+      return false;
+    case "/help":
+      console.log(HELP);
+      break;
+    case "/cost":
+      console.log(formatCost(session.cost()));
+      break;
+    case "/system": {
+      const text = line.slice(name.length).trim();
+      if (text) {
+        session.system = text;
+        console.log("System prompt replaced.");
+      } else {
+        console.log(session.system);
+      }
+      break;
+    }
+    case "/model": {
+      if (args.length === 0) {
+        console.log(listModels(session));
+        break;
+      }
+      if (args.length > 2) throw new Error("Usage: /model [provider] [model]");
+      const [first, second] = args;
+      if (isProviderName(first)) session.use(providers[first], second);
+      else if (second === undefined) session.use(session.provider, first);
+      else throw new Error(`Unknown provider "${first}"`);
+      console.log(`Now on ${session.provider.name}/${session.model}.`);
+      break;
+    }
+    default:
+      throw new Error(`Unknown command ${name}. Type /help.`);
+  }
+  return true;
+}
+
+async function main() {
+  let session: Session;
+  try {
+    session = parseFlags();
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exitCode = 1;
+    return;
+  }
+
+  // The prompt is written only on a terminal, so piped runs print the
+  // replies and nothing else.
+  const tty = process.stdin.isTTY === true;
+  const rl = createInterface({
+    input: process.stdin,
+    output: tty ? process.stdout : undefined,
+  });
+  rl.setPrompt("> ");
+  // Piped input can end while a reply streams; readline then closes and
+  // refuses to prompt, though the lines it already read still arrive.
+  let open = true;
+  rl.on("close", () => (open = false));
+  const prompt = () => {
+    if (tty && open) rl.prompt();
+  };
+  if (tty) {
+    console.log(
+      `WorkBot chat on ${session.provider.name}/${session.model}. Type /help for commands.`,
+    );
+  }
+
+  prompt();
+  // Lines wait in the iterator while a reply streams, so they're handled in
+  // order, piped input included.
+  for await (const raw of rl) {
+    const line = raw.trim();
+    let streamed = false;
+    try {
+      if (line.startsWith("/")) {
+        if (!command(session, line)) break;
+      } else if (line) {
+        await session.send(line, (text) => {
+          streamed = true;
+          process.stdout.write(text);
+        });
+        process.stdout.write("\n");
+      }
+    } catch (error) {
+      // The failed turn left no history; the chat goes on.
+      if (streamed) process.stdout.write("\n");
+      console.error(`Error: ${(error as Error).message}`);
+    }
+    prompt();
+  }
+  rl.close();
+}
+
+void main();
