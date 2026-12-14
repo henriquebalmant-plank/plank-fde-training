@@ -4,7 +4,8 @@
 // --temperature <n>, --max-tokens <n>. Type /help in the chat for commands.
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY and BRAVE_SEARCH_KEY itself.
+// so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY and BRAVE_SEARCH_KEY itself,
+// and DATABASE_URL through cli/db.ts.
 import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 import {
@@ -16,12 +17,8 @@ import {
 } from "../src/lib/providers";
 import { Session, type Cost } from "../src/lib/session";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
-import { createTools, type Query } from "../src/lib/tools";
-
-// TODO(WB-28): use the query from cli/db.ts once it merges.
-const query: Query = async () => {
-  throw new Error("The terminal chat has no database yet.");
-};
+import { createTools } from "../src/lib/tools";
+import { query } from "./db";
 
 const EFFORTS: Effort[] = ["low", "medium", "high"];
 
