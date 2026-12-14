@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
-/** Reads KEY=value lines from .env.local; a missing file gives no variables. */
+/**
+ * Reads KEY=value lines from .env.local; a missing file gives no variables.
+ * An empty value never overrides a variable already set in the shell.
+ */
 function readEnvFile(file: string): Record<string, string> {
   let text: string;
   try {
@@ -12,7 +15,11 @@ function readEnvFile(file: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const line of text.split("\n")) {
     const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
-    if (match) env[match[1]] = match[2].replace(/^(["'])(.*)\1$/, "$2");
+    if (!match) continue;
+    const [, name, raw] = match;
+    const value = raw.replace(/^(["'])(.*)\1$/, "$2");
+    if (value === "" && process.env[name] !== undefined) continue;
+    env[name] = value;
   }
   return env;
 }
