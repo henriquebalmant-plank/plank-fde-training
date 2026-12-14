@@ -46,7 +46,9 @@ async function run(
   return { texts, usage };
 }
 
-function anthropicEvents(): AnthropicEvent[] {
+function anthropicEvents(
+  finalInputTokens: number | null = null,
+): AnthropicEvent[] {
   const textDelta = (text: string): AnthropicEvent => ({
     type: "content_block_delta",
     index: 0,
@@ -86,7 +88,7 @@ function anthropicEvents(): AnthropicEvent[] {
       usage: {
         cache_creation_input_tokens: null,
         cache_read_input_tokens: null,
-        input_tokens: null,
+        input_tokens: finalInputTokens,
         output_tokens: 7,
         output_tokens_details: null,
         server_tool_use: null,
@@ -106,13 +108,21 @@ describe("anthropic", () => {
     });
   });
 
-  test("streams text deltas in order and takes usage from the final events", async () => {
+  test("streams text deltas in order, falling back to message_start for input tokens", async () => {
     const fetchMock = fakeFetch(anthropicEvents());
     const { texts, usage } = await run(
       anthropic({ apiKey: "test", fetch: fetchMock }),
     );
     expect(texts).toEqual(["The sky ", "is ", "blue."]);
     expect(usage).toEqual({ inputTokens: 21, outputTokens: 7 });
+  });
+
+  test("takes input tokens from message_delta when the final event reports them", async () => {
+    const fetchMock = fakeFetch(anthropicEvents(25));
+    const { usage } = await run(
+      anthropic({ apiKey: "test", fetch: fetchMock }),
+    );
+    expect(usage).toEqual({ inputTokens: 25, outputTokens: 7 });
   });
 
   test("sends the Messages API fields, leaving out unset controls", async () => {

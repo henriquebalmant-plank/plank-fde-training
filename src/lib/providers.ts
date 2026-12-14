@@ -87,6 +87,8 @@ export function anthropic(options: ProviderOptions = {}): Provider {
         if (event.type === "message_start") {
           usage.inputTokens = event.message.usage.input_tokens;
         } else if (event.type === "message_delta") {
+          // The final event's counts win; message_start's input is the fallback.
+          usage.inputTokens = event.usage.input_tokens ?? usage.inputTokens;
           usage.outputTokens = event.usage.output_tokens;
         } else if (
           event.type === "content_block_delta" &&
