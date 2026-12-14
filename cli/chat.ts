@@ -6,6 +6,7 @@
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
 // so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY and BRAVE_SEARCH_KEY itself,
 // and DATABASE_URL through cli/db.ts.
+import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 import {
@@ -15,6 +16,8 @@ import {
   type Provider,
   type ToolCall,
 } from "../src/lib/providers";
+import { fsPolicySource } from "../src/lib/policy-files";
+import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
 import { createTools } from "../src/lib/tools";
@@ -26,6 +29,8 @@ const HELP = `Commands:
   /model                     list the models
   /model <provider> [model]  switch provider (and model); the chat continues
   /model <model>             switch model on the current provider
+  /research <question>       answer from the policies (and the web, with
+                             BRAVE_SEARCH_KEY), citing sources
   /system [text]             show the system prompt, or replace it
   /cost                      tokens and dollars so far
   /help                      this list
@@ -84,14 +89,73 @@ function parseFlags(): Session {
   });
 }
 
+// pnpm chat runs from the repository root.
+const policies = fsPolicySource(
+  path.join(process.cwd(), "content", "policies"),
+);
+
+/** Dim on a terminal only; styleText leaves piped output plain. */
+function dim(text: string): string {
+  return styleText("dim", text, { stream: process.stdout });
+}
+
 /** One dimmed line per tool call: its name and input, and whether it failed. */
 function formatCall(call: ToolCall): string {
   const input = JSON.stringify(call.input) ?? "";
   const chars = Array.from(input);
   const shown = chars.length > 120 ? `${chars.slice(0, 119).join("")}…` : input;
-  const line = `${call.name} ${shown}${call.failed ? " (failed)" : ""}`;
-  // Dim on a terminal only; styleText leaves piped output plain.
-  return styleText("dim", line, { stream: process.stdout });
+  return dim(`${call.name} ${shown}${call.failed ? " (failed)" : ""}`);
+}
+
+/**
+ * Streamed output: text as it comes, and whole dimmed lines (tool calls,
+ * research steps) that start on a line of their own.
+ */
+function output() {
+  // Whether the output so far ends mid-line.
+  let midLine = false;
+  return {
+    text(text: string) {
+      process.stdout.write(text);
+      if (text) midLine = !text.endsWith("\n");
+    },
+    line(text: string) {
+      if (midLine) process.stdout.write("\n");
+      process.stdout.write(`${text}\n`);
+      midLine = false;
+    },
+    end() {
+      if (midLine) process.stdout.write("\n");
+      midLine = false;
+    },
+  };
+}
+
+/**
+ * Runs the research chain on the current provider. Its spend goes into
+ * /cost as it happens; the question and answer enter the history only when
+ * the whole chain succeeds.
+ */
+async function runResearch(
+  session: Session,
+  question: string,
+  out: ReturnType<typeof output>,
+): Promise<void> {
+  if (!question) throw new Error("Usage: /research <question>");
+  const answer = await research(
+    question,
+    session.provider,
+    {
+      step: (message) => out.line(dim(`${message}…`)),
+      text: (delta) => out.text(delta),
+      spend: (model, usage) => session.record(model, usage),
+    },
+    { policies, braveKey: process.env.BRAVE_SEARCH_KEY },
+  );
+  session.history.push(
+    { role: "user", content: question },
+    { role: "assistant", content: answer },
+  );
 }
 
 function listModels(session: Session): string {
@@ -198,28 +262,23 @@ async function main() {
   // order, piped input included.
   for await (const raw of rl) {
     const line = raw.trim();
-    // Whether the reply so far ends mid-line, so a call or error starts a new one.
-    let midLine = false;
+    const out = output();
     try {
-      if (line.startsWith("/")) {
+      if (/^\/research(\s|$)/.test(line)) {
+        await runResearch(session, line.slice("/research".length).trim(), out);
+        out.end();
+      } else if (line.startsWith("/")) {
         if (!command(session, line)) break;
       } else if (line) {
         await session.send(line, {
-          text(text) {
-            process.stdout.write(text);
-            if (text) midLine = !text.endsWith("\n");
-          },
-          tool(call) {
-            if (midLine) process.stdout.write("\n");
-            process.stdout.write(`${formatCall(call)}\n`);
-            midLine = false;
-          },
+          text: out.text,
+          tool: (call) => out.line(formatCall(call)),
         });
         process.stdout.write("\n");
       }
     } catch (error) {
       // The failed turn left no history; the chat goes on.
-      if (midLine) process.stdout.write("\n");
+      out.end();
       console.error(`Error: ${(error as Error).message}`);
     }
     prompt();
