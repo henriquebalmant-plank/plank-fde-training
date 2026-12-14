@@ -8,6 +8,7 @@ export const POLICY_SLUGS = [
   "leave",
   "onboarding",
   "procurement",
+  "refunds",
   "remote-work",
   "security",
   "travel",
