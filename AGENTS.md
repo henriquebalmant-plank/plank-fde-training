@@ -12,6 +12,7 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 | `pnpm format`    | Format every file with Prettier                                               |
 | `pnpm typecheck` | `next typegen && tsc --noEmit`                                                |
 | `pnpm test`      | Vitest, once (`vitest run`). Tests sit beside their file as `name.test.ts(x)` |
+| `pnpm test:live` | Live tests (`*.live.test.ts`) on the real APIs with `.env.local` keys; costs money. Run after changing `src/lib/providers.ts` or an SDK version. |
 | `pnpm build`     | Production build                                                              |
 
 `site/` is the public site: a second Next.js app, the pnpm workspace package `workbot-site`, on port 3001 (`pnpm --filter workbot-site dev`). `pnpm check` runs its check last; root `pnpm build` and `pnpm dev` still cover only the app. See `site/AGENTS.md`.
