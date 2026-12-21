@@ -14,8 +14,39 @@ type ToolText = {
   field?: string;
 };
 
-/** Keyed by the names in the tool registry (src/lib/tools.ts). */
+/**
+ * Keyed by the names in the tool registry (src/lib/tools.ts). web_search and
+ * save_note are for conversations saved when the web chat still had them.
+ */
 const TOOLS: Record<string, ToolText> = {
+  find: {
+    running: "Searching the knowledge base…",
+    done: "Searched the knowledge base",
+    failed: "Couldn’t search the knowledge base",
+    stopped: "Stopped searching",
+    field: "query",
+  },
+  ls: {
+    running: "Browsing the knowledge base…",
+    done: "Browsed the knowledge base",
+    failed: "Couldn’t browse the knowledge base",
+    stopped: "Stopped browsing",
+    field: "path",
+  },
+  cat: {
+    running: "Reading document…",
+    done: "Read a document",
+    failed: "Couldn’t read the document",
+    stopped: "Stopped reading",
+    field: "path",
+  },
+  grep: {
+    running: "Searching the documents’ text…",
+    done: "Searched the documents’ text",
+    failed: "Couldn’t search the documents’ text",
+    stopped: "Stopped searching",
+    field: "pattern",
+  },
   calculator: {
     running: "Calculating…",
     done: "Calculated",

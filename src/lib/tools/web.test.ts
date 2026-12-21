@@ -524,10 +524,10 @@ describe("second review fixes", () => {
     expect(calls).toHaveLength(0);
   });
 
-  test("createTools never hands its fetch to read_url", async () => {
-    const { createTools } = await import("../tools");
+  test("employeeTools never hands its fetch to read_url", async () => {
+    const { employeeTools } = await import("../tools");
     const { fetch, calls } = fakeFetch();
-    const tools = createTools({ query: async () => [], fetch });
+    const tools = employeeTools({ db: async () => [], fetch });
     const readUrl = tools.find((t) => t.name === "read_url")!;
     // localhost is refused before any connection, so no network is used.
     await expect(readUrl.run({ url: "http://localhost/" })).rejects.toThrow(

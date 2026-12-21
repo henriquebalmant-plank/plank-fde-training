@@ -22,7 +22,8 @@ describe("SYSTEM_PROMPT", () => {
 
   test("part 2 sets the sources and the team to ask", () => {
     expect(sources).toMatch(/policy documents/);
-    expect(sources).toMatch(/name the document/);
+    expect(sources).toMatch(/search with find, read with cat/);
+    expect(sources).toMatch(/name the document and section/);
     expect(sources).toMatch(/name the team to ask and stop/);
     expect(sources).toMatch(/do not offer to explain, estimate or look it up/);
   });

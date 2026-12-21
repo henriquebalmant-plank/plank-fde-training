@@ -65,6 +65,24 @@ test("claude-haiku-5-5 calls the calculator in the stream", async () => {
   expect(output).toMatchObject({ output: "7006652" });
 });
 
+// One reply with a few tool calls on claude-haiku-5-5: well under $0.01 a run.
+test("a customer's refund question goes through find, then cat", async () => {
+  const chunks = await ask(
+    "I was charged $250 by mistake. Can a support agent refund it alone?",
+  );
+  const calls = chunks.flatMap((chunk) =>
+    chunk.type === "tool-input-available" ? [chunk] : [],
+  );
+  console.log(calls.map(({ toolName, input }) => [toolName, input]));
+  const answer = textOf(chunks);
+  console.log(answer);
+
+  const names = calls.map(({ toolName }) => toolName);
+  expect(names[0]).toBe("find");
+  expect(names).toContain("cat");
+  expect(answer).toContain("$200");
+});
+
 // Two replies and one extraction on claude-haiku-5-5: well under $0.01 a run.
 test("a fact from one conversation shapes the next", async () => {
   await ask("I'm on the finance team, and I want one-sentence answers.");

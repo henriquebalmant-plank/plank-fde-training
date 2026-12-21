@@ -61,6 +61,24 @@ describe("ToolCall", () => {
     expect(html).not.toContain("Calculating…");
   });
 
+  test.each([
+    ["find", { query: "refunds" }, "Searching the knowledge base…"],
+    ["ls", { path: "policies" }, "Browsing the knowledge base…"],
+    ["cat", { path: "policies/refunds" }, "Reading document…"],
+    ["grep", { pattern: "refunds" }, "Searching the documents’ text…"],
+  ])("%s says what it is doing, and its input", (name, input, label) => {
+    const html = render({
+      type: `tool-${name}`,
+      toolCallId: "call-4",
+      state: "input-available",
+      input,
+    });
+
+    expect(html).toContain(label);
+    expect(html).toContain(Object.values(input)[0]);
+    expect(html).not.toContain("{");
+  });
+
   test("a tool without its own labels shows its name and its input as JSON", () => {
     const html = render({
       type: "tool-find_policy",

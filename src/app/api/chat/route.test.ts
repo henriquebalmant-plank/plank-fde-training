@@ -153,11 +153,13 @@ describe("POST /api/chat streams", () => {
       content: SYSTEM_PROMPT,
     });
     expect(call.maxOutputTokens).toBe(1024);
-    // web_search needs BRAVE_SEARCH_KEY.
     expect(call.tools?.map((tool) => tool.name)).toEqual([
       "calculator",
+      "find",
+      "ls",
+      "cat",
+      "grep",
       "read_url",
-      "save_note",
     ]);
   });
 
@@ -292,6 +294,61 @@ describe("POST /api/chat streams", () => {
       "call-0",
     );
   });
+});
+
+describe("POST /api/chat keeps old conversations going", () => {
+  const input = { text: "The offsite is in Lisbon" };
+  const assistant = (...parts: object[]) => ({
+    id: "m2",
+    role: "assistant",
+    parts: [{ type: "step-start" }, ...parts],
+  });
+  const send = (answer: object) =>
+    post({ id: "c1", messages: [user("Note it"), answer, user("Thanks")] });
+
+  test.each([
+    ["tool-save_note", input],
+    ["tool-web_search", { query: "offsites" }],
+  ])(
+    "with a finished %s call, whose output the SDK leaves out",
+    async (type, input) => {
+      const model = reply(says("You're welcome"));
+      const done = { type, toolCallId: "call-0", input };
+      await chunks(
+        await send(
+          assistant(
+            { ...done, state: "output-available", output: "Saved note 7." },
+            {
+              ...done,
+              toolCallId: "call-1",
+              state: "output-error",
+              errorText: "x",
+            },
+          ),
+        ),
+      );
+      const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+      expect(prompt).toContain("the tool is no longer available");
+      expect(prompt).toContain("call-1");
+    },
+  );
+
+  test.each(["input-streaming", "input-available"])(
+    "with a save_note call stopped at %s, which is left out",
+    async (state) => {
+      const model = reply(says("Hello"));
+      const stopped = {
+        type: "tool-save_note",
+        toolCallId: "call-0",
+        state,
+        input,
+      };
+      await chunks(await send(assistant(stopped)));
+      expect(JSON.stringify(model.doStreamCalls[0].prompt)).not.toContain(
+        "call-0",
+      );
+    },
+  );
 });
 
 describe("POST /api/chat remembers", () => {
