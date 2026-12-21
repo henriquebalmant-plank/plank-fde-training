@@ -4,15 +4,49 @@
 // orchestrator's prompt holds that order; the hooks below hold the rules a
 // prompt can't guarantee. It imports neither `server-only` nor `@/lib/config`
 // and uses relative imports, because the terminal loads it as plain Node.
-import type {
-  AgentDefinition,
-  HookCallback,
+import {
+  createSdkMcpServer,
+  tool as sdkTool,
+  type AgentDefinition,
+  type HookCallback,
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 
+import { readPolicy, searchKnowledgeBase } from "./knowledge-tools";
+import type { PolicySource } from "./policy-files";
+import { runTool, type Tool } from "./tools";
+
+// --- Knowledge --------------------------------------------------------------
+
+/**
+ * The in-process MCP server "knowledge", which gives the researcher the two
+ * policy tools. `alwaysLoad` puts their schemas in the prompt; otherwise the
+ * agent would first have to find them with tool search.
+ */
+export function knowledgeServer(policies: PolicySource) {
+  return createSdkMcpServer({
+    name: "knowledge",
+    alwaysLoad: true,
+    tools: [serve(searchKnowledgeBase(policies)), serve(readPolicy(policies))],
+  });
+}
+
+/** One of our tools as an Agent SDK tool. A failure comes back as `isError`. */
+function serve<S extends z.ZodObject>(tool: Tool<S>) {
+  return sdkTool(
+    tool.name,
+    tool.description,
+    tool.input.shape,
+    async (input) => {
+      const { result, failed } = await runTool([tool], tool.name, input);
+      return { content: [{ type: "text", text: result }], isError: failed };
+    },
+  );
+}
+
 // --- Agents -----------------------------------------------------------------
 
-/** The Agent SDK's names for the tools of the "knowledge" MCP server. */
+/** The Agent SDK's names for the knowledge server's tools. */
 export const KNOWLEDGE_TOOLS = [
   "mcp__knowledge__search_knowledge_base",
   "mcp__knowledge__read_policy",

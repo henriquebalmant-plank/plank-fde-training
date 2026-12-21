@@ -1,8 +1,12 @@
+import path from "node:path";
+
 import type {
   HookCallback,
   PostToolUseHookInput,
   PreToolUseHookInput,
 } from "@anthropic-ai/claude-agent-sdk";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -10,9 +14,11 @@ import {
   foreground,
   guardrail,
   KNOWLEDGE_TOOLS,
+  knowledgeServer,
   record,
   type TraceStep,
 } from "./explainer";
+import { fsPolicySource } from "./policy-files";
 
 const base = {
   session_id: "session",
@@ -64,6 +70,50 @@ const check = (agent: string, ...texts: string[]) =>
       },
     ),
   );
+
+describe("knowledgeServer", () => {
+  async function connect() {
+    const server = knowledgeServer(
+      fsPolicySource(path.join(process.cwd(), "content", "policies")),
+    );
+    const [ours, theirs] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await server.instance.connect(theirs);
+    await client.connect(ours);
+    return { client, name: server.name };
+  }
+
+  test("serves the two tools the researcher may use, with their inputs", async () => {
+    const { client, name } = await connect();
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => `mcp__${name}__${tool.name}`)).toEqual(
+      KNOWLEDGE_TOOLS,
+    );
+    expect(
+      tools.map((tool) => Object.keys(tool.inputSchema.properties ?? {})),
+    ).toEqual([["question"], ["slug"]]);
+  });
+
+  test("returns a policy, and an error the agent can read", async () => {
+    const { client } = await connect();
+    const read = (slug: string) =>
+      client.callTool({ name: "read_policy", arguments: { slug } });
+
+    expect(await read("refunds")).toMatchObject({
+      isError: false,
+      content: [{ type: "text", text: expect.stringContaining("$200") }],
+    });
+    expect(await read("nope")).toMatchObject({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: expect.stringContaining('There is no policy "nope"'),
+        },
+      ],
+    });
+  });
+});
 
 describe("agents", () => {
   test("only the researcher has tools, and only the knowledge tools", () => {
