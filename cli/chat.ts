@@ -9,6 +9,10 @@
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
+
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createOpenAI } from "@ai-sdk/openai";
+
 import {
   anthropic,
   openai,
@@ -16,6 +20,7 @@ import {
   type Provider,
   type ToolCall,
 } from "../src/lib/providers";
+import { investigate, type InvestigateOptions } from "../src/lib/investigate";
 import { fsPolicySource } from "../src/lib/policy-files";
 import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
@@ -31,6 +36,8 @@ const HELP = `Commands:
   /model <model>             switch model on the current provider
   /research <question>       answer from the policies (and the web, with
                              BRAVE_SEARCH_KEY), citing sources
+  /investigate <question>    let an agent look into it: it shows each step,
+                             then reports with sources
   /system [text]             show the system prompt, or replace it
   /cost                      tokens and dollars so far
   /help                      this list
@@ -103,13 +110,13 @@ function dim(text: string): string {
 function formatCall(call: ToolCall): string {
   const input = JSON.stringify(call.input) ?? "";
   const chars = Array.from(input);
-  const shown = chars.length > 120 ? `${chars.slice(0, 119).join("")}…` : input;
+  const shown = chars.length > 160 ? `${chars.slice(0, 159).join("")}…` : input;
   return dim(`${call.name} ${shown}${call.failed ? " (failed)" : ""}`);
 }
 
 /**
  * Streamed output: text as it comes, and whole dimmed lines (tool calls,
- * research steps) that start on a line of their own.
+ * research steps, an agent's thoughts) that start on a line of their own.
  */
 function output() {
   // Whether the output so far ends mid-line.
@@ -155,6 +162,45 @@ async function runResearch(
   session.history.push(
     { role: "user", content: question },
     { role: "assistant", content: answer },
+  );
+}
+
+/** The session's current model for the AI SDK, which the agent loop runs on. */
+function agentModel(session: Session): InvestigateOptions["model"] {
+  if (session.provider.name === "openai") {
+    const create = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    return create(session.model);
+  }
+  const create = createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  return create(session.model);
+}
+
+/**
+ * Runs the investigation agent on the current model. Each model call goes
+ * into /cost as it returns, so a run that fails halfway still counts. The
+ * question and report enter the history, also when a limit ended the run: the
+ * report then says so and lists the findings.
+ */
+async function runInvestigation(
+  session: Session,
+  question: string,
+  out: ReturnType<typeof output>,
+): Promise<void> {
+  if (!question) throw new Error("Usage: /investigate <question>");
+  const { report } = await investigate(question, {
+    model: agentModel(session),
+    policies,
+    braveKey: process.env.BRAVE_SEARCH_KEY,
+    on: {
+      thought: (text) => out.line(dim(text)),
+      tool: (call) => out.line(formatCall(call)),
+      spend: (model, usage) => session.record(model, usage),
+    },
+  });
+  out.text(report);
+  session.history.push(
+    { role: "user", content: question },
+    { role: "assistant", content: report },
   );
 }
 
@@ -266,6 +312,10 @@ async function main() {
     try {
       if (/^\/research(\s|$)/.test(line)) {
         await runResearch(session, line.slice("/research".length).trim(), out);
+        out.end();
+      } else if (/^\/investigate(\s|$)/.test(line)) {
+        const question = line.slice("/investigate".length).trim();
+        await runInvestigation(session, question, out);
         out.end();
       } else if (line.startsWith("/")) {
         if (!command(session, line)) break;
