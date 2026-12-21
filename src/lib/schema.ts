@@ -22,4 +22,13 @@ export const SCHEMA: readonly string[] = [
     text text not null,
     created_at timestamptz not null default now()
   )`,
+  // Facts the chat keeps about each visitor (src/lib/memory.ts).
+  `create table if not exists memories (
+    id uuid primary key default gen_random_uuid(),
+    visitor text not null,
+    kind text not null,
+    text text not null,
+    created_at timestamptz not null default now(),
+    unique (visitor, text)
+  )`,
 ];
