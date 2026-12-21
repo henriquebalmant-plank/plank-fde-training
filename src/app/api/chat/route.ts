@@ -118,6 +118,8 @@ function refuse(messages: UIMessage[]): string | undefined {
         part.type === "text" ||
         (role === "assistant" &&
           (part.type === "reasoning" ||
+            // The Anthropic adapter adds one to each step (message_start).
+            part.type === "custom" ||
             part.type === "step-start" ||
             part.type === "dynamic-tool" ||
             part.type.startsWith("tool-")));

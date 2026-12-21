@@ -222,6 +222,35 @@ describe("POST /api/chat streams", () => {
     expect(abortSignal?.aborted).toBe(true);
   });
 
+  test("on from a reply with the parts Claude really sends", async () => {
+    const model = reply(says("You're welcome"));
+    const answer = {
+      id: "m2",
+      role: "assistant",
+      parts: [
+        { type: "step-start" },
+        { type: "custom", kind: "anthropic.message_start" },
+        { type: "reasoning", text: "", state: "done" },
+        {
+          type: "tool-calculator",
+          toolCallId: "call-0",
+          state: "output-available",
+          input: { expression: "1 + 1" },
+          output: "2",
+        },
+        { type: "step-start" },
+        { type: "text", text: "2", state: "done" },
+      ],
+    };
+    await chunks(
+      await post({
+        id: "c1",
+        messages: [user("1 + 1?"), answer, user("Thanks")],
+      }),
+    );
+    expect(model.doStreamCalls).toHaveLength(1);
+  });
+
   test("on after a reply that was stopped during a tool call", async () => {
     const model = reply(says("Hello"));
     const stopped = {
