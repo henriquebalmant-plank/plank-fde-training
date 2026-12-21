@@ -1,6 +1,6 @@
 # WorkBot backlog
 
-A copy of the Linear backlog (team **WB**) for Days 3 to 7 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+A copy of the Linear backlog (team **WB**) for Days 3 to 8 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
 
 | Ticket | Title                                              | Size | Day | Status  |
 | ------ | -------------------------------------------------- | ---- | --- | ------- |
@@ -34,6 +34,12 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 7 of the course, plus f
 | WB-29  | Tool loop on both providers                        | M    | 7   | Done    |
 | WB-30  | /research chain with citations                     | M    | 7   | Done    |
 | WB-31  | Refunds policy                                     | S    | 7   | Done    |
+| WB-33  | Add the AI SDK packages                            | S    | 8   | Done    |
+| WB-34  | Stream chat from a route                           | M    | 8   | Done    |
+| WB-35  | Chat window                                        | M    | 8   | Done    |
+| WB-36  | Conversations in the browser                       | M    | 8   | Done    |
+| WB-37  | Console assistant and links                        | S    | 8   | Done    |
+| WB-38  | Deploy and verify the chat                         | S    | 8   | Done    |
 | WB-21  | Require sign-in for the admin console              | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for     | S    | 27  | Backlog |
 
@@ -228,6 +234,41 @@ Design: pending (no Figma frame yet).
 
 - `content/policies/refunds.md`: a support agent may refund up to $200 without approval.
 
+### WB-33: Add the AI SDK packages
+
+- `ai`, `@ai-sdk/react`, `@ai-sdk/anthropic`, `@ai-sdk/openai` and `rehype-highlight` are installed; nothing else changes.
+
+### WB-34: Stream chat from a route
+
+- `curl -N` on `/api/chat` with one user message prints a UI message stream.
+- `pnpm test:live` shows the calculator call on Haiku.
+- A body without an `id`, or a message without parts, gets a 400 naming the failure.
+- The web and terminal share one tool set and default model; `maxDuration` is 60.
+
+### WB-35: Chat window
+
+Design: [WorkBot chat design](https://claude.ai/artifact/AYKtFiB9hwksCWx1hbfnqg).
+
+- An arithmetic question shows the calculator running, its result, then the answer as Markdown.
+- The list follows the stream and stops when the reader scrolls up.
+- Enter sends, Shift+Enter adds a newline, Stop ends a reply, and Copy copies only the code.
+- It matches the approved design.
+
+### WB-36: Conversations in the browser
+
+- After a reload the conversation is still listed, and New chat starts another.
+- `pnpm build` prerenders `/chat` with no conversation id in the HTML.
+
+### WB-37: Console assistant and links
+
+- `/admin/assistant` answers, in a conversation separate from `/chat`.
+- The console navigation links to it; the header and landing page link to `/chat`.
+
+### WB-38: Deploy and verify the chat
+
+- `/chat` streams a reply with a tool call on preview and on production.
+- `/api/health` reports the database on both.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -238,8 +279,9 @@ Design: pending (no Figma frame yet).
 - `/requests` and `GET /api/requests` show a signed-in user only the requests they may see.
 
 - Each note in `notes` has an owner taken from the session, and reads filter by it.
+- `/chat` and `POST /api/chat` require a signed-in user and are rate-limited: until then anyone can spend the Anthropic key, up to its spend limit, and write to `notes` through `save_note`.
 
-Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28); WorkBot has no sign-in yet.
+Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Day 8; WorkBot has no sign-in yet.
 
 ### WB-32: Confirm read_url calls the user didn't ask for
 
