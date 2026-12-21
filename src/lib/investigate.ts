@@ -1,6 +1,6 @@
 // The investigation agent: searches the company policies (and the web, with a
 // Brave key), saves each finding with its source and ends with one report. The
-// loop is runAgent (agent.ts); this file adds the prompt and the tools. It
+// loop is runAgent (agent.ts); this file adds the prompt and its own tools. It
 // imports neither `server-only` nor `@/lib/config` and uses relative imports,
 // because the terminal chat (cli/chat.ts) loads it as plain Node.
 import { z } from "zod";
@@ -12,7 +12,8 @@ import {
   type Limits,
   type Stopped,
 } from "./agent";
-import { searchPolicies, type PolicySource } from "./policy-files";
+import { readPolicy, searchKnowledgeBase } from "./knowledge-tools";
+import type { PolicySource } from "./policy-files";
 import { tool, type Tool } from "./tools";
 import { readUrlTool, webSearchTool } from "./tools/web";
 
@@ -54,8 +55,8 @@ export async function investigate(
     system: systemPrompt(Boolean(braveKey)),
     task: question,
     tools: [
-      searchKnowledgeBaseTool(policies),
-      readPolicyTool(policies),
+      searchKnowledgeBase(policies),
+      readPolicy(policies),
       // read_url uses its own guarded connection, never options.fetch.
       ...(braveKey
         ? [webSearchTool({ key: braveKey, fetch }), readUrlTool()]
@@ -104,59 +105,6 @@ Do not guess. State only what a source says, and keep amounts, limits and names 
 }
 
 // --- Tools ------------------------------------------------------------------
-
-async function slugList(policies: PolicySource): Promise<string> {
-  return (await policies.list()).map((policy) => policy.slug).join(", ");
-}
-
-function searchKnowledgeBaseTool(policies: PolicySource): Tool {
-  return tool({
-    name: "search_knowledge_base",
-    description:
-      "Search the company policies by keyword. Call it first, and again with other words if the results miss. " +
-      'Example: {"question": "refund approval limit"}. Returns the matching policies, best first, each with its ' +
-      "slug, title and matching lines; call read_policy with a slug to read the whole policy.",
-    input: z.object({
-      question: z
-        .string()
-        .trim()
-        .min(1)
-        .describe("The question, or the words to look for"),
-    }),
-    async run({ question }) {
-      const matches = await searchPolicies(question, policies);
-      if (matches.length === 0) {
-        return `No policy matches "${question}". Policies you can read: ${await slugList(policies)}.`;
-      }
-      return matches
-        .map(({ slug, title, lines }) =>
-          [`${slug}: ${title}`, ...lines.map((line) => `  ${line}`)].join("\n"),
-        )
-        .join("\n\n");
-    },
-  });
-}
-
-function readPolicyTool(policies: PolicySource): Tool {
-  return tool({
-    name: "read_policy",
-    description:
-      "Read one company policy in full. Call it for each policy that search_knowledge_base shows as relevant, " +
-      'before you rely on it. Example: {"slug": "refunds"}. Returns the title and the text.',
-    input: z.object({
-      slug: z.string().describe("The slug from search_knowledge_base"),
-    }),
-    async run({ slug }) {
-      const policy = await policies.read(slug);
-      if (!policy) {
-        throw new Error(
-          `There is no policy "${slug}". Use one of: ${await slugList(policies)}.`,
-        );
-      }
-      return `# ${policy.title}\n\n${policy.body}`;
-    },
-  });
-}
 
 function saveFindingTool(findings: Finding[]): Tool {
   return tool({
