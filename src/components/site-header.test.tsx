@@ -30,6 +30,7 @@ describe("SiteHeader", () => {
     expect(links(html).map(({ href }) => href)).toEqual([
       "/",
       "/chat",
+      "/dashboards",
       "/requests",
       "/policies",
       "/admin",
@@ -39,6 +40,7 @@ describe("SiteHeader", () => {
 
   test.each([
     ["/chat", ["/chat"]],
+    ["/dashboards", ["/dashboards"]],
     ["/requests/42", ["/requests"]],
     ["/admin/assistant", ["/admin"]],
     ["/admin/settings", ["/admin/settings"]],
@@ -50,11 +52,14 @@ describe("SiteHeader", () => {
     expect(current.map(({ href }) => href)).toEqual(expected);
   });
 
-  test("hides only Settings on phones", () => {
+  test("hides only Dashboards and Settings on phones", () => {
     const hidden = links(render("/")).filter(({ tag }) =>
       tag.includes("max-sm:hidden"),
     );
 
-    expect(hidden.map(({ href }) => href)).toEqual(["/admin/settings"]);
+    expect(hidden.map(({ href }) => href)).toEqual([
+      "/dashboards",
+      "/admin/settings",
+    ]);
   });
 });
