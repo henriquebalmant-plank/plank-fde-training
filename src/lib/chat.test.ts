@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { z } from "zod";
+
+import { MAX_RESULT_CHARS, tool } from "./tools";
+
+/** Loads chat.ts afresh, so it reads a config with this environment. */
+async function loadChat(env: Record<string, string> = {}) {
+  vi.resetModules();
+  vi.stubEnv("CHAT_PROVIDER", "");
+  vi.stubEnv("CHAT_MODEL", "");
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  return import("./chat");
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("chatModel", () => {
+  test.each([
+    [{}, "anthropic", "claude-haiku-5-5"],
+    [{ CHAT_MODEL: "some-model" }, "anthropic", "some-model"],
+    [{ CHAT_PROVIDER: "openai" }, "openai", "gpt-5.4-mini"],
+  ])("with %o is %s/%s", async (env, provider, modelId) => {
+    const { chatModel } = await loadChat(env);
+    expect(chatModel()).toMatchObject({
+      provider: expect.stringContaining(provider),
+      modelId,
+    });
+  });
+});
+
+describe("chatTools", () => {
+  const echo = tool({
+    name: "echo",
+    description: "Repeats the text.",
+    input: z.object({ text: z.string() }),
+    async run({ text }) {
+      if (text === "fail") throw new Error("no echo here");
+      return text;
+    },
+  });
+  const options = { toolCallId: "1", messages: [], context: {} };
+
+  test("keeps the registry's name, description and schema", async () => {
+    const { chatTools } = await loadChat();
+    const tools = chatTools([echo]);
+    expect(Object.keys(tools)).toEqual(["echo"]);
+    expect(tools.echo.description).toBe(echo.description);
+    expect(tools.echo.inputSchema).toBe(echo.input);
+  });
+
+  test("runs the tool, capping a long result", async () => {
+    const { chatTools } = await loadChat();
+    const { execute } = chatTools([echo]).echo;
+    expect(await execute?.({ text: "hi" }, options)).toBe("hi");
+    const long = "x".repeat(MAX_RESULT_CHARS + 1);
+    expect(await execute?.({ text: long }, options)).toContain("[cut at");
+  });
+
+  test("throws the tool's own message when it fails", async () => {
+    const { chatTools } = await loadChat();
+    const { execute } = chatTools([echo]).echo;
+    await expect(execute?.({ text: "fail" }, options)).rejects.toThrow(
+      "echo failed: no echo here",
+    );
+  });
+});

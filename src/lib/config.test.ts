@@ -48,3 +48,41 @@ describe("config.posthog", () => {
     expect(config.posthog.host).toBe("http://localhost:8000");
   });
 });
+
+describe("config.chat", () => {
+  const unset = {
+    CHAT_PROVIDER: "",
+    CHAT_MODEL: "",
+    ANTHROPIC_API_KEY: "",
+    OPENAI_API_KEY: "",
+    BRAVE_SEARCH_KEY: "",
+  };
+
+  test("defaults to Anthropic, with every key optional", async () => {
+    const config = await loadConfig(unset);
+    expect(config.chat).toEqual({ provider: "anthropic", model: undefined });
+    expect(config.anthropicApiKey).toBeUndefined();
+    expect(config.openaiApiKey).toBeUndefined();
+    expect(config.braveSearchKey).toBeUndefined();
+  });
+
+  test("takes a provider, a model and the keys", async () => {
+    const config = await loadConfig({
+      CHAT_PROVIDER: "openai",
+      CHAT_MODEL: "some-model",
+      ANTHROPIC_API_KEY: "a",
+      OPENAI_API_KEY: "o",
+      BRAVE_SEARCH_KEY: "b",
+    });
+    expect(config.chat).toEqual({ provider: "openai", model: "some-model" });
+    expect(config.anthropicApiKey).toBe("a");
+    expect(config.openaiApiKey).toBe("o");
+    expect(config.braveSearchKey).toBe("b");
+  });
+
+  test("refuses an unknown provider", async () => {
+    await expect(
+      loadConfig({ ...unset, CHAT_PROVIDER: "gemini" }),
+    ).rejects.toThrow('Invalid CHAT_PROVIDER "gemini"');
+  });
+});

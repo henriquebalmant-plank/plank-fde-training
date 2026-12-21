@@ -1,0 +1,183 @@
+// Public by design until sign-in exists (WB-21): anyone can chat, which spends
+// on the provider's key, and save notes. The body, output and step limits
+// bound what one request can cost.
+
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  safeValidateUIMessages,
+  streamText,
+  toUIMessageStream,
+  TypeValidationError,
+  type UIMessage,
+} from "ai";
+import { z } from "zod";
+
+import { chatModel, chatTools } from "@/lib/chat";
+import { config } from "@/lib/config";
+import { query } from "@/lib/db";
+import { MAX_ROUNDS } from "@/lib/providers";
+import { SYSTEM_PROMPT } from "@/lib/system-prompt";
+import { createTools } from "@/lib/tools";
+
+import { PostRequestSchema, type ErrorResponse } from "./types";
+
+/** Seconds a reply may take, tool calls included. */
+export const maxDuration = 60;
+
+/** Largest POST body accepted, in bytes: the whole conversation is sent. */
+const MAX_BODY_BYTES = 256 * 1024;
+
+/** Output limit for each step, the terminal chat's default. */
+const MAX_OUTPUT_TOKENS = 1024;
+
+export async function POST(request: Request) {
+  // Reject an oversized body before reading it. The header can be missing
+  // or wrong (chunked uploads), so the read itself also stops at the limit.
+  const header = request.headers.get("content-length");
+  if (header !== null) {
+    if (!/^\d+$/.test(header)) return badRequest("Invalid Content-Length.");
+    if (Number(header) > MAX_BODY_BYTES) return tooLarge();
+  }
+
+  const text = await readBody(request, MAX_BODY_BYTES);
+  if (text === null) return tooLarge();
+
+  let input: unknown;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    return badRequest("Body must be JSON.");
+  }
+
+  const envelope = PostRequestSchema.safeParse(input);
+  if (!envelope.success) {
+    const { formErrors, fieldErrors } = z.flattenError(envelope.error);
+    const [field, messages] = Object.entries(fieldErrors)[0] ?? [];
+    return badRequest(
+      field ? `Invalid ${field}: ${messages?.[0]}` : formErrors[0],
+      fieldErrors,
+    );
+  }
+
+  const tools = chatTools(
+    createTools({ query, braveKey: config.braveSearchKey }),
+  );
+  const validated = await safeValidateUIMessages({
+    messages: envelope.data.messages,
+    tools,
+  });
+  if (!validated.success) return badRequest(describe(validated.error));
+  const refused = refuse(validated.data);
+  if (refused) return badRequest(refused);
+
+  const result = streamText({
+    model: chatModel(),
+    instructions: SYSTEM_PROMPT,
+    // A reply stopped during a tool call leaves a call without a result,
+    // which the provider would reject.
+    messages: await convertToModelMessages(validated.data, {
+      tools,
+      ignoreIncompleteToolCalls: true,
+    }),
+    tools,
+    stopWhen: isStepCount(MAX_ROUNDS),
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    // Stop in the browser closes the request, which ends the model call too.
+    abortSignal: request.signal,
+    // The message only: the whole error object holds the conversation.
+    onError: ({ error }) => {
+      console.error(
+        "Chat stream failed:",
+        error instanceof Error ? error.message : error,
+      );
+    },
+  });
+
+  return createUIMessageStreamResponse({
+    // Without an onError here, the SDK masks stream errors ("An error
+    // occurred.") and sends a failed tool's own message, as the model reads it.
+    stream: toUIMessageStream({ stream: result.stream, tools }),
+  });
+}
+
+/**
+ * Says why valid UI messages are still not ones this chat produces, or
+ * returns undefined. The browser holds the history, so it can send anything:
+ * a system message would replace the rules, a file part would make the server
+ * fetch its URL, and an approval would run a tool without the model asking.
+ */
+function refuse(messages: UIMessage[]): string | undefined {
+  for (const [i, { role, parts }] of messages.entries()) {
+    if (role !== "user" && role !== "assistant") {
+      return `Invalid messages[${i}].role: expected user or assistant.`;
+    }
+    for (const [j, part] of parts.entries()) {
+      const allowed =
+        part.type === "text" ||
+        (role === "assistant" &&
+          (part.type === "reasoning" ||
+            // The Anthropic adapter adds one to each step (message_start).
+            part.type === "custom" ||
+            part.type === "step-start" ||
+            part.type === "dynamic-tool" ||
+            part.type.startsWith("tool-")));
+      if (!allowed) {
+        return `Invalid messages[${i}].parts[${j}]: a ${role} message can't have a ${part.type} part.`;
+      }
+      if ("approval" in part && part.approval !== undefined) {
+        return `Invalid messages[${i}].parts[${j}]: tool approvals are not supported.`;
+      }
+    }
+  }
+  if (messages.at(-1)?.role !== "user") {
+    return "Invalid messages: the last one must be from the user.";
+  }
+}
+
+/** Names the failure without the SDK's own message, which quotes the input. */
+function describe(error: Error): string {
+  if (!TypeValidationError.isInstance(error)) return "Invalid messages.";
+  const { cause, context } = error;
+  // The SDK checks messages with zod/mini, whose errors share this core class.
+  const issue = cause instanceof z.core.$ZodError ? cause.issues[0] : undefined;
+  const path = (issue?.path ?? [])
+    .map((key) => (typeof key === "number" ? `[${key}]` : `.${String(key)}`))
+    .join("");
+  const reason =
+    issue?.message ?? (typeof cause === "string" ? cause : "wrong shape");
+  return `Invalid ${context?.field ?? "messages"}${path}: ${reason}`;
+}
+
+/**
+ * Reads the body as UTF-8 text, giving up (and returning null) as soon as it
+ * passes `limit` bytes, so an oversized upload is never held in memory whole.
+ */
+async function readBody(request: Request, limit: number) {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function badRequest(error: string, fieldErrors?: ErrorResponse["fieldErrors"]) {
+  const body: ErrorResponse = { error, fieldErrors };
+  return Response.json(body, { status: 400 });
+}
+
+function tooLarge() {
+  const body: ErrorResponse = { error: "Body must be 256 KB or smaller." };
+  return Response.json(body, { status: 413 });
+}

@@ -8,7 +8,8 @@ import "server-only";
 // Vercel sets VERCEL_ENV and VERCEL_GIT_COMMIT_SHA on every build and
 // deployment; DATABASE_URL comes from the Neon integration there and from
 // .env.local on your machine. Unset values fall back as described below.
-// The PostHog variables are optional everywhere.
+// The PostHog and chat variables are optional everywhere: CI builds without any
+// key, and a chat request without its provider's key fails when it is sent.
 
 // The values Vercel sets. "local" is only the fallback when VERCEL_ENV is
 // unset, never a value to set by hand.
@@ -93,6 +94,25 @@ function parseDatabaseUrl(
   );
 }
 
+const CHAT_PROVIDERS = ["anthropic", "openai"] as const;
+
+export type ChatProvider = (typeof CHAT_PROVIDERS)[number];
+
+function parseChatProvider(value: string | undefined): ChatProvider {
+  if (value === undefined || value === "") return "anthropic";
+  if ((CHAT_PROVIDERS as readonly string[]).includes(value)) {
+    return value as ChatProvider;
+  }
+  throw new Error(
+    `Invalid CHAT_PROVIDER "${value}": expected one of ${CHAT_PROVIDERS.join(", ")}, or unset for anthropic.`,
+  );
+}
+
+/** An empty value, such as a bare NAME= line, counts as unset. */
+function optional(value: string | undefined): string | undefined {
+  return value === "" ? undefined : value;
+}
+
 const environment = parseEnvironment(process.env.VERCEL_ENV);
 
 export const config = {
@@ -108,4 +128,14 @@ export const config = {
     /** PostHog ingestion host, without a trailing slash. */
     host: posthogHost(process.env.POSTHOG_HOST),
   },
+  /** The web chat (src/lib/chat.ts). */
+  chat: {
+    provider: parseChatProvider(process.env.CHAT_PROVIDER),
+    /** Model id; undefined means the provider's default model. */
+    model: optional(process.env.CHAT_MODEL),
+  },
+  anthropicApiKey: optional(process.env.ANTHROPIC_API_KEY),
+  openaiApiKey: optional(process.env.OPENAI_API_KEY),
+  /** Registers the web_search tool when set. */
+  braveSearchKey: optional(process.env.BRAVE_SEARCH_KEY),
 } as const;
