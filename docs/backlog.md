@@ -39,7 +39,7 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 8 of the course, plus f
 | WB-35  | Chat window                                        | M    | 8   | Done    |
 | WB-36  | Conversations in the browser                       | M    | 8   | Done    |
 | WB-37  | Console assistant and links                        | S    | 8   | Done    |
-| WB-38  | Deploy and verify the chat                         | S    | 8   | Backlog |
+| WB-38  | Deploy and verify the chat                         | S    | 8   | Done    |
 | WB-21  | Require sign-in for the admin console              | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for     | S    | 27  | Backlog |
 
