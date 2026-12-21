@@ -1,40 +1,20 @@
 import Link from "next/link";
+import { Suspense } from "react";
 
-import { buttonVariants } from "@/components/ui/button";
+import { SiteHeaderLinks, SiteHeaderNav } from "@/components/site-header-nav";
 
 export function SiteHeader() {
   return (
     <header className="border-b">
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
+      <div className="mx-auto flex min-h-14 w-full max-w-5xl flex-wrap items-center justify-between px-4 sm:px-6">
         <Link href="/" className="text-base font-semibold tracking-tight">
           WorkBot
         </Link>
-        <nav className="flex items-center gap-1">
-          <Link
-            href="/requests"
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Requests
-          </Link>
-          <Link
-            href="/policies"
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Policies
-          </Link>
-          <Link
-            href="/admin"
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Admin
-          </Link>
-          <Link
-            href="/admin/settings"
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Settings
-          </Link>
-        </nav>
+        {/* On /requests/[id] the path isn't known at build time, so the nav
+            suspends there; the links still belong in the static shell. */}
+        <Suspense fallback={<SiteHeaderLinks />}>
+          <SiteHeaderNav />
+        </Suspense>
       </div>
     </header>
   );

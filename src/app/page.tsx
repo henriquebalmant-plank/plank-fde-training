@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cn } from "cn";
 
 import { buttonVariants } from "@/components/ui/button";
 
@@ -20,17 +21,21 @@ export default function Home() {
           their daily operations, so work keeps moving without anyone chasing it
           by email or chat.
         </p>
+        {/* cn drops the base border-transparent, which would hide the outline. */}
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <Link href="/chat" className={buttonVariants({ size: "lg" })}>
+            Chat
+          </Link>
           <Link
             href="/admin/settings"
-            className={buttonVariants({ size: "lg" })}
+            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
           >
             Settings
           </Link>
           {/* A Route Handler, not a page: plain <a> so it is never prefetched. */}
           <a
             href="/api/health"
-            className={buttonVariants({ variant: "outline", size: "lg" })}
+            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
           >
             Health check
           </a>

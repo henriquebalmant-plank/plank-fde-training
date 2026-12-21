@@ -31,6 +31,18 @@ describe("AdminNav", () => {
     expect(overview).not.toContain("aria-current");
   });
 
+  test("links to the assistant and marks only it on /admin/assistant", () => {
+    pathname.current = "/admin/assistant";
+    const html = renderToStaticMarkup(<AdminNav />);
+
+    const assistant = html.match(
+      /<a [^>]*href="\/admin\/assistant"[^>]*>/,
+    )?.[0];
+
+    expect(assistant).toContain('aria-current="page"');
+    expect(html.match(/aria-current/g)).toHaveLength(1);
+  });
+
   test("marks nothing as current on a page outside the nav", () => {
     pathname.current = "/admin/unknown";
     const html = renderToStaticMarkup(<AdminNav />);
