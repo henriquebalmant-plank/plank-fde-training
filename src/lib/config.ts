@@ -138,4 +138,6 @@ export const config = {
   openaiApiKey: optional(process.env.OPENAI_API_KEY),
   /** Registers the web_search tool when set. */
   braveSearchKey: optional(process.env.BRAVE_SEARCH_KEY),
+  /** Knowledge search ranks by meaning when set, and by words otherwise. */
+  voyageApiKey: optional(process.env.VOYAGE_API_KEY),
 } as const;
