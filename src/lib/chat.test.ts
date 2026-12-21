@@ -28,6 +28,18 @@ describe("chatModel", () => {
       modelId,
     });
   });
+
+  test.each([
+    [{}, "anthropic", "claude-haiku-5-5"],
+    [{ CHAT_MODEL: "claude-opus-5-5" }, "anthropic", "claude-haiku-5-5"],
+    [{ CHAT_PROVIDER: "openai" }, "openai", "gpt-5.4-nano"],
+  ])("small with %o is %s/%s", async (env, provider, modelId) => {
+    const { chatModel } = await loadChat(env);
+    expect(chatModel("small")).toMatchObject({
+      provider: expect.stringContaining(provider),
+      modelId,
+    });
+  });
 });
 
 describe("chatTools", () => {

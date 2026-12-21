@@ -5,22 +5,36 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { tool, type LanguageModel, type ToolSet } from "ai";
 
 import { config } from "@/lib/config";
-import { anthropic, openai } from "@/lib/providers";
+import { anthropic, openai, type Model } from "@/lib/providers";
 import { runTool, type Tool } from "@/lib/tools";
 
 // The web chat runs on the AI SDK, while the terminal keeps the loop in
 // providers.ts. Both take their default model and their tools from the same
 // place, so they agree.
 
-/** CHAT_MODEL, or the default model of CHAT_PROVIDER. */
-export function chatModel(): LanguageModel {
+/**
+ * A model of CHAT_PROVIDER. "large" answers people: CHAT_MODEL, or the
+ * provider's default. "small" is for background work: the provider's cheapest
+ * model, whatever CHAT_MODEL says.
+ */
+export function chatModel(size: "large" | "small" = "large"): LanguageModel {
   const { provider, model } = config.chat;
+  const pick = (models: Model[]) =>
+    size === "small" ? cheapest(models).id : (model ?? models[0].id);
   if (provider === "openai") {
     const create = createOpenAI({ apiKey: config.openaiApiKey });
-    return create(model ?? openai().models[0].id);
+    return create(pick(openai().models));
   }
   const create = createAnthropic({ apiKey: config.anthropicApiKey });
-  return create(model ?? anthropic().models[0].id);
+  return create(pick(anthropic().models));
+}
+
+/** The model with the lowest input and output prices added together. */
+function cheapest(models: Model[]): Model {
+  const price = (model: Model) => model.inputPrice + model.outputPrice;
+  return models.reduce((best, model) =>
+    price(model) < price(best) ? model : best,
+  );
 }
 
 /** The registry's tools in the AI SDK's shape, keyed by tool name. */
