@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { z } from "zod";
 
 /** Cookie that holds the anonymous visitor id Proxy gives each browser. */
@@ -11,4 +12,14 @@ const VisitorId = z.uuid();
  */
 export function isVisitorId(value: string | undefined): value is string {
   return VisitorId.safeParse(value).success;
+}
+
+/**
+ * The visitor id of the current request, or undefined when the cookie is
+ * missing or isn't a UUID. Proxy skips /api/*, so an API call can come
+ * without one.
+ */
+export async function visitorId(): Promise<string | undefined> {
+  const value = (await cookies()).get(VISITOR_COOKIE)?.value;
+  return isVisitorId(value) ? value : undefined;
 }

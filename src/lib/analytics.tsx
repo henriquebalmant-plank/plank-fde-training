@@ -1,12 +1,12 @@
 import "server-only";
 
 import { io } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 
 import { config } from "@/lib/config";
-import { isVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
+import { visitorId } from "@/lib/visitor";
 
 // Product analytics for the intake funnel, sent to PostHog from the server.
 // The project key never reaches the browser, and nothing is sent when it is
@@ -56,14 +56,14 @@ async function schedule(
   key: string,
   host: string,
 ): Promise<void> {
-  const visitor = (await cookies()).get(VISITOR_COOKIE)?.value;
+  const visitor = await visitorId();
   // The clock, random ids and after() itself are request-time values: under
   // Cache Components, io() keeps them out of a prerender.
   await io();
   // Proxy sets a valid cookie on every page, so it is missing (or invalid)
   // only for a request that skipped Proxy; a fresh id still counts the event
   // without linking it.
-  const distinctId = isVisitorId(visitor) ? visitor : crypto.randomUUID();
+  const distinctId = visitor ?? crypto.randomUUID();
   const timestamp = new Date().toISOString();
 
   after(async () => {
