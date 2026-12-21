@@ -3,6 +3,9 @@
   "functions": {
     "src/app/api/chat/route.ts": {
       "supportsCancellation": true
+    },
+    "src/app/api/generate/route.ts": {
+      "supportsCancellation": true
     }
   }
 }

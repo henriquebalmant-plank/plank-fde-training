@@ -6,10 +6,15 @@ import { z } from "zod";
 import { query } from "@/lib/db";
 import {
   NewRequestSchema,
+  PRIORITIES,
   STATUSES,
+  TEAMS,
   WorkRequestSchema,
   type NewRequestInput,
+  type Priority,
   type RequestFilter,
+  type Status,
+  type Team,
   type WorkRequest,
 } from "@/lib/request-model";
 
@@ -20,13 +25,15 @@ import {
 const COLUMNS = `id, title, details, team, priority, status,
   created_at as "createdAt"`;
 
-/** A database row as a WorkRequest: the timestamp becomes an ISO string. */
+/**
+ * A database row as a WorkRequest. The timestamp becomes an ISO string in UTC:
+ * it is a Date in a column, and text with an offset inside Postgres JSON.
+ */
 function toRequest(row: Record<string, unknown>): WorkRequest {
-  const createdAt = row.createdAt;
+  const createdAt = z.coerce.date().parse(row.createdAt);
   return WorkRequestSchema.parse({
     ...row,
-    createdAt:
-      createdAt instanceof Date ? createdAt.toISOString() : String(createdAt),
+    createdAt: createdAt.toISOString(),
   });
 }
 
@@ -72,6 +79,67 @@ export async function listRequests(
     [team ?? null, status ?? null],
   );
   return rows.map(toRequest);
+}
+
+/** How many of the newest requests a summary holds. */
+const LATEST = 10;
+
+export type RequestSummary = {
+  total: number;
+  /** Every status is present, at 0 when no request has it. Same below. */
+  byStatus: Record<Status, number>;
+  byTeam: Record<Team, number>;
+  byPriority: Record<Priority, number>;
+  /** The 10 newest requests, newest first. */
+  latest: WorkRequest[];
+};
+
+const SummaryRowSchema = z.object({
+  status: z.enum(STATUSES),
+  team: z.enum(TEAMS),
+  priority: z.enum(PRIORITIES),
+  count: z.number().int(),
+  latest: z.array(z.record(z.string(), z.unknown())).nullable(),
+});
+
+/** Counts of every request, and the newest ones, for a generated page. */
+export async function requestSummary(): Promise<RequestSummary> {
+  // Request-time data, like listRequests().
+  await io();
+  // One statement, so the counts and the latest requests always agree. Each
+  // row counts one status, team and priority; only the first carries latest.
+  const rows = await query(
+    `with latest as (
+       select ${COLUMNS}, seq from requests
+       order by created_at desc, seq desc
+       limit ${LATEST}
+     )
+     select status, team, priority, count(*)::int as count,
+       case when row_number() over () = 1 then
+         (select json_agg(latest order by "createdAt" desc, seq desc)
+          from latest)
+       end as latest
+     from requests
+     group by status, team, priority`,
+  );
+
+  const summary: RequestSummary = {
+    total: 0,
+    byStatus: { open: 0, in_progress: 0, done: 0 },
+    byTeam: { engineering: 0, design: 0, operations: 0, finance: 0, people: 0 },
+    byPriority: { low: 0, medium: 0, high: 0, urgent: 0 },
+    latest: [],
+  };
+  for (const row of rows) {
+    const { status, team, priority, count, latest } =
+      SummaryRowSchema.parse(row);
+    summary.total += count;
+    summary.byStatus[status] += count;
+    summary.byTeam[team] += count;
+    summary.byPriority[priority] += count;
+    if (latest) summary.latest = latest.map(toRequest);
+  }
+  return summary;
 }
 
 /** The request with this id, or undefined when there is none. */
