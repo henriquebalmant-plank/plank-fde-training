@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+
+const path = (relative: string) =>
+  fileURLToPath(new URL(relative, import.meta.url));
 
 /**
  * Reads KEY=value lines from .env.local; a missing file gives no variables.
@@ -29,7 +33,20 @@ function readEnvFile(file: string): Record<string, string> {
 export default defineConfig({
   test: {
     include: ["src/**/*.live.test.ts"],
-    env: readEnvFile(".env.local"),
+    env: {
+      ...readEnvFile(".env.local"),
+      // The chat route runs on the small model, and never on a real database.
+      CHAT_PROVIDER: "anthropic",
+      CHAT_MODEL: "claude-haiku-5-5",
+      DATABASE_URL: "memory://",
+    },
+    // The same aliases as vitest.config.mts, which explains them.
+    alias: {
+      "@/": path("./src/"),
+      "server-only": path(
+        "./node_modules/next/dist/compiled/server-only/empty.js",
+      ),
+    },
     testTimeout: 180_000,
     // Show what live tests log, such as a tool call, even when they pass.
     silent: false,
