@@ -8,6 +8,7 @@ import {
   MAX_ROUNDS,
   openai,
   openaiTool,
+  priceOf,
   type Completion,
   type Provider,
   type ToolCall,
@@ -706,5 +707,22 @@ describe("openaiTool", () => {
     );
     expect(param.strict).toBe(false);
     expect(param.parameters).not.toHaveProperty("additionalProperties");
+  });
+});
+
+describe("priceOf", () => {
+  test("finds a model of either provider", () => {
+    expect(priceOf("claude-haiku-5-5")).toEqual({
+      id: "claude-haiku-5-5",
+      inputPrice: 0.1,
+      outputPrice: 0.5,
+    });
+    for (const model of [...anthropic().models, ...openai().models]) {
+      expect(priceOf(model.id)).toEqual(model);
+    }
+  });
+
+  test("is undefined for a model without a listed price", () => {
+    expect(priceOf("claude-unknown")).toBeUndefined();
   });
 });
