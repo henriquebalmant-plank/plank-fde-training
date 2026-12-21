@@ -6,7 +6,8 @@ import { tool, type LanguageModel, type ToolSet } from "ai";
 
 import { config } from "@/lib/config";
 import { anthropic, openai, type Model } from "@/lib/providers";
-import { runTool, type Tool } from "@/lib/tools";
+import type { Tool } from "@/lib/tool";
+import { runTool } from "@/lib/tools";
 
 // The web chat runs on the AI SDK, while the terminal keeps the loop in
 // providers.ts. Both take their default model and their tools from the same

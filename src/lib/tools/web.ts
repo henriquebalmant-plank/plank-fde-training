@@ -8,7 +8,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 import { Readable } from "node:stream";
 import { z } from "zod";
-import { tool } from "./define";
+import { tool } from "../tool";
 
 /** The most bytes of a body readPage reads. */
 export const MAX_BYTES = 512 * 1024;

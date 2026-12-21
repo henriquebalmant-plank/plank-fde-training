@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { DEFAULT_LIMITS, runAgent, type AgentOptions } from "./agent";
 import type { ToolCall } from "./providers";
-import { tool } from "./tools";
+import { tool } from "./tool";
 
 type Reply = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 type Content = Reply["content"][number];

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
-import { MAX_RESULT_CHARS, tool } from "./tools";
+import { tool } from "./tool";
+import { MAX_RESULT_CHARS } from "./tools";
 
 /** Loads chat.ts afresh, so it reads a config with this environment. */
 async function loadChat(env: Record<string, string> = {}) {

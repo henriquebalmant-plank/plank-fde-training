@@ -13,7 +13,7 @@ import {
   type Provider,
   type ToolCall,
 } from "./providers";
-import { tool } from "./tools";
+import { tool } from "./tool";
 
 type AnthropicEvent = Anthropic.RawMessageStreamEvent;
 type OpenAIEvent = OpenAI.Responses.ResponseStreamEvent;
@@ -41,11 +41,13 @@ async function requestBody(fetchMock: ReturnType<typeof fakeFetch>, n = 0) {
   return JSON.parse(String(init?.body));
 }
 
+// tool() wraps run, so the tests watch the function inside.
+const runDouble = vi.fn(async ({ n }: { n: number }) => String(n * 2));
 const double = tool({
   name: "double",
   description: "Doubles a number. Call it to double any number, e.g. 21.",
   input: z.object({ n: z.number() }),
-  run: vi.fn(async ({ n }: { n: number }) => String(n * 2)),
+  run: runDouble,
 });
 
 // The input-mode JSON Schema Anthropic gets; OpenAI's strict tools also need
@@ -411,7 +413,7 @@ describe("anthropic tool loop", () => {
   const withTools: Completion = { ...completion, tools: [double] };
 
   test("runs every call, answers in one user message in order, and sums usage", async () => {
-    vi.mocked(double.run).mockClear();
+    runDouble.mockClear();
     const fetchMock = fakeFetch(
       anthropicToolEvents([
         { id: "toolu_1", name: "double", json: '{"n": 21}' },
@@ -466,7 +468,7 @@ describe("anthropic tool loop", () => {
     });
     expect(second.messages).toHaveLength(5);
 
-    expect(double.run).toHaveBeenCalledTimes(1);
+    expect(runDouble).toHaveBeenCalledTimes(1);
     // Reported as each finishes, so in any order.
     expect(calls).toHaveLength(3);
     expect(calls).toContainEqual({
@@ -507,7 +509,7 @@ describe("anthropic tool loop", () => {
   });
 
   test("a call cut off by max_tokens runs nothing and ends the turn", async () => {
-    vi.mocked(double.run).mockClear();
+    runDouble.mockClear();
     const fetchMock = fakeFetch(
       anthropicToolEvents(
         [{ id: "toolu_1", name: "double", json: '{"n": 2' }],
@@ -519,12 +521,12 @@ describe("anthropic tool loop", () => {
       withTools,
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(double.run).not.toHaveBeenCalled();
+    expect(runDouble).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
 
   test(`stops after ${MAX_ROUNDS} requests, not running the last one's calls`, async () => {
-    vi.mocked(double.run).mockClear();
+    runDouble.mockClear();
     const fetchMock = fakeFetch(
       anthropicToolEvents([
         { id: "toolu_1", name: "double", json: '{"n": 1}' },
@@ -535,7 +537,7 @@ describe("anthropic tool loop", () => {
       withTools,
     );
     expect(fetchMock).toHaveBeenCalledTimes(MAX_ROUNDS);
-    expect(double.run).toHaveBeenCalledTimes(MAX_ROUNDS - 1);
+    expect(runDouble).toHaveBeenCalledTimes(MAX_ROUNDS - 1);
     expect(usage).toEqual({
       inputTokens: 21 * MAX_ROUNDS,
       outputTokens: 7 * MAX_ROUNDS,
@@ -585,7 +587,7 @@ describe("openai tool loop", () => {
   };
 
   test("sends strict function tools, then the output items with function_call_output", async () => {
-    vi.mocked(double.run).mockClear();
+    runDouble.mockClear();
     const fetchMock = fakeFetch(
       finished("response.completed", [
         reasoning,
@@ -625,7 +627,7 @@ describe("openai tool loop", () => {
       },
     ]);
 
-    expect(double.run).toHaveBeenCalledTimes(1);
+    expect(runDouble).toHaveBeenCalledTimes(1);
     expect(calls).toHaveLength(2);
     expect(calls).toContainEqual(
       expect.objectContaining({ input: { n: 21 }, failed: false }),
@@ -638,7 +640,7 @@ describe("openai tool loop", () => {
   });
 
   test("an incomplete response runs nothing and ends the turn", async () => {
-    vi.mocked(double.run).mockClear();
+    runDouble.mockClear();
     const fetchMock = fakeFetch(
       finished("response.incomplete", [functionCall("call_1", '{"n": 2')]),
     );
@@ -647,12 +649,12 @@ describe("openai tool loop", () => {
       withTools,
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(double.run).not.toHaveBeenCalled();
+    expect(runDouble).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
 
   test(`stops after ${MAX_ROUNDS} requests`, async () => {
-    vi.mocked(double.run).mockClear();
+    runDouble.mockClear();
     const fetchMock = fakeFetch(
       finished("response.completed", [functionCall("call_1", '{"n":1}')]),
     );
@@ -661,7 +663,7 @@ describe("openai tool loop", () => {
       withTools,
     );
     expect(fetchMock).toHaveBeenCalledTimes(MAX_ROUNDS);
-    expect(double.run).toHaveBeenCalledTimes(MAX_ROUNDS - 1);
+    expect(runDouble).toHaveBeenCalledTimes(MAX_ROUNDS - 1);
     expect(usage.inputTokens).toBe(30 * MAX_ROUNDS);
   });
 

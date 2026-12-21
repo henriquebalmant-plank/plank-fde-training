@@ -14,7 +14,7 @@ import {
 } from "./agent";
 import { readPolicy, searchKnowledgeBase } from "./knowledge-tools";
 import type { PolicySource } from "./policy-files";
-import { tool, type Tool } from "./tools";
+import { tool, type Tool } from "./tool";
 import { readUrlTool, webSearchTool } from "./tools/web";
 
 export type Finding = {

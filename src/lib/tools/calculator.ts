@@ -11,7 +11,7 @@
 // 2 ^ -1 is 0.5. `%` is the remainder with the dividend's sign, as in
 // JavaScript: -7 % 3 is -1.
 import { z } from "zod";
-import { tool } from "./define";
+import { tool } from "../tool";
 
 type Token =
   | { kind: "number"; value: number; at: number }

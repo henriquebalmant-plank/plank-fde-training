@@ -9,7 +9,7 @@ import type {
   StreamEvents,
   Usage,
 } from "./providers";
-import type { Tool } from "./tools";
+import type { Tool } from "./tool";
 
 /** One answered turn: who answered it and what it used. */
 export type Turn = {

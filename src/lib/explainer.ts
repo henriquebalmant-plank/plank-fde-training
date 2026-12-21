@@ -18,7 +18,8 @@ import { z } from "zod";
 
 import { readPolicy, searchKnowledgeBase } from "./knowledge-tools";
 import { policySource, type PolicySource } from "./policy-files";
-import { runTool, type Tool } from "./tools";
+import type { Tool } from "./tool";
+import { runTool } from "./tools";
 
 // --- Explain ----------------------------------------------------------------
 
