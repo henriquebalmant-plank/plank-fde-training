@@ -1,6 +1,6 @@
 # WorkBot backlog
 
-A copy of the Linear backlog (team **WB**) for Days 3 to 8 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+A copy of the Linear backlog (team **WB**) for Days 3 to 9 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
 
 | Ticket | Title                                              | Size | Day | Status  |
 | ------ | -------------------------------------------------- | ---- | --- | ------- |
@@ -40,6 +40,15 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 8 of the course, plus f
 | WB-36  | Conversations in the browser                       | M    | 8   | Done    |
 | WB-37  | Console assistant and links                        | S    | 8   | Done    |
 | WB-38  | Deploy and verify the chat                         | S    | 8   | Done    |
+| WB-39  | Add json-render and its UI components              | S    | 9   | Done    |
+| WB-40  | Component catalog                                  | S    | 9   | Done    |
+| WB-41  | Stream a page from a route                         | M    | 9   | Done    |
+| WB-42  | Charts and timeline                                | M    | 9   | Done    |
+| WB-43  | Render generated pages                             | M    | 9   | Done    |
+| WB-44  | Dashboards page                                    | M    | 9   | Done    |
+| WB-45  | Deploy and verify dashboards                       | S    | 9   | Done    |
+| WB-46  | Keep failed chat turns and lighten Markdown        | S    | 9   | Done    |
+| WB-47  | Detect a page that stopped halfway                 | S    | 9   | Done    |
 | WB-21  | Require sign-in for the admin console              | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for     | S    | 27  | Backlog |
 
@@ -269,6 +278,61 @@ Design: [WorkBot chat design](https://claude.ai/artifact/AYKtFiB9hwksCWx1hbfnqg)
 - `/chat` streams a reply with a tool call on preview and on production.
 - `/api/health` reports the database on both.
 
+### WB-39: Add json-render and its UI components
+
+- `@json-render/core`, `@json-render/react` and shadcn alert, progress and tabs are installed; nothing else changes.
+
+### WB-40: Component catalog
+
+- `catalog.prompt()` lists the 22 components with their props, and `submit_request`.
+- `pnpm test` passes.
+
+### WB-41: Stream a page from a route
+
+- `curl -N` on `/api/generate` prints JSON patches and the first sets `/root`.
+- Figures come from `requestSummary()`.
+- The Haiku live test passes.
+
+### WB-42: Charts and timeline
+
+Design: [WorkBot dashboards design](https://claude.ai/artifact/9a7z31FCuDaAYZPeierFBo).
+
+- Bar, line and pie charts and the timeline match the approved design, use no chart library, and handle empty data.
+
+### WB-43: Render generated pages
+
+Design: [WorkBot dashboards design](https://claude.ai/artifact/9a7z31FCuDaAYZPeierFBo).
+
+- All 22 components render from a spec, and missing lists don't throw.
+- `submit_request` files a request and shows the outcome.
+
+### WB-44: Dashboards page
+
+Design: [WorkBot dashboards design](https://claude.ai/artifact/9a7z31FCuDaAYZPeierFBo).
+
+- The dashboard example renders its counts as it streams, and a follow-up edits the page.
+- The form example files a request that appears on `/requests`.
+- The header and landing page link to `/dashboards`.
+
+### WB-45: Deploy and verify dashboards
+
+- The three examples and an edit work on preview and production.
+
+### WB-46: Keep failed chat turns and lighten Markdown
+
+- A failed first reply is still listed after a reload.
+- Finished text isn't parsed again while streaming.
+
+Raised in review of #61 to #64 (WB-34 to WB-37).
+
+### WB-47: Detect a page that stopped halfway
+
+- A reply that ends before the page is complete shows an error with Try again.
+- A cut-off edit keeps the previous page.
+- Generated tables show readable dates and labels.
+
+Raised in review of #68 to #72 (WB-40 to WB-44).
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -280,8 +344,9 @@ Design: [WorkBot chat design](https://claude.ai/artifact/AYKtFiB9hwksCWx1hbfnqg)
 
 - Each note in `notes` has an owner taken from the session, and reads filter by it.
 - `/chat` and `POST /api/chat` require a signed-in user and are rate-limited: until then anyone can spend the Anthropic key, up to its spend limit, and write to `notes` through `save_note`.
+- `/dashboards` and `POST /api/generate` require a signed-in user and are rate-limited, because they spend the same key.
 
-Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Day 8; WorkBot has no sign-in yet.
+Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8 and 9; WorkBot has no sign-in yet.
 
 ### WB-32: Confirm read_url calls the user didn't ask for
 
