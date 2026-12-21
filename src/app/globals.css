@@ -40,6 +40,9 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-chat-accent: var(--chat-accent);
+  --color-chat-danger: var(--chat-danger);
+  --color-chat-danger-border: var(--chat-danger-border);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -82,6 +85,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --chat-accent: #1f4fd8;
+  --chat-danger: #c10007;
+  --chat-danger-border: #f1b8b8;
+  --chat-code-literal: #a0350f;
+  --chat-code-comment: #6b6b6b;
 }
 
 .dark {
@@ -127,5 +135,26 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Code in chat replies: the classes rehype-highlight puts on each token. */
+@layer components {
+  .hljs-keyword,
+  .hljs-built_in,
+  .hljs-type,
+  .hljs-literal,
+  .hljs-selector-tag,
+  .hljs-name {
+    color: var(--chat-accent);
+  }
+  .hljs-number,
+  .hljs-string,
+  .hljs-regexp {
+    color: var(--chat-code-literal);
+  }
+  .hljs-comment,
+  .hljs-quote {
+    color: var(--chat-code-comment);
   }
 }
