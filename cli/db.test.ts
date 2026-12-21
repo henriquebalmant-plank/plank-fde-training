@@ -23,6 +23,13 @@ describe("cli query function", () => {
     );
   });
 
+  test("closes, also before any query", async () => {
+    const memory = createQuery("memory://");
+    await memory.close();
+    await memory("select 1");
+    await memory.close();
+  });
+
   test("the chat's query function works on the test database", async () => {
     await expect(query("select 1 as one")).resolves.toEqual([{ one: 1 }]);
   });
