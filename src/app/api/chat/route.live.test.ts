@@ -1,4 +1,4 @@
-import { type UIMessageChunk } from "ai";
+import { type UIMessage, type UIMessageChunk } from "ai";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { listMemories } from "@/lib/memory";
@@ -21,14 +21,23 @@ beforeEach(() => {
   tasks.length = 0;
 });
 
-/** Sends one question in a new conversation and returns the reply's chunks. */
-async function ask(text: string): Promise<UIMessageChunk[]> {
+const user = (text: string): UIMessage => ({
+  id: "m1",
+  role: "user",
+  parts: [{ type: "text", text }],
+});
+
+/** Asks after `history`, or in a new conversation; returns the reply's chunks. */
+async function ask(
+  text: string,
+  history: UIMessage[] = [],
+): Promise<UIMessageChunk[]> {
   const response = await POST(
     new Request("http://localhost/api/chat", {
       method: "POST",
       body: JSON.stringify({
         id: "live",
-        messages: [{ id: "m1", role: "user", parts: [{ type: "text", text }] }],
+        messages: [...history, user(text)],
       }),
     }),
   );
@@ -66,9 +75,46 @@ test("a fact from one conversation shapes the next", async () => {
   expect(memories.length).toBeGreaterThanOrEqual(1);
 
   const chunks = await ask("Which team am I on?");
-  const answer = chunks
-    .flatMap((chunk) => (chunk.type === "text-delta" ? [chunk.delta] : []))
-    .join("");
+  const answer = textOf(chunks);
   console.log(answer);
   expect(answer).toMatch(/finance/i);
 });
+
+// About 45,000 input tokens on claude-haiku-5-5: around $0.01 a run.
+test("a long conversation still knows how it started", async () => {
+  /** A reply that read a page of about 8,000 tokens. */
+  const pageRead = (n: number): UIMessage => ({
+    id: `r${n}`,
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-read_url",
+        toolCallId: `call_${n}`,
+        state: "output-available",
+        input: { url: `https://example.com/caterers/${n}` },
+        output: `Caterer ${n} serves lunch for groups. `.repeat(900),
+      },
+      { type: "text", text: `Caterer ${n} serves lunch for groups.` },
+    ],
+  });
+  const chunks = await ask(
+    "Remind me: which city is the offsite in, and what is the budget?",
+    [
+      user("Help me plan our offsite in Lisbon."),
+      { ...user("Sure. What is the budget?"), role: "assistant" },
+      // Dropped from what the model gets, so only the summary carries it.
+      user("The budget is $9,350. Now compare these caterers."),
+      ...[1, 2, 3, 4, 5].flatMap((n) => [pageRead(n), user("And the next?")]),
+    ],
+  );
+  const answer = textOf(chunks);
+  console.log(answer);
+  expect(answer).toMatch(/Lisbon/);
+  expect(answer).toMatch(/9,?350/);
+});
+
+function textOf(chunks: UIMessageChunk[]): string {
+  return chunks
+    .flatMap((chunk) => (chunk.type === "text-delta" ? [chunk.delta] : []))
+    .join("");
+}
