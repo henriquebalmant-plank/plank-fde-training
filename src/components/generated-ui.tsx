@@ -61,7 +61,13 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { catalog } from "@/lib/catalog";
-import { NewRequestSchema, type Priority } from "@/lib/request-model";
+import {
+  NewRequestSchema,
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  TEAM_LABELS,
+  type Priority,
+} from "@/lib/request-model";
 
 // The model writes the props, and nothing checks them before they get here:
 // an element can arrive before the state it reads, or with the wrong type.
@@ -307,11 +313,36 @@ function TableView({ props }: Props<"Table">) {
   );
 }
 
+/** Labels for the values a request is stored with, by column. */
+const CELL_LABELS = new Map<string, Record<string, string>>([
+  ["team", TEAM_LABELS],
+  ["priority", PRIORITY_LABELS],
+  ["status", STATUS_LABELS],
+]);
+
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+// The same format as /requests, UTC included.
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
+/** The model often copies stored values as they are; people read labels. */
+function readable(column: string, text: string): string {
+  const labels = CELL_LABELS.get(column);
+  if (labels && Object.hasOwn(labels, text)) return labels[text];
+  if (TIMESTAMP.test(text) && !Number.isNaN(Date.parse(text))) {
+    return dateFormat.format(new Date(text));
+  }
+  return text;
+}
+
 /** A cell's text, or a coloured badge for a request's priority. */
 function Cell({ column, value }: { column: string; value: unknown }) {
   // React throws on an object, which would hide the whole table.
   if (value == null || typeof value === "object") return null;
-  const text = String(value);
+  const text = readable(column, String(value));
   const priority = text.toLowerCase();
   if (column === "priority" && Object.hasOwn(PRIORITY_TONES, priority)) {
     return (
