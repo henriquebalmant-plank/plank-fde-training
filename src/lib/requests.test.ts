@@ -7,6 +7,7 @@ import {
   getRequest,
   listRequests,
   requestExists,
+  requestSummary,
   updateRequestStatus,
 } from "@/lib/requests";
 
@@ -148,6 +149,61 @@ describe("listRequests", () => {
     test("returns nothing when no request matches", async () => {
       expect(await titles({ team: "finance" })).toEqual([]);
     });
+  });
+});
+
+describe("requestSummary", () => {
+  test("is all zeros when there are no requests", async () => {
+    expect(await requestSummary()).toEqual({
+      total: 0,
+      byStatus: { open: 0, in_progress: 0, done: 0 },
+      byTeam: {
+        engineering: 0,
+        design: 0,
+        operations: 0,
+        finance: 0,
+        people: 0,
+      },
+      byPriority: { low: 0, medium: 0, high: 0, urgent: 0 },
+      latest: [],
+    });
+  });
+
+  test("counts requests by status, team and priority", async () => {
+    await createRequest(valid);
+    await createRequest(valid);
+    await createRequest({ ...valid, team: "design", priority: "low" });
+    const created = await createRequest({ ...valid, team: "design" });
+    if (!created.success) throw new Error("setup failed");
+    await updateRequestStatus(created.request.id, "done");
+
+    const summary = await requestSummary();
+    expect(summary).toMatchObject({
+      total: 4,
+      byStatus: { open: 3, in_progress: 0, done: 1 },
+      byTeam: {
+        engineering: 0,
+        design: 2,
+        operations: 2,
+        finance: 0,
+        people: 0,
+      },
+      byPriority: { low: 1, medium: 0, high: 3, urgent: 0 },
+    });
+    // The same requests, in the same shape, as everywhere else in the app.
+    expect(summary.latest).toEqual(await listRequests());
+  });
+
+  test("counts every request but holds only the 10 newest", async () => {
+    for (let i = 1; i <= 12; i++) {
+      await createRequest({ ...valid, title: `Request ${i}` });
+    }
+
+    const { total, latest } = await requestSummary();
+    expect(total).toBe(12);
+    expect(latest.map((request) => request.title)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `Request ${12 - i}`),
+    );
   });
 });
 
