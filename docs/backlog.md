@@ -1,6 +1,6 @@
 # WorkBot backlog
 
-A copy of the Linear backlog (team **WB**) for Days 3 to 11 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
 
 | Ticket | Title                                                 | Size | Day | Status  |
 | ------ | ----------------------------------------------------- | ---- | --- | ------- |
@@ -62,6 +62,11 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 11 of the course, plus 
 | WB-58  | Investigate a question and report with sources        | M    | 11  | Done    |
 | WB-59  | Investigate from the terminal                         | S    | 11  | Done    |
 | WB-60  | Verify the investigation agent and update the backlog | S    | 11  | Done    |
+| WB-61  | Share the knowledge tools                             | S    | 12  | Done    |
+| WB-62  | Turn a message into a request                         | M    | 12  | Done    |
+| WB-63  | Define the reply agents and their guardrails          | M    | 12  | Done    |
+| WB-64  | Explain a policy to a customer from the terminal      | M    | 12  | Done    |
+| WB-65  | Verify the reply pipeline and update the backlog      | S    | 12  | Done    |
 | WB-21  | Require sign-in for the admin console                 | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for        | S    | 27  | Backlog |
 
@@ -424,6 +429,34 @@ Raised in review of #68 to #72 (WB-40 to WB-44).
 - On `main`, `/investigate Can a support agent approve a $250 refund alone?` writes a sourced report, and production is healthy.
 - This backlog lists WB-55 to WB-60.
 
+### WB-61: Share the knowledge tools
+
+- `searchKnowledgeBase` and `readPolicy` live in `src/lib/knowledge-tools.ts`.
+- The investigation agent imports them, and existing tests pass unedited.
+
+### WB-62: Turn a message into a request
+
+- `POST /api/intake` takes a message of 10 to 10,000 characters and answers 201 with the request.
+- The title is under 120 characters and names the issue; team and priority are set.
+- The event carries `channel: "api"`.
+- Unit, route and live tests pass.
+
+### WB-63: Define the reply agents and their guardrails
+
+- Researcher, writer and editor run on the Agent SDK.
+- Tests show the guardrail blocking an unsourced fact and a REVISE without numbered edits, and every agent call running in the foreground.
+
+### WB-64: Explain a policy to a customer from the terminal
+
+- `pnpm explain "<question>"` traces each agent, then prints an approved reply with the $200 limit.
+- Offline tests cover approved, not approved and error.
+- The live test passes.
+
+### WB-65: Verify the reply pipeline and update the backlog
+
+- Both features work on `main`, and production is healthy.
+- The backlog lists WB-61 to WB-65.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -436,8 +469,9 @@ Raised in review of #68 to #72 (WB-40 to WB-44).
 - Each note in `notes` has an owner taken from the session, and reads filter by it.
 - `/chat` and `POST /api/chat` require a signed-in user and are rate-limited: until then anyone can spend the Anthropic key, up to its spend limit, and write to `notes` through `save_note`.
 - `/dashboards` and `POST /api/generate` require a signed-in user and are rate-limited, because they spend the same key.
+- `POST /api/intake` requires a signed-in user and is rate-limited, because it creates requests and spends the Anthropic key.
 
-Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8 and 9; WorkBot has no sign-in yet.
+Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8, 9 and 12; WorkBot has no sign-in yet.
 
 ### WB-32: Confirm read_url calls the user didn't ask for
 
