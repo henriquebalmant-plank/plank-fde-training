@@ -27,6 +27,12 @@ export default function Home() {
             Chat
           </Link>
           <Link
+            href="/dashboards"
+            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+          >
+            Dashboards
+          </Link>
+          <Link
             href="/admin/settings"
             className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
           >
