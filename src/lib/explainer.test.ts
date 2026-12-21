@@ -1,0 +1,226 @@
+import type {
+  HookCallback,
+  PostToolUseHookInput,
+  PreToolUseHookInput,
+} from "@anthropic-ai/claude-agent-sdk";
+import { describe, expect, test } from "vitest";
+
+import {
+  agents,
+  foreground,
+  guardrail,
+  KNOWLEDGE_TOOLS,
+  record,
+  type TraceStep,
+} from "./explainer";
+
+const base = {
+  session_id: "session",
+  transcript_path: "",
+  cwd: "",
+  tool_use_id: "call-1",
+};
+
+function before(
+  tool_input: unknown,
+  extra: Partial<PreToolUseHookInput> = {},
+): PreToolUseHookInput {
+  return {
+    ...base,
+    hook_event_name: "PreToolUse",
+    tool_name: "Agent",
+    tool_input,
+    ...extra,
+  };
+}
+
+function after(
+  tool_input: unknown,
+  tool_response: unknown,
+  extra: Partial<PostToolUseHookInput> = {},
+): PostToolUseHookInput {
+  return {
+    ...base,
+    hook_event_name: "PostToolUse",
+    tool_name: "Agent",
+    tool_input,
+    tool_response,
+    ...extra,
+  };
+}
+
+const run = (hook: HookCallback, input: Parameters<HookCallback>[0]) =>
+  hook(input, "call-1", { signal: new AbortController().signal });
+
+/** The guardrail's answer to one agent's finished call. */
+const check = (agent: string, ...texts: string[]) =>
+  run(
+    guardrail,
+    after(
+      { subagent_type: agent, prompt: "Go" },
+      {
+        status: "completed",
+        content: texts.map((text) => ({ type: "text", text })),
+      },
+    ),
+  );
+
+describe("agents", () => {
+  test("only the researcher has tools, and only the knowledge tools", () => {
+    expect(agents.researcher.tools).toEqual(KNOWLEDGE_TOOLS);
+    expect(agents.writer.tools).toEqual([]);
+    expect(agents.editor.tools).toEqual([]);
+  });
+});
+
+describe("foreground", () => {
+  test("sets run_in_background to false and keeps the rest of the input", async () => {
+    const input = {
+      description: "Find the facts",
+      prompt: "Why $200?",
+      subagent_type: "researcher",
+      run_in_background: true,
+    };
+    expect(await run(foreground, before(input))).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        updatedInput: { ...input, run_in_background: false },
+      },
+    });
+  });
+
+  test("sets it when the call leaves it out, and drops a model override", async () => {
+    const input = { prompt: "Write", subagent_type: "writer", model: "opus" };
+    expect(await run(foreground, before(input))).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        updatedInput: {
+          prompt: "Write",
+          subagent_type: "writer",
+          run_in_background: false,
+        },
+      },
+    });
+  });
+});
+
+describe("guardrail", () => {
+  test("blocks a researcher's fact without a source and names it", async () => {
+    const output = await check(
+      "researcher",
+      "- Up to $200 per refund without approval [refunds policy]\n- Above $1,000, finance also approves it",
+    );
+    expect(output).toMatchObject({
+      decision: "block",
+      reason: expect.stringContaining("Run the researcher again"),
+    });
+    expect(output).toMatchObject({
+      reason: expect.stringContaining("finance also approves it"),
+    });
+    expect(output).not.toMatchObject({
+      reason: expect.stringContaining("Up to $200"),
+    });
+  });
+
+  test.each([
+    "Refunds go up to $200.",
+    "- Refunds go up to $200 []",
+    "- The [refunds policy] sets a limit of $200",
+  ])("blocks %j", async (text) => {
+    expect(await check("researcher", text)).toMatchObject({
+      decision: "block",
+    });
+  });
+
+  test("passes sourced facts, headings, lead-ins, gaps and the agent's id", async () => {
+    expect(
+      await check(
+        "researcher",
+        [
+          "## Refunds",
+          "",
+          "**Limits:**",
+          "- Up to $200 without approval [refunds policy]",
+          "2. **Above $200, a support lead approves [refunds policy].**",
+          "---",
+          "- Not found: how long a refund takes",
+        ].join("\n"),
+        "agentId: a1b2 (use SendMessage to continue this agent)",
+      ),
+    ).toEqual({});
+  });
+
+  test.each(["REVISE", "REVISE\nThe amount is wrong.", "**REVISE**: be exact"])(
+    "blocks an editor's %j, which has no numbered edits",
+    async (text) => {
+      expect(await check("editor", text)).toMatchObject({
+        decision: "block",
+        reason: expect.stringContaining("Run the editor again"),
+      });
+    },
+  );
+
+  test.each([
+    "APPROVED",
+    'REVISE\n1. Change "$250" to "$200".',
+    "**REVISE**\n\n1) **Amount**: say $200.",
+  ])("passes an editor's %j", async (text) => {
+    expect(await check("editor", text)).toEqual({});
+  });
+
+  test("leaves the writer alone", async () => {
+    expect(await check("writer", "Your refund was $200.")).toEqual({});
+  });
+
+  test("passes a response that holds no finished text", async () => {
+    const input = { subagent_type: "researcher" };
+    for (const response of [undefined, { status: "async_launched" }]) {
+      expect(await run(guardrail, after(input, response))).toEqual({});
+    }
+  });
+});
+
+describe("record", () => {
+  test("traces handoffs and the researcher's own calls, with agent and time", async () => {
+    const steps: TraceStep[] = [];
+    let time = 1000;
+    const hook = record(
+      (step) => steps.push(step),
+      () => time,
+    );
+    const handoff = { subagent_type: "researcher", prompt: "Why $200?" };
+    const inside = {
+      tool_name: "mcp__knowledge__read_policy",
+      agent_id: "a1",
+      agent_type: "researcher",
+    };
+
+    time = 1500;
+    expect(await run(hook, before(handoff))).toEqual({});
+    time = 2000;
+    await run(hook, before({ slug: "refunds" }, inside));
+    time = 2100;
+    await run(hook, after({ slug: "refunds" }, "# Refunds", inside));
+    time = 3000;
+    await run(hook, after(handoff, { status: "completed", content: [] }));
+
+    expect(steps).toEqual([
+      { ms: 500, agent: "orchestrator", action: "asks researcher" },
+      {
+        ms: 1000,
+        agent: "researcher",
+        action: 'calls read_policy {"slug":"refunds"}',
+      },
+      {
+        ms: 1100,
+        agent: "researcher",
+        action: "gets the result of read_policy",
+      },
+      {
+        ms: 2000,
+        agent: "orchestrator",
+        action: "hears back from researcher",
+      },
+    ]);
+  });
+});
