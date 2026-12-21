@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
+import { PAGE_END } from "@/lib/page-end";
 import { createRequest, requestSummary } from "@/lib/requests";
 
 import { maxDuration, POST } from "./route";
@@ -22,7 +23,7 @@ const usage = {
 };
 
 /** Makes the route use a fake model that streams the two patches. */
-function reply() {
+function reply(unified: "stop" | "length" = "stop") {
   const model = new MockLanguageModelV4({
     doStream: async () => ({
       stream: simulateReadableStream({
@@ -36,7 +37,7 @@ function reply() {
           { type: "text-end" as const, id: "t" },
           {
             type: "finish" as const,
-            finishReason: { unified: "stop" as const, raw: undefined },
+            finishReason: { unified, raw: undefined },
             usage,
           },
         ],
@@ -88,14 +89,39 @@ test("a page may take 60 seconds", () => {
 });
 
 describe("POST /api/generate streams", () => {
-  test("the model's patches as plain text, unchanged", async () => {
+  test("the model's patches as plain text, then the end mark", async () => {
     const model = reply();
     const response = await post({ prompt: "Show requests" });
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/plain");
-    expect(await response.text()).toBe(PATCHES.join(""));
+    expect(await response.text()).toBe(`${PATCHES.join("")}\n${PAGE_END}\n`);
     expect(model.doStreamCalls[0].maxOutputTokens).toBe(8000);
+  });
+
+  test("no end mark when the output limit cut the page off", async () => {
+    reply("length");
+    const response = await post({ prompt: "Show requests" });
+    expect(await response.text()).toBe(PATCHES.join(""));
+  });
+
+  test("no end mark when the provider fails after some patches", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(chatModel).mockReturnValue(
+      new MockLanguageModelV4({
+        doStream: async () => ({
+          stream: simulateReadableStream({
+            chunks: [
+              { type: "text-start", id: "t" },
+              { type: "text-delta", id: "t", delta: PATCHES[0] },
+              { type: "error", error: new Error("overloaded") },
+            ],
+          }),
+        }),
+      }),
+    );
+    const response = await post({ prompt: "Show requests" });
+    expect(await response.text()).toBe(PATCHES[0]);
   });
 
   test("with the request's abort signal, so Stop ends the model call", async () => {
