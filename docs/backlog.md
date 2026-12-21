@@ -1,6 +1,6 @@
 # WorkBot backlog
 
-A copy of the Linear backlog (team **WB**) for Days 3 to 9 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+A copy of the Linear backlog (team **WB**) for Days 3 to 10 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
 
 | Ticket | Title                                              | Size | Day | Status  |
 | ------ | -------------------------------------------------- | ---- | --- | ------- |
@@ -49,6 +49,13 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 9 of the course, plus f
 | WB-45  | Deploy and verify dashboards                       | S    | 9   | Done    |
 | WB-46  | Keep failed chat turns and lighten Markdown        | S    | 9   | Done    |
 | WB-47  | Detect a page that stopped halfway                 | S    | 9   | Done    |
+| WB-48  | Read the visitor in one place                      | S    | 10  | Done    |
+| WB-49  | Store and extract memories                         | M    | 10  | Done    |
+| WB-50  | Fit long conversations to a budget                 | M    | 10  | Done    |
+| WB-51  | Remember people between chats                      | M    | 10  | Done    |
+| WB-52  | View and forget memories                           | M    | 10  | Done    |
+| WB-53  | Keep long chats answering                          | S    | 10  | Done    |
+| WB-54  | Deploy and verify memory                           | S    | 10  | Done    |
 | WB-21  | Require sign-in for the admin console              | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for     | S    | 27  | Backlog |
 
@@ -332,6 +339,45 @@ Raised in review of #61 to #64 (WB-34 to WB-37).
 - Generated tables show readable dates and labels.
 
 Raised in review of #68 to #72 (WB-40 to WB-44).
+
+### WB-48: Read the visitor in one place
+
+- `visitorId()` returns the cookie's id, or nothing when it is missing or invalid, and analytics reads the id through it.
+- `chatModel("small")` returns the provider's small model.
+- A request to `/api/chat` without the cookie still gets an answer.
+
+### WB-49: Store and extract memories
+
+- A `memories` table keeps each visitor's facts, and the same sentence twice is one memory.
+- Memories can be listed, added and forgotten, one or all, for one visitor only.
+- The small model extracts at most 3 new facts about the person from an exchange.
+
+### WB-50: Fit long conversations to a budget
+
+- A history within 24,000 tokens is unchanged.
+- Over that, the first message and the most recent ones stay, and the small model summarizes the rest in under 150 words.
+- Tool inputs and results count towards the size.
+
+### WB-51: Remember people between chats
+
+- Tell the chat your team and that you want short answers, and the reply in the next conversation is short.
+- Facts are extracted after the reply, so they don't slow it down.
+- Without the visitor cookie, nothing is read or stored.
+
+### WB-52: View and forget memories
+
+- `/settings` lists the facts grouped by kind, with a way to forget each one and all of them.
+- A request can't forget another person's memory.
+- The Settings links in the header, footer and landing page open `/settings`; the console keeps `/admin/settings`.
+
+### WB-53: Keep long chats answering
+
+- A conversation pushed past the budget, with a few page reads, still gets an answer, and the reply refers to something said at the start.
+- `/api/chat` accepts bodies up to 1 MB.
+
+### WB-54: Deploy and verify memory
+
+- On production, a new conversation uses facts from an earlier one, `/settings` forgets them, and a long conversation still gets an answer.
 
 ### WB-21: Require sign-in for the admin console
 
