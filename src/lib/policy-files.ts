@@ -108,3 +108,57 @@ export function fsPolicySource(dir: string): PolicySource {
     },
   };
 }
+
+/** One policy that mentions the question's words. */
+export type PolicyMatch = {
+  slug: string;
+  title: string;
+  score: number;
+  /** The matching body lines, in the policy's order. */
+  lines: string[];
+};
+
+const TITLE_WEIGHT = 3;
+
+/** The question's distinct words, lowercase, of 3 or more letters or digits. */
+function searchWords(question: string): string[] {
+  return [...new Set(question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu))];
+}
+
+/**
+ * The policies that mention the question's words, best match first. A body
+ * line with any of the words counts once; each word in the title counts 3
+ * times. Words match inside longer ones, so "refund" finds "Refunds". Equal
+ * scores sort by title.
+ */
+export async function searchPolicies(
+  question: string,
+  source: PolicySource,
+): Promise<PolicyMatch[]> {
+  const words = searchWords(question);
+  if (words.length === 0) return [];
+
+  const matches = await Promise.all(
+    (await source.list()).map(async ({ slug, title }) => {
+      const body = (await source.read(slug))?.body ?? "";
+      const lines = body
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => {
+          const text = line.toLowerCase();
+          return words.some((word) => text.includes(word));
+        });
+      const heading = title.toLowerCase();
+      const inTitle = words.filter((word) => heading.includes(word)).length;
+      return {
+        slug,
+        title,
+        score: lines.length + inTitle * TITLE_WEIGHT,
+        lines,
+      };
+    }),
+  );
+  return matches
+    .filter((match) => match.score > 0)
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+}

@@ -8,7 +8,9 @@ import { cacheLife } from "next/cache";
 import {
   isPolicySlug,
   parsePolicy,
+  searchPolicies as searchPolicySource,
   type Policy,
+  type PolicyMatch,
   type PolicySummary,
 } from "@/lib/policy-files";
 
@@ -25,6 +27,7 @@ export {
   PolicyFrontMatterSchema,
   type Policy,
   type PolicyFrontMatter,
+  type PolicyMatch,
   type PolicySummary,
 } from "@/lib/policy-files";
 
@@ -69,4 +72,9 @@ export async function getPolicy(slug: string): Promise<Policy | undefined> {
     throw error;
   }
   return parsePolicy(slug, source);
+}
+
+/** The policies that mention the question's words, best match first. */
+export function searchPolicies(question: string): Promise<PolicyMatch[]> {
+  return searchPolicySource(question, { list: listPolicies, read: getPolicy });
 }

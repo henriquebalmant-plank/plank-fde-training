@@ -7,6 +7,7 @@ import {
   listPolicies,
   parsePolicy,
   PolicyFrontMatterSchema,
+  searchPolicies,
 } from "@/lib/policies";
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
 import { TEAMS } from "@/lib/request-model";
@@ -75,6 +76,15 @@ describe("listPolicies", () => {
     }
     const titles = policies.map((policy) => policy.title);
     expect(titles).toEqual([...titles].sort((a, b) => a.localeCompare(b)));
+  });
+});
+
+describe("searchPolicies", () => {
+  test("searches the app's policies", async () => {
+    const [first] = await searchPolicies(
+      "Can a support agent approve a $250 refund alone?",
+    );
+    expect(first).toMatchObject({ slug: "refunds", title: "Refunds" });
   });
 });
 
