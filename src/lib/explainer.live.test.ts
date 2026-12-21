@@ -1,6 +1,7 @@
 import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { query as db } from "./db";
 import { explain, type Run } from "./explainer";
 
 const MODEL = "claude-haiku-5-5";
@@ -28,6 +29,7 @@ test("the agents explain the $200 refund limit to the customer", async () => {
       trace: ({ ms, agent, action }) => console.log(ms, agent, action),
       text: (text) => console.log(text),
     },
+    { db },
     run,
     MODEL,
   );
@@ -48,6 +50,9 @@ test("the agents explain the $200 refund limit to the customer", async () => {
   expect(new Set(callers.map(({ agent }) => agent))).toEqual(
     new Set(["researcher"]),
   );
+  const calls = callers.map(({ action }) => action.split(" ")[1]);
+  expect(calls[0]).toBe("find");
+  expect(calls).toContain("cat");
   const result = messages.find((message) => message.type === "result");
   const models = Object.keys(result?.modelUsage ?? {});
   console.log(models);
