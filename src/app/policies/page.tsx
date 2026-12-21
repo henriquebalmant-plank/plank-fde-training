@@ -32,7 +32,7 @@ export default async function PoliciesPage() {
               >
                 {policy.title}
               </Link>
-              <Badge variant="secondary">{TEAM_LABELS[policy.team]}</Badge>
+              <Badge variant="secondary">{TEAM_LABELS[policy.owner]}</Badge>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
               {policy.summary}

@@ -1,4 +1,4 @@
-// Every policy in content/policies, by file name. src/proxy.ts imports this
+// Every policy in content/knowledge/policies, by file name. src/proxy.ts imports this
 // list to answer a real 404 for any other /policies/<slug>: Proxy runs before
 // the page and must not read the filesystem or shared state. A test checks
 // that this list matches the files, so a new policy must be added here too.

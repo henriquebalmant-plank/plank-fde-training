@@ -1,6 +1,6 @@
 ---
 title: Procurement
-team: finance
+owner: finance
 summary: How to buy goods and services from suppliers above the expenses limit.
 updated: 2026-09-12
 ---

@@ -1,7 +1,6 @@
-import path from "node:path";
 import { expect, test } from "vitest";
 
-import { fsPolicySource } from "./policy-files";
+import { policySource } from "./policy-files";
 import { anthropic } from "./providers";
 import { research } from "./research";
 
@@ -27,7 +26,7 @@ test("research answers the refund limit and cites the refunds policy", async () 
     {
       small: "claude-haiku-5-5",
       large: "claude-haiku-5-5",
-      policies: fsPolicySource(path.join(process.cwd(), "content", "policies")),
+      policies: policySource,
     },
   );
   console.log(answer);
@@ -36,9 +35,10 @@ test("research answers the refund limit and cites the refunds policy", async () 
   expect(new Set(spend)).toEqual(new Set(["claude-haiku-5-5"]));
   expect(answer).toContain("$200");
   // The refunds policy is a numbered source, and the answer cites that number.
-  const n = /^\[(\d+)\] Refunds policy: content\/policies\/refunds\.md$/m.exec(
-    answer,
-  )?.[1];
+  const n =
+    /^\[(\d+)\] Refunds policy: content\/knowledge\/policies\/refunds\.md$/m.exec(
+      answer,
+    )?.[1];
   expect(n).toBeDefined();
   const body = answer.slice(0, answer.lastIndexOf("\n\nSources:"));
   expect(body).toContain(`[${n}]`);

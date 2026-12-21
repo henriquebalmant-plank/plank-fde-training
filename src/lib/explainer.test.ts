@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import type {
   HookCallback,
   PostToolUseHookInput,
@@ -21,7 +19,7 @@ import {
   type Run,
   type TraceStep,
 } from "./explainer";
-import { fsPolicySource } from "./policy-files";
+import { policySource } from "./policy-files";
 
 const base = {
   session_id: "session",
@@ -76,9 +74,7 @@ const check = (agent: string, ...texts: string[]) =>
 
 describe("knowledgeServer", () => {
   async function connect() {
-    const server = knowledgeServer(
-      fsPolicySource(path.join(process.cwd(), "content", "policies")),
-    );
+    const server = knowledgeServer(policySource);
     const [ours, theirs] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "test", version: "1.0.0" });
     await server.instance.connect(theirs);

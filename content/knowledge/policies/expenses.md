@@ -1,6 +1,6 @@
 ---
 title: Expenses
-team: finance
+owner: finance
 summary: How to spend company money on work costs and get reimbursed quickly.
 updated: 2026-10-14
 ---

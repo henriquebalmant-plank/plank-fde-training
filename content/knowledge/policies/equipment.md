@@ -1,6 +1,6 @@
 ---
 title: Equipment
-team: engineering
+owner: engineering
 summary: What hardware you get, how to look after it and how to return it.
 updated: 2026-08-21
 ---

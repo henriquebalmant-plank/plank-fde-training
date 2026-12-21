@@ -1,6 +1,6 @@
 ---
 title: Onboarding
-team: people
+owner: people
 summary: What new joiners and their managers do in the first 90 days.
 updated: 2026-10-01
 ---

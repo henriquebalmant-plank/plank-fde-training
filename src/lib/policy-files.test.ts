@@ -1,17 +1,14 @@
-import path from "node:path";
 import { describe, expect, test } from "vitest";
 
 import {
-  fsPolicySource,
+  policySource,
   searchPolicies,
   type PolicySource,
 } from "./policy-files";
 
-const source = fsPolicySource(path.join(process.cwd(), "content", "policies"));
-
-describe("fsPolicySource", () => {
+describe("policySource", () => {
   test("lists every policy with slug, title and summary, by title", async () => {
-    const list = await source.list();
+    const list = await policySource.list();
     expect(list.map((p) => p.title)).toEqual(
       [...list.map((p) => p.title)].sort((a, b) => a.localeCompare(b)),
     );
@@ -23,14 +20,14 @@ describe("fsPolicySource", () => {
   });
 
   test("reads one policy's body", async () => {
-    const policy = await source.read("refunds");
+    const policy = await policySource.read("refunds");
     expect(policy?.title).toBe("Refunds");
     expect(policy?.body).toContain("Up to $200 per refund without approval.");
   });
 
   test("returns undefined for a missing policy or a path-like slug", async () => {
-    expect(await source.read("no-such-policy")).toBeUndefined();
-    expect(await source.read("../package")).toBeUndefined();
+    expect(await policySource.read("no-such-policy")).toBeUndefined();
+    expect(await policySource.read("../package")).toBeUndefined();
   });
 });
 
@@ -39,9 +36,7 @@ function fakeSource(policies: Record<string, string>): PolicySource {
   const all = Object.entries(policies).map(([title, body]) => ({
     slug: title.toLowerCase(),
     title,
-    team: "operations" as const,
     summary: "A summary.",
-    updated: "2026-12-14",
     body,
   }));
   return {
@@ -100,7 +95,7 @@ describe("searchPolicies", () => {
   test("ranks the refunds policy first for the $250 question", async () => {
     const [first] = await searchPolicies(
       "Can a support agent approve a $250 refund alone?",
-      source,
+      policySource,
     );
     expect(first.slug).toBe("refunds");
     expect(first.lines).toContain(

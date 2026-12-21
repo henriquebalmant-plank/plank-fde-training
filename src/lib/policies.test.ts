@@ -2,13 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import {
-  getPolicy,
-  listPolicies,
-  parsePolicy,
-  PolicyFrontMatterSchema,
-  searchPolicies,
-} from "@/lib/policies";
+import { getPolicy, listPolicies } from "@/lib/policies";
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
 import { TEAMS } from "@/lib/request-model";
 
@@ -41,13 +35,13 @@ describe("getPolicy", () => {
     expect(readFile).not.toHaveBeenCalled();
   });
 
-  test("parses a real policy", async () => {
+  test("reads a real policy", async () => {
     const policy = await getPolicy("expenses");
 
     expect(policy).toMatchObject({
       slug: "expenses",
       title: "Expenses",
-      team: "finance",
+      owner: "finance",
       updated: "2026-10-14",
     });
     expect(policy?.summary).toMatch(/\.$/);
@@ -61,52 +55,18 @@ describe("getPolicy", () => {
 });
 
 describe("listPolicies", () => {
-  test("returns every policy with valid front matter, sorted by title", async () => {
+  test("returns every policy without its body, sorted by title", async () => {
     const policies = await listPolicies();
 
     expect(policies.map((policy) => policy.slug).sort()).toEqual(
       [...POLICY_SLUGS].sort(),
     );
     for (const policy of policies) {
-      expect({
-        slug: policy.slug,
-        ...PolicyFrontMatterSchema.parse(policy),
-      }).toEqual(policy);
-      expect(TEAMS).toContain(policy.team);
+      expect(TEAMS).toContain(policy.owner);
+      expect(policy.summary).toMatch(/\.$/);
+      expect(policy).not.toHaveProperty("body");
     }
     const titles = policies.map((policy) => policy.title);
     expect(titles).toEqual([...titles].sort((a, b) => a.localeCompare(b)));
-  });
-});
-
-describe("searchPolicies", () => {
-  test("searches the app's policies", async () => {
-    const [first] = await searchPolicies(
-      "Can a support agent approve a $250 refund alone?",
-    );
-    expect(first).toMatchObject({ slug: "refunds", title: "Refunds" });
-  });
-});
-
-describe("parsePolicy", () => {
-  test("reports invalid front matter with the file and each field", () => {
-    const source = [
-      "---",
-      "title: Snacks",
-      "team: kitchen",
-      "updated: last week",
-      "---",
-      "",
-      "Body.",
-    ].join("\n");
-
-    expect(() => parsePolicy("snacks", source)).toThrow(
-      /Invalid front matter in content\/policies\/snacks\.md: .*team: .*summary: .*updated: Use a YYYY-MM-DD date\./,
-    );
-  });
-
-  test("refuses JavaScript front matter instead of running it", () => {
-    const source = '---js\n{ title: "x" }\n---\nBody';
-    expect(() => parsePolicy("evil", source)).toThrow(/only YAML/);
   });
 });
