@@ -1,6 +1,7 @@
 // Public by design until sign-in exists (WB-21): anyone can chat, which spends
 // on the provider's key, and save notes. The body, output and step limits
-// bound what one request can cost.
+// bound what one request can cost. Facts about a person are kept under the
+// visitor cookie, so only the same browser reads them back.
 
 import {
   convertToModelMessages,
@@ -12,15 +13,24 @@ import {
   TypeValidationError,
   type UIMessage,
 } from "ai";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { chatModel, chatTools } from "@/lib/chat";
 import { config } from "@/lib/config";
 import { query } from "@/lib/db";
+import {
+  extractMemories,
+  listMemories,
+  memoryNote,
+  remember,
+  type Memory,
+} from "@/lib/memory";
 import { MAX_ROUNDS } from "@/lib/providers";
 import { readBody } from "@/lib/read-body";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { createTools } from "@/lib/tools";
+import { visitorId } from "@/lib/visitor";
 
 import { PostRequestSchema, type ErrorResponse } from "./types";
 
@@ -73,9 +83,16 @@ export async function POST(request: Request) {
   const refused = refuse(validated.data);
   if (refused) return badRequest(refused);
 
+  // Without the cookie there is nobody to remember: read and keep nothing.
+  const visitor = await visitorId();
+  const memories = visitor ? await readMemories(visitor) : [];
+  const instructions = [SYSTEM_PROMPT, memoryNote(memories)]
+    .filter(Boolean)
+    .join("\n\n");
+
   const result = streamText({
     model: chatModel(),
-    instructions: SYSTEM_PROMPT,
+    instructions,
     // A reply stopped during a tool call leaves a call without a result,
     // which the provider would reject.
     messages: await convertToModelMessages(validated.data, {
@@ -87,20 +104,68 @@ export async function POST(request: Request) {
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     // Stop in the browser closes the request, which ends the model call too.
     abortSignal: request.signal,
-    // The message only: the whole error object holds the conversation.
-    onError: ({ error }) => {
-      console.error(
-        "Chat stream failed:",
-        error instanceof Error ? error.message : error,
-      );
-    },
+    onError: ({ error }) => logFailure("Chat stream", error),
   });
 
   return createUIMessageStreamResponse({
     // Without an onError here, the SDK masks stream errors ("An error
     // occurred.") and sends a failed tool's own message, as the model reads it.
-    stream: toUIMessageStream({ stream: result.stream, tools }),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      tools,
+      onEnd: ({ outcome, finishReason, responseMessage }) => {
+        // A reply that was stopped, failed or cut off by a lost connection
+        // is not a finished exchange.
+        if (!visitor || outcome.status !== "completed") return;
+        if (finishReason === "error" || finishReason === "interrupted") return;
+        const user = textOf(validated.data.at(-1));
+        const assistant = textOf(responseMessage);
+        if (!user || !assistant) return;
+        // After the response is sent, so the reply never waits for it.
+        after(() => keepMemories(visitor, { user, assistant }, memories));
+      },
+    }),
   });
+}
+
+/** The visitor's memories, or none when they can't be read: the chat goes on. */
+async function readMemories(visitor: string): Promise<Memory[]> {
+  try {
+    return await listMemories(visitor);
+  } catch (error) {
+    logFailure("Reading memories", error);
+    return [];
+  }
+}
+
+/** Stores the new facts in the exchange. Never throws: the reply is out. */
+async function keepMemories(
+  visitor: string,
+  exchange: { user: string; assistant: string },
+  known: Memory[],
+): Promise<void> {
+  try {
+    const found = await extractMemories(chatModel("small"), exchange, known);
+    await remember(visitor, found);
+  } catch (error) {
+    logFailure("Keeping memories", error);
+  }
+}
+
+/** The message only: the whole error object can hold what the person wrote. */
+function logFailure(what: string, error: unknown) {
+  console.error(
+    `${what} failed:`,
+    error instanceof Error ? error.message : error,
+  );
+}
+
+/** The message's text parts, without tool calls or reasoning. */
+function textOf(message: UIMessage | undefined): string {
+  return (message?.parts ?? [])
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n")
+    .trim();
 }
 
 /**

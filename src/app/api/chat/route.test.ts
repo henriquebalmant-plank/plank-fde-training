@@ -3,6 +3,8 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { chatModel } from "@/lib/chat";
+import { query } from "@/lib/db";
+import * as memory from "@/lib/memory";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 
 import { maxDuration, POST } from "./route";
@@ -11,6 +13,21 @@ import { ErrorResponseSchema } from "./types";
 vi.mock("@/lib/chat", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/chat")>()),
   chatModel: vi.fn(),
+}));
+
+// The visitor cookie, and what after() was given to run: outside Next.js there
+// is no request to read cookies from or to wait for.
+const request = vi.hoisted(() => ({
+  visitor: undefined as string | undefined,
+  after: [] as (() => Promise<void>)[],
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => request.visitor && { value: request.visitor },
+  }),
+}));
+vi.mock("next/server", () => ({
+  after: (task: () => Promise<void>) => request.after.push(task),
 }));
 
 type StreamResult = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>;
@@ -91,6 +108,8 @@ async function errorOf(response: Response, status: number) {
 
 beforeEach(() => {
   vi.mocked(chatModel).mockReset();
+  request.visitor = undefined;
+  request.after = [];
 });
 
 afterEach(() => {
@@ -272,6 +291,208 @@ describe("POST /api/chat streams", () => {
     expect(JSON.stringify(model.doStreamCalls[0].prompt)).not.toContain(
       "call-0",
     );
+  });
+});
+
+describe("POST /api/chat remembers", () => {
+  const VISITOR = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
+  const fact = {
+    kind: "preference",
+    text: "The person wants short answers.",
+  } as const;
+  const hello = { id: "c1", messages: [user("I want short answers.")] };
+
+  /** Gives the route a chat model and a small model that finds `memories`. */
+  function models(answer: StreamResult, memories: unknown = [fact]) {
+    const large = new MockLanguageModelV4({ doStream: answer });
+    const small = new MockLanguageModelV4({
+      doGenerate: {
+        content: [{ type: "text", text: JSON.stringify({ memories }) }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage,
+        warnings: [],
+      },
+    });
+    vi.mocked(chatModel).mockImplementation((size) =>
+      size === "small" ? small : large,
+    );
+    return { large, small };
+  }
+
+  /** Runs what the route scheduled for after the response. */
+  async function afterResponse() {
+    for (const task of request.after.splice(0)) await task();
+  }
+
+  beforeEach(async () => {
+    request.visitor = VISITOR;
+    await query("delete from memories");
+  });
+
+  test("a fact, and uses it in the next conversation", async () => {
+    const first = models(says("Will do."));
+    await chunks(await post(hello));
+    // Nothing is extracted until the reply is out.
+    expect(first.small.doGenerateCalls).toHaveLength(0);
+    await afterResponse();
+
+    const [extraction] = first.small.doGenerateCalls;
+    const sent = JSON.stringify(extraction.prompt.at(-1));
+    expect(sent).toContain("I want short answers.");
+    expect(sent).toContain("Will do.");
+    expect(await memory.listMemories(VISITOR)).toMatchObject([fact]);
+
+    const second = models(says("Hi"), []);
+    await chunks(await post({ id: "c2", messages: [user("Hi")] }));
+    const [system] = second.large.doStreamCalls[0].prompt;
+    expect(system.content).toContain(SYSTEM_PROMPT);
+    expect(system.content).toContain(`- ${fact.text}`);
+    // The extraction is told what is already known.
+    await afterResponse();
+    const [known] = second.small.doGenerateCalls[0].prompt;
+    expect(known.content).toContain(`- ${fact.text}`);
+  });
+
+  test("nothing of another visitor", async () => {
+    await memory.remember("11111111-1111-4111-8111-111111111111", [fact]);
+    const { large } = models(says("Hi"));
+    await chunks(await post(hello));
+    expect(large.doStreamCalls[0].prompt[0].content).toBe(SYSTEM_PROMPT);
+  });
+
+  test.each([undefined, "not-a-uuid"])(
+    "nothing when the visitor cookie is %s",
+    async (cookie) => {
+      request.visitor = cookie;
+      const list = vi.spyOn(memory, "listMemories");
+      const { large } = models(says("Hi"));
+      await chunks(await post(hello));
+
+      expect(list).not.toHaveBeenCalled();
+      expect(request.after).toEqual([]);
+      expect(large.doStreamCalls[0].prompt[0].content).toBe(SYSTEM_PROMPT);
+      expect(await query("select 1 from memories")).toEqual([]);
+    },
+  );
+
+  test("only the last question", async () => {
+    const { small } = models(says("Hi"));
+    const answer = {
+      id: "m2",
+      role: "assistant",
+      parts: [{ type: "text", text: "Earlier answer" }],
+    };
+    await chunks(
+      await post({
+        id: "c1",
+        messages: [user("Earlier question"), answer, user("Thanks")],
+      }),
+    );
+    await afterResponse();
+    const sent = JSON.stringify(small.doGenerateCalls[0].prompt);
+    expect(sent).toContain("Thanks");
+    expect(sent).not.toContain("Earlier");
+  });
+
+  test("nothing from a reply without text", async () => {
+    models(step("stop"));
+    await chunks(await post(hello));
+    expect(request.after).toEqual([]);
+  });
+
+  // As the Anthropic adapter ends a stream: an error event has no finish after
+  // it, and a lost connection gives the reason "interrupted".
+  test.each<[string, Part]>([
+    ["failed", { type: "error", error: new Error("overloaded") }],
+    [
+      "was cut off",
+      {
+        type: "finish",
+        finishReason: { unified: "interrupted", raw: undefined },
+        usage,
+      },
+    ],
+    [
+      "finished with an error",
+      {
+        type: "finish",
+        finishReason: { unified: "error", raw: undefined },
+        usage,
+      },
+    ],
+  ])("nothing from a reply that %s", async (_how, end) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    models({
+      stream: simulateReadableStream<Part>({
+        chunks: [
+          { type: "text-start", id: "t" },
+          { type: "text-delta", id: "t", delta: "Half an" },
+          end,
+        ],
+      }),
+    });
+    await (await post(hello)).text();
+    expect(request.after).toEqual([]);
+  });
+
+  test("nothing from a reply that was stopped", async () => {
+    const controller = new AbortController();
+    const large = new MockLanguageModelV4({
+      doStream: async ({ abortSignal }) => ({
+        stream: new ReadableStream<Part>({
+          start(stream) {
+            stream.enqueue({ type: "text-start", id: "t" });
+            stream.enqueue({ type: "text-delta", id: "t", delta: "Half an" });
+            abortSignal?.addEventListener("abort", () =>
+              stream.error(abortSignal.reason),
+            );
+          },
+        }),
+      }),
+    });
+    vi.mocked(chatModel).mockReturnValue(large);
+    const response = await post(hello, { signal: controller.signal });
+    const reader = response
+      .body!.pipeThrough(new TextDecoderStream())
+      .getReader();
+    let seen = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      seen += value;
+      if (value.includes("Half an")) controller.abort();
+    }
+    expect(seen).toContain('"type":"abort"');
+    expect(request.after).toEqual([]);
+  });
+
+  test("nothing when the extraction fails, and the reply is intact", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    models(says("Will do."), "secret detail");
+    const parts = await chunks(await post(hello));
+    await afterResponse();
+
+    expect(parts).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "Will do." }),
+    );
+    expect(await memory.listMemories(VISITOR)).toEqual([]);
+    expect(log).toHaveBeenCalledWith(
+      "Keeping memories failed:",
+      expect.any(String),
+    );
+    // What the model wrote can be personal, so it isn't logged.
+    expect(JSON.stringify(log.mock.calls)).not.toContain("secret detail");
+  });
+
+  test("nothing when memories can't be read, and still answers", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(memory, "listMemories").mockRejectedValue(new Error("db down"));
+    const { large } = models(says("Hi"));
+    const parts = await chunks(await post(hello));
+
+    expect(parts.at(-1)).toMatchObject({ type: "finish" });
+    expect(large.doStreamCalls[0].prompt[0].content).toBe(SYSTEM_PROMPT);
+    expect(log).toHaveBeenCalledWith("Reading memories failed:", "db down");
   });
 });
 
