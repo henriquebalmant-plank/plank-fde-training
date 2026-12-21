@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import { DEFAULT_LIMITS, runAgent, type AgentOptions } from "./agent";
@@ -302,5 +302,138 @@ describe("runAgent", () => {
     );
     expect(await run(model)).toEqual({ stopped: "steps", steps: 15 });
     expect(DEFAULT_LIMITS).toEqual({ steps: 15, dollars: 0.5, ms: 120_000 });
+  });
+});
+
+// A reply costs 10 x $0.10 + 5 x $0.50 per million tokens: $0.0000035.
+describe("the dollar limit", () => {
+  const again = reply(call("a", "double", { n: 1 }));
+
+  test("ends the run before the next call once it is reached", async () => {
+    const calls: ToolCall[] = [];
+    const model = scripted(again, again, again);
+    const result = await run(model, {
+      limits: { dollars: 0.000005 },
+      on: { tool: (made) => calls.push(made) },
+    });
+    expect(result).toEqual({ stopped: "dollars", steps: 2 });
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("keeps an answer given by the call that goes over it", async () => {
+    const model = scripted(reply(call("a", "finish", { report: "42" })));
+    expect(await run(model, { limits: { dollars: 0.000001 } })).toEqual({
+      stopped: "answered",
+      text: "Report: 42",
+      steps: 1,
+    });
+  });
+
+  test("refuses a model without a listed price before the first call", async () => {
+    const model = new MockLanguageModelV4({
+      modelId: "claude-unknown",
+      doGenerate: reply(text("Hi")),
+    });
+    await expect(run(model)).rejects.toThrow(
+      "No price is listed for claude-unknown",
+    );
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+});
+
+describe("the time limit", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** Runs with a 1-second limit and moves the clock well past it. */
+  async function runOut(
+    model: MockLanguageModelV4,
+    options: Parameters<typeof run>[1] = {},
+  ) {
+    const running = run(model, { limits: { ms: 1000 }, ...options });
+    await vi.advanceTimersByTimeAsync(10_000);
+    return running;
+  }
+
+  /** Works for 5 seconds, then fails: too late for anyone to catch it. */
+  const slow = tool({
+    name: "slow",
+    description: "Takes 5 seconds, then fails.",
+    input: z.object({}),
+    async run() {
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      throw new Error("too late");
+    },
+  });
+
+  test("aborts a slow model call and keeps the steps before it", async () => {
+    const calls: ToolCall[] = [];
+    let n = 0;
+    const model = new MockLanguageModelV4({
+      modelId: "claude-haiku-5-5",
+      doGenerate: async ({ abortSignal }) => {
+        if (n++ === 0) return reply(call("a", "double", { n: 21 }));
+        // Like fetch: pending until it is aborted, then it rejects.
+        return new Promise((_, reject) => {
+          abortSignal?.addEventListener("abort", () =>
+            reject(abortSignal.reason),
+          );
+        });
+      },
+    });
+    expect(
+      await runOut(model, { on: { tool: (made) => calls.push(made) } }),
+    ).toEqual({ stopped: "time", steps: 2 });
+    expect(model.doGenerateCalls[1].abortSignal?.aborted).toBe(true);
+    expect(calls).toMatchObject([{ name: "double", result: "42" }]);
+  });
+
+  test("stops waiting for a slow tool and runs nothing after it", async () => {
+    const calls: string[] = [];
+    const model = scripted(
+      reply(
+        call("a", "double", { n: 1 }),
+        call("b", "slow", {}),
+        call("c", "double", { n: 2 }),
+      ),
+    );
+    const result = await runOut(model, {
+      tools: [double, slow],
+      on: { tool: ({ name }) => calls.push(name) },
+    });
+    expect(result).toEqual({ stopped: "time", steps: 1 });
+    expect(calls).toEqual(["double"]);
+  });
+
+  test("keeps an answer given before a slow tool ran out the time", async () => {
+    const model = scripted(
+      reply(call("a", "finish", { report: "42" }), call("b", "slow", {})),
+    );
+    expect(await runOut(model, { tools: [slow] })).toEqual({
+      stopped: "answered",
+      text: "Report: 42",
+      steps: 1,
+    });
+  });
+
+  test("makes no model call once the time is up", async () => {
+    const model = scripted(reply(text("Hi")));
+    expect(await run(model, { limits: { ms: 0 } })).toEqual({
+      stopped: "time",
+      steps: 0,
+    });
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  test("still throws a model error, and leaves no timer behind", async () => {
+    const model = new MockLanguageModelV4({
+      modelId: "claude-haiku-5-5",
+      doGenerate: async () => {
+        throw new Error("bad request");
+      },
+    });
+    await expect(run(model)).rejects.toThrow("bad request");
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

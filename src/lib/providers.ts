@@ -161,6 +161,11 @@ const OPENAI_MODELS: Model[] = [
   { id: "gpt-5.4", inputPrice: 2.5, outputPrice: 15 },
 ];
 
+/** A listed model with its prices, from either provider; undefined if unlisted. */
+export function priceOf(modelId: string): Model | undefined {
+  return [...ANTHROPIC_MODELS, ...OPENAI_MODELS].find((m) => m.id === modelId);
+}
+
 export function anthropic(options: ProviderOptions = {}): Provider {
   const client = lazy(
     () =>
