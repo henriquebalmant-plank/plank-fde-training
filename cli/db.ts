@@ -8,6 +8,8 @@
 //
 // PGlite in .data/pg can only be open in one process at a time: with
 // DATABASE_URL unset, stop `pnpm dev` before `pnpm chat`.
+import { mkdir } from "node:fs/promises";
+
 import { SCHEMA } from "../src/lib/schema";
 import type { Query } from "../src/lib/tools";
 
@@ -63,7 +65,10 @@ async function openPostgres(url: string): Promise<RawQuery> {
 
 async function openPglite(dataDir: string): Promise<RawQuery> {
   const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite(dataDir);
+  const { vector } = await import("@electric-sql/pglite-pgvector");
+  // PGlite creates its own folder, but not the .data around it.
+  if (dataDir === ".data/pg") await mkdir(".data", { recursive: true });
+  const pg = new PGlite(dataDir, { extensions: { vector } });
   for (const statement of SCHEMA) await pg.query(statement);
   return async (text, params) => (await pg.query<Row>(text, params)).rows;
 }

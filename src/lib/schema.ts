@@ -31,4 +31,28 @@ export const SCHEMA: readonly string[] = [
     created_at timestamptz not null default now(),
     unique (visitor, text)
   )`,
+  // pgvector, for chunks.embedding. The embedded database loads it from
+  // @electric-sql/pglite-pgvector, and Neon has it; a Homebrew Postgres needs
+  // `brew install pgvector`.
+  `create extension if not exists vector`,
+  // The knowledge base's search index: one row per section of a document
+  // (src/lib/knowledge.ts), rebuilt with `pnpm knowledge:index`.
+  `create table if not exists chunks (
+    id bigint generated always as identity primary key,
+    path text not null,
+    section text not null,
+    heading text not null,
+    title text not null,
+    -- The section's place in its document, from 0.
+    position int not null,
+    text text not null,
+    -- Words in the title or the heading rank above words in the text.
+    words tsvector not null generated always as (
+      setweight(to_tsvector('english'::regconfig, title || ' ' || heading), 'A') ||
+      to_tsvector('english'::regconfig, text)
+    ) stored,
+    -- 1024 is voyage-3.5's default size; null when indexed without a key.
+    embedding vector(1024),
+    unique (path, heading)
+  )`,
 ];
