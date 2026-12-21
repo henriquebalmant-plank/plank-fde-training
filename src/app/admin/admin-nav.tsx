@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 // One line per admin page.
 const items = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/assistant", label: "Assistant" },
   { href: "/admin/settings", label: "Settings" },
 ];
 
@@ -31,8 +32,8 @@ export function AdminNav() {
               href={href}
               aria-current={isCurrent(pathname, href) ? "page" : undefined}
               className={cn(
-                buttonVariants({ variant: "ghost", size: "sm" }),
-                "w-full justify-start text-muted-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground",
+                buttonVariants({ variant: "ghost" }),
+                "h-11 w-full justify-start text-muted-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground",
               )}
             >
               {label}
