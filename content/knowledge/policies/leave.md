@@ -1,6 +1,6 @@
 ---
 title: Leave
-team: people
+owner: people
 summary: How much time off you get and how to request it.
 updated: 2026-07-09
 ---

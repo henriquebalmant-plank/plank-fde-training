@@ -4,8 +4,6 @@
 // orchestrator's prompt holds that order; the hooks below hold the rules a
 // prompt can't guarantee. It imports neither `server-only` nor `@/lib/config`
 // and uses relative imports, because the terminal loads it as plain Node.
-import path from "node:path";
-
 import {
   createSdkMcpServer,
   query,
@@ -19,7 +17,7 @@ import {
 import { z } from "zod";
 
 import { readPolicy, searchKnowledgeBase } from "./knowledge-tools";
-import { fsPolicySource, type PolicySource } from "./policy-files";
+import { policySource, type PolicySource } from "./policy-files";
 import { runTool, type Tool } from "./tools";
 
 // --- Explain ----------------------------------------------------------------
@@ -49,10 +47,11 @@ export type Explanation = {
 };
 
 /**
- * Answers a customer's question from the policies in content/policies. Throws
- * when the run fails or hits a limit. `run` is scripted in tests; `model`
- * replaces the model of every agent, the orchestrator included. The SDK uses
- * this machine's Claude Code sign-in, unless ANTHROPIC_API_KEY is set.
+ * Answers a customer's question from the policies in
+ * content/knowledge/policies. Throws when the run fails or hits a limit. `run`
+ * is scripted in tests; `model` replaces the model of every agent, the
+ * orchestrator included. The SDK uses this machine's Claude Code sign-in,
+ * unless ANTHROPIC_API_KEY is set.
  */
 export async function explain(
   question: string,
@@ -72,9 +71,7 @@ export async function explain(
       model: model ?? "haiku",
       agents: model ? withModel(model) : agents,
       mcpServers: {
-        knowledge: knowledgeServer(
-          fsPolicySource(path.join(process.cwd(), "content", "policies")),
-        ),
+        knowledge: knowledgeServer(policySource),
       },
       hooks: {
         PreToolUse: [

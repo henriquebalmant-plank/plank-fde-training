@@ -1,6 +1,6 @@
 ---
 title: Information security
-team: engineering
+owner: engineering
 summary: The rules everyone follows to keep company and customer data safe.
 updated: 2026-11-18
 ---

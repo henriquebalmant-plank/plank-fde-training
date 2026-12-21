@@ -36,7 +36,7 @@ export default async function PolicyPage({ params }: Props) {
         {policy.title}
       </h1>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <Badge variant="secondary">{TEAM_LABELS[policy.team]}</Badge>
+        <Badge variant="secondary">{TEAM_LABELS[policy.owner]}</Badge>
         <span>
           Updated <time dateTime={policy.updated}>{policy.updated}</time>
         </span>

@@ -256,7 +256,7 @@ async function collect(
       return (
         policy && {
           title: `${policy.title} policy`,
-          ref: `content/policies/${slug}.md`,
+          ref: `content/knowledge/policies/${slug}.md`,
           text: policy.body,
         }
       );

@@ -18,11 +18,7 @@ const policies: PolicySource = {
     };
     return slug in bodies
       ? {
-          slug,
           title: slug === "refunds" ? "Refunds" : "Travel",
-          team: "operations",
-          summary: "",
-          updated: "2026-12-14",
           body: bodies[slug],
         }
       : undefined;
@@ -114,21 +110,21 @@ describe("research", () => {
     );
     const extractions = requests.slice(1, 3).map((r) => r.messages[0].content);
     expect(extractions[0]).toContain(
-      "Source [1]: Refunds policy (content/policies/refunds.md)",
+      "Source [1]: Refunds policy (content/knowledge/policies/refunds.md)",
     );
     expect(extractions[0]).toContain("Up to $200 per refund");
     expect(extractions[1]).toContain(
-      "Source [2]: Travel policy (content/policies/travel.md)",
+      "Source [2]: Travel policy (content/knowledge/policies/travel.md)",
     );
     // The writer gets the notes under the same numbers.
     expect(requests[3].messages[0].content).toContain(
-      "Source [1]: Refunds policy (content/policies/refunds.md)\n- A fact from source 1 [1]",
+      "Source [1]: Refunds policy (content/knowledge/policies/refunds.md)\n- A fact from source 1 [1]",
     );
 
     expect(answer).toBe(
       "Agents refund up to $200 without approval [1].\n\nSources:\n" +
-        "[1] Refunds policy: content/policies/refunds.md\n" +
-        "[2] Travel policy: content/policies/travel.md\n",
+        "[1] Refunds policy: content/knowledge/policies/refunds.md\n" +
+        "[2] Travel policy: content/knowledge/policies/travel.md\n",
     );
     expect(texts.join("")).toBe(answer);
   });
@@ -172,7 +168,9 @@ describe("research", () => {
       "claude-sonnet-5-5",
       "claude-sonnet-5-5",
     ]);
-    expect(answer).toContain("[1] Refunds policy: content/policies/refunds.md");
+    expect(answer).toContain(
+      "[1] Refunds policy: content/knowledge/policies/refunds.md",
+    );
   });
 
   test("uses the models it is given", async () => {

@@ -6,7 +6,6 @@
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
 // so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY and BRAVE_SEARCH_KEY itself,
 // and DATABASE_URL through cli/db.ts.
-import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 
@@ -21,7 +20,7 @@ import {
   type ToolCall,
 } from "../src/lib/providers";
 import { investigate, type InvestigateOptions } from "../src/lib/investigate";
-import { fsPolicySource } from "../src/lib/policy-files";
+import { policySource } from "../src/lib/policy-files";
 import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
@@ -96,11 +95,6 @@ function parseFlags(): Session {
   });
 }
 
-// pnpm chat runs from the repository root.
-const policies = fsPolicySource(
-  path.join(process.cwd(), "content", "policies"),
-);
-
 /** Dim on a terminal only; styleText leaves piped output plain. */
 function dim(text: string): string {
   return styleText("dim", text, { stream: process.stdout });
@@ -157,7 +151,7 @@ async function runResearch(
       text: (delta) => out.text(delta),
       spend: (model, usage) => session.record(model, usage),
     },
-    { policies, braveKey: process.env.BRAVE_SEARCH_KEY },
+    { policies: policySource, braveKey: process.env.BRAVE_SEARCH_KEY },
   );
   session.history.push(
     { role: "user", content: question },
@@ -189,7 +183,7 @@ async function runInvestigation(
   if (!question) throw new Error("Usage: /investigate <question>");
   const { report } = await investigate(question, {
     model: agentModel(session),
-    policies,
+    policies: policySource,
     braveKey: process.env.BRAVE_SEARCH_KEY,
     on: {
       thought: (text) => out.line(dim(text)),

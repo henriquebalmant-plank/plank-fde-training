@@ -1,6 +1,6 @@
 ---
 title: Travel
-team: operations
+owner: operations
 summary: How to plan, book and stay safe on work trips.
 updated: 2026-09-30
 ---

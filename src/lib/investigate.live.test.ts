@@ -1,9 +1,8 @@
-import path from "node:path";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { expect, test } from "vitest";
 
 import { investigate } from "./investigate";
-import { fsPolicySource } from "./policy-files";
+import { policySource } from "./policy-files";
 
 // Runs the investigation agent on the real Anthropic API with
 // claude-haiku-5-5, policies only. The limits cap a run near $0.10.
@@ -19,7 +18,7 @@ test("the agent reports the $200 refund limit from the refunds policy", async ()
     "Can a support agent approve a $250 refund alone?",
     {
       model: createAnthropic({ apiKey })("claude-haiku-5-5"),
-      policies: fsPolicySource(path.join(process.cwd(), "content", "policies")),
+      policies: policySource,
       limits: { steps: 10, dollars: 0.1, ms: 150_000 },
       on: {
         thought: (text) => console.log(text),

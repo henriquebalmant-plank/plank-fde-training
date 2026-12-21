@@ -1,6 +1,6 @@
 ---
 title: Remote work
-team: people
+owner: people
 summary: When and how you can work from home or elsewhere.
 updated: 2026-11-02
 ---

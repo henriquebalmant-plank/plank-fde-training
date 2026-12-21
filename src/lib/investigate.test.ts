@@ -1,17 +1,12 @@
-import path from "node:path";
-
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, test, vi } from "vitest";
 
 import { investigate, type InvestigateOptions } from "./investigate";
-import { fsPolicySource } from "./policy-files";
+import { policySource } from "./policy-files";
 import type { ToolCall } from "./providers";
 
 type Reply = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 
-const policies = fsPolicySource(
-  path.join(process.cwd(), "content", "policies"),
-);
 const question = "Can a support agent approve a $250 refund alone?";
 
 const usage: Reply["usage"] = {
@@ -64,7 +59,7 @@ async function run(
   const calls: ToolCall[] = [];
   const result = await investigate(question, {
     model,
-    policies,
+    policies: policySource,
     on: { tool: (c) => calls.push(c) },
     ...options,
   });

@@ -1,6 +1,6 @@
 ---
 title: Refunds
-team: operations
+owner: operations
 summary: When and how support agents refund customers, and who approves larger refunds.
 updated: 2026-12-14
 ---
