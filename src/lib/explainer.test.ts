@@ -4,18 +4,21 @@ import type {
   HookCallback,
   PostToolUseHookInput,
   PreToolUseHookInput,
+  SDKMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   agents,
+  explain,
   foreground,
   guardrail,
   KNOWLEDGE_TOOLS,
   knowledgeServer,
   record,
+  type Run,
   type TraceStep,
 } from "./explainer";
 import { fsPolicySource } from "./policy-files";
@@ -271,6 +274,137 @@ describe("record", () => {
         agent: "orchestrator",
         action: "hears back from researcher",
       },
+    ]);
+  });
+});
+
+describe("explain", () => {
+  const question = "Why was my refund only $200 when I paid $250?";
+
+  const success = (result: string, is_error = false) => ({
+    type: "result",
+    subtype: "success",
+    is_error,
+    result,
+    total_cost_usd: 0.02,
+    num_turns: 4,
+  });
+
+  /**
+   * A run that asks these agents in order, firing the hooks explain() passed
+   * as the SDK would, then ends with this result.
+   */
+  function scripted(asked: string[], result?: object) {
+    return vi.fn<Run>(async function* ({ options }) {
+      const fire = async (
+        input: PreToolUseHookInput | PostToolUseHookInput,
+      ) => {
+        for (const { matcher, hooks } of options?.hooks?.[
+          input.hook_event_name
+        ] ?? []) {
+          if (matcher && matcher !== input.tool_name) continue;
+          for (const hook of hooks) await run(hook, input);
+        }
+      };
+      for (const subagent_type of asked) {
+        await fire(before({ subagent_type }));
+        await fire(
+          after({ subagent_type }, { status: "completed", content: [] }),
+        );
+      }
+      // Only the fields explain() reads.
+      if (result) yield result as SDKMessage;
+    });
+  }
+
+  const events = () => ({
+    trace: vi.fn<(step: TraceStep) => void>(),
+    text: vi.fn<(reply: string) => void>(),
+  });
+
+  test("returns an approved reply with its trace, cost and turns", async () => {
+    const on = events();
+    const reply = "We can refund up to $200 without approval.";
+    const result = await explain(
+      question,
+      on,
+      scripted(
+        ["researcher", "writer", "editor"],
+        success(`APPROVED\n\n${reply}`),
+      ),
+    );
+
+    expect(result).toMatchObject({
+      approved: true,
+      reply,
+      cost: 0.02,
+      turns: 4,
+    });
+    expect(result.trace.map(({ action }) => action)).toEqual([
+      "asks researcher",
+      "hears back from researcher",
+      "asks writer",
+      "hears back from writer",
+      "asks editor",
+      "hears back from editor",
+    ]);
+    expect(on.trace.mock.calls.map(([step]) => step)).toEqual(result.trace);
+    expect(on.text.mock.calls).toEqual([[reply]]);
+  });
+
+  test("returns the latest draft and edits when it isn't approved", async () => {
+    const rest = 'Your refund was $250.\n\n1. Change "$250" to "$200".';
+    expect(
+      await explain(
+        question,
+        events(),
+        scripted(["researcher"], success(`NOT APPROVED\n${rest}`)),
+      ),
+    ).toMatchObject({ approved: false, reply: rest });
+  });
+
+  test.each(["The editor said APPROVED.", "APPROVED", ""])(
+    "doesn't approve the final message %j",
+    async (text) => {
+      const run = scripted([], success(text));
+      expect(await explain(question, events(), run)).toMatchObject({
+        approved: false,
+      });
+    },
+  );
+
+  test.each([
+    [
+      {
+        type: "result",
+        subtype: "error_max_turns",
+        is_error: true,
+        errors: ["Reached maximum number of turns (24)"],
+      },
+      "error_max_turns): Reached maximum number of turns (24)",
+    ],
+    [success("Not logged in", true), "The run failed: Not logged in"],
+    [undefined, "without a result"],
+  ])("throws when the run ends with %j", async (result, message) => {
+    const on = events();
+    await expect(
+      explain(question, on, scripted(["researcher"], result)),
+    ).rejects.toThrow(message);
+    expect(on.text).not.toHaveBeenCalled();
+  });
+
+  test("runs each agent on its own model, or all of them on one", async () => {
+    const run = scripted([], success("APPROVED\nHello."));
+    await explain(question, events(), run);
+    await explain(question, events(), run, "claude-haiku-5-5");
+
+    const models = run.mock.calls.map(([{ options }]) => [
+      options?.model,
+      ...Object.values(options?.agents ?? {}).map(({ model }) => model),
+    ]);
+    expect(models).toEqual([
+      ["haiku", "haiku", "sonnet", "sonnet"],
+      Array(4).fill("claude-haiku-5-5"),
     ]);
   });
 });
