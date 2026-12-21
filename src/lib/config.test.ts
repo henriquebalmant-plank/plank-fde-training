@@ -56,6 +56,7 @@ describe("config.chat", () => {
     ANTHROPIC_API_KEY: "",
     OPENAI_API_KEY: "",
     BRAVE_SEARCH_KEY: "",
+    VOYAGE_API_KEY: "",
   };
 
   test("defaults to Anthropic, with every key optional", async () => {
@@ -64,6 +65,7 @@ describe("config.chat", () => {
     expect(config.anthropicApiKey).toBeUndefined();
     expect(config.openaiApiKey).toBeUndefined();
     expect(config.braveSearchKey).toBeUndefined();
+    expect(config.voyageApiKey).toBeUndefined();
   });
 
   test("takes a provider, a model and the keys", async () => {
@@ -73,11 +75,13 @@ describe("config.chat", () => {
       ANTHROPIC_API_KEY: "a",
       OPENAI_API_KEY: "o",
       BRAVE_SEARCH_KEY: "b",
+      VOYAGE_API_KEY: "v",
     });
     expect(config.chat).toEqual({ provider: "openai", model: "some-model" });
     expect(config.anthropicApiKey).toBe("a");
     expect(config.openaiApiKey).toBe("o");
     expect(config.braveSearchKey).toBe("b");
+    expect(config.voyageApiKey).toBe("v");
   });
 
   test("refuses an unknown provider", async () => {

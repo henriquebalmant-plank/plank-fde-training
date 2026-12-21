@@ -3,11 +3,14 @@
 // the terminal scripts (cli/) can load it as plain Node.
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
 
 import matter from "gray-matter";
 import { z } from "zod";
 
+import type { Embedder } from "./embeddings";
 import { TEAMS } from "./request-model";
+import type { Query } from "./tools";
 
 export const SECTIONS = ["policies", "manuals", "it", "faq", "people"] as const;
 export type Section = (typeof SECTIONS)[number];
@@ -144,4 +147,266 @@ export function parseDocument(
     ...result.data,
     body: content.trim(),
   };
+}
+
+/** One section of a document: what the index stores and search returns. */
+export type Chunk = {
+  path: string;
+  title: string;
+  heading: string;
+  text: string;
+};
+
+type Line = { heading: string; line: string; isHeading: boolean };
+
+/**
+ * The body's lines, each with the "##" heading it sits under. Lines before the
+ * first "##" sit under the title. A "##" inside a code block is not a heading.
+ */
+function linesOf(document: KnowledgeDocument): Line[] {
+  let heading = document.title;
+  let fence: string | undefined;
+  return document.body.split(/\r?\n/).map((line) => {
+    const mark = /^ {0,3}(```|~~~)/.exec(line)?.[1];
+    if (mark && fence === undefined) fence = mark;
+    else if (mark && mark === fence) fence = undefined;
+
+    const found = fence ? undefined : /^##\s+(.*\S)/.exec(line)?.[1];
+    if (found) heading = found;
+    return { heading, line, isHeading: found !== undefined };
+  });
+}
+
+/**
+ * One chunk per "##" heading, in order. Text before the first one becomes a
+ * chunk whose heading is the title. A repeated heading adds to its first chunk,
+ * because `path#heading` names a single section.
+ */
+export function chunksOf(document: KnowledgeDocument): Chunk[] {
+  const sections = new Map<string, string[]>();
+  for (const { heading, line, isHeading } of linesOf(document)) {
+    const lines = sections.get(heading) ?? [];
+    sections.set(heading, lines);
+    if (!isHeading) lines.push(line);
+  }
+  const { path, title } = document;
+  return [...sections]
+    .map(([heading, lines]) => ({
+      path,
+      title,
+      heading,
+      text: lines.join("\n").trim(),
+    }))
+    .filter(({ heading, text }) => text !== "" || heading !== title);
+}
+
+/**
+ * Brings the `chunks` table in line with the files: replaces what changed and
+ * removes sections and documents that no longer exist. With an embedder, each
+ * chunk also gets its embedding; without one, a chunk whose text changed loses
+ * its old embedding, which no longer describes it.
+ */
+export async function indexKnowledge(
+  db: Query,
+  embedder?: Embedder,
+): Promise<{ documents: number; chunks: number }> {
+  const documents = await listDocuments();
+  const chunks = documents.flatMap((document) =>
+    chunksOf(document).map((chunk, position) => ({
+      ...chunk,
+      section: document.section,
+      position,
+    })),
+  );
+  const embeddings = await embedder?.embed(
+    chunks.map(({ title, heading, text }) => `${title}\n${heading}\n\n${text}`),
+    "document",
+  );
+  const rows = chunks.map((chunk, i) => ({
+    ...chunk,
+    embedding: embeddings ? JSON.stringify(embeddings[i]) : null,
+  }));
+
+  // One statement, so a search at the same moment sees the old index or the new
+  // one, never half of it. `on conflict` also lets two first builds overlap.
+  // $1::text::jsonb: postgres.js would encode a jsonb parameter a second time.
+  await db(
+    `with incoming as (
+       select * from jsonb_to_recordset($1::text::jsonb) as row(
+         path text, section text, heading text, title text,
+         position int, text text, embedding text
+       )
+     ), removed as (
+       delete from chunks where not exists (
+         select from incoming
+         where incoming.path = chunks.path and incoming.heading = chunks.heading
+       )
+     )
+     insert into chunks
+       (path, section, heading, title, position, text, embedding)
+     select path, section, heading, title, position, text, embedding::vector
+     from incoming
+     order by path, position
+     on conflict (path, heading) do update set
+       section = excluded.section,
+       title = excluded.title,
+       position = excluded.position,
+       text = excluded.text,
+       embedding = coalesce(
+         excluded.embedding,
+         case
+           when chunks.title = excluded.title and chunks.text = excluded.text
+           then chunks.embedding
+         end
+       )`,
+    [JSON.stringify(rows)],
+  );
+  return { documents: documents.length, chunks: chunks.length };
+}
+
+/** A chunk that matches a search. A higher score is better in both modes. */
+export type Match = Chunk & { score: number };
+
+/** How `find` ranked: by embeddings, or by the words of the question. */
+export type SearchMode = "meaning" | "words";
+
+/**
+ * The chunks that best match `query`, best first. It ranks by meaning when
+ * there is an embedder and every chunk carries an embedding, and by words
+ * otherwise. The first search on an empty index builds it.
+ */
+export async function find(
+  db: Query,
+  query: string,
+  options: {
+    embedder?: Embedder;
+    sections?: readonly Section[];
+    limit?: number;
+  } = {},
+): Promise<{ mode: SearchMode; matches: Match[] }> {
+  const { embedder, sections = SECTIONS, limit = 10 } = options;
+  // Postgres refuses a NUL character in text.
+  const question = query.replaceAll("\0", " ").trim();
+
+  let mode = await searchMode(db, embedder);
+  if (mode === undefined) {
+    await indexKnowledge(db, embedder);
+    mode = (await searchMode(db, embedder)) ?? "words";
+  }
+  if (question === "") return { mode, matches: [] };
+
+  const allowed = JSON.stringify(sections);
+  if (mode === "meaning" && embedder) {
+    const [embedding] = await embedder.embed([question], "query");
+    const matches = await db<Match>(
+      `select path, title, heading, text,
+         1 - (embedding <=> $1::text::vector) as score
+       from chunks
+       where section in (select jsonb_array_elements_text($2::text::jsonb))
+       order by score desc, path, position
+       limit $3`,
+      [JSON.stringify(embedding), allowed, limit],
+    );
+    return { mode, matches };
+  }
+
+  // The question is parsed into lexemes first, and only those, quoted, go into
+  // the tsquery, so its operators (& | ! :*) are never read as syntax. A
+  // question of stop words has no lexemes, so the tsquery is null and nothing
+  // matches. The whole part of the score counts the distinct words that match;
+  // ts_rank, scaled to below 1 (32), orders chunks with the same count.
+  const matches = await db<Match>(
+    `with question as (
+       select array_agg(lexeme) as lexemes,
+         string_agg(
+           '''' || replace(replace(lexeme, '\\', '\\\\'), '''', '''''') || '''',
+           ' | '
+         )::tsquery as any_word
+       from unnest(tsvector_to_array(to_tsvector('english', $1::text))) as lexeme
+     )
+     select path, title, heading, text,
+       (
+         select count(*) from unnest(tsvector_to_array(words)) as word
+         where word = any(lexemes)
+       )::float8 + ts_rank(words, any_word, 32)::float8 as score
+     from chunks, question
+     where words @@ any_word
+       and section in (select jsonb_array_elements_text($2::text::jsonb))
+     order by score desc, path, position
+     limit $3`,
+    [question, allowed, limit],
+  );
+  return { mode, matches };
+}
+
+/** The mode the index allows, or undefined when it is empty. */
+async function searchMode(
+  db: Query,
+  embedder: Embedder | undefined,
+): Promise<SearchMode | undefined> {
+  const [{ chunks, embedded }] = await db<{ chunks: number; embedded: number }>(
+    `select count(*)::int as chunks, count(embedding)::int as embedded
+     from chunks`,
+  );
+  if (chunks === 0) return undefined;
+  // Some without an embedding would never be found by meaning.
+  return embedder && embedded === chunks ? "meaning" : "words";
+}
+
+/** A line of a document that matches a pattern. */
+export type GrepLine = { path: string; heading: string; line: string };
+
+const MAX_PATTERN = 200;
+const GREP_TIMEOUT_MS = 500;
+
+/**
+ * The lines that match a regular expression, ignoring case, in one document or
+ * in every document of `sections`. Throws a readable error on an invalid
+ * pattern or one that takes too long.
+ */
+export async function grep(
+  pattern: string,
+  options: { path?: string; sections?: readonly Section[] } = {},
+): Promise<GrepLine[]> {
+  if (pattern === "" || pattern.length > MAX_PATTERN) {
+    throw new Error(`Use a pattern of 1 to ${MAX_PATTERN} characters.`);
+  }
+  // Throws "Invalid regular expression: …" here, before any file is read.
+  new RegExp(pattern, "i");
+
+  const lines = (await listDocuments(options.sections))
+    .filter(({ path }) => options.path === undefined || path === options.path)
+    .flatMap((document) =>
+      linesOf(document)
+        .filter(({ line }) => line.trim() !== "")
+        .map(({ heading, line }) => ({ path: document.path, heading, line })),
+    );
+  const matches = matchLines(
+    pattern,
+    lines.map(({ line }) => line),
+  );
+  return lines.filter((_, i) => matches[i]);
+}
+
+/**
+ * Whether each line matches. The pattern comes from a public chat, and one like
+ * (a+)+$ can run for years, so it runs in node:vm, whose timeout stops a regular
+ * expression midway. The pattern is data there; the code is fixed.
+ */
+function matchLines(pattern: string, lines: string[]): boolean[] {
+  try {
+    return runInNewContext(
+      `const regex = new RegExp(pattern, "i");
+       lines.map((line) => regex.test(line));`,
+      { pattern, lines },
+      { timeout: GREP_TIMEOUT_MS },
+    ) as boolean[];
+  } catch (error) {
+    if (
+      (error as NodeJS.ErrnoException).code === "ERR_SCRIPT_EXECUTION_TIMEOUT"
+    ) {
+      throw new Error("The pattern takes too long. Use a simpler one.");
+    }
+    throw error;
+  }
 }

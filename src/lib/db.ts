@@ -1,6 +1,9 @@
 import "server-only";
 
+import { mkdir } from "node:fs/promises";
+
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import postgres from "postgres";
 
 import { config } from "@/lib/config";
@@ -62,7 +65,9 @@ async function openPostgres(url: string): Promise<Database> {
 }
 
 async function openPglite(dataDir: string): Promise<Database> {
-  const pg = new PGlite(dataDir);
+  // PGlite creates its own folder, but not the .data around it.
+  if (dataDir === ".data/pg") await mkdir(".data", { recursive: true });
+  const pg = new PGlite(dataDir, { extensions: { vector } });
   for (const statement of SCHEMA) await pg.query(statement);
   return {
     query: async (text, params) => (await pg.query<Row>(text, params)).rows,
