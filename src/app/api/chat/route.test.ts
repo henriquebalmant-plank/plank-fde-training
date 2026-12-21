@@ -496,6 +496,101 @@ describe("POST /api/chat remembers", () => {
   });
 });
 
+describe("POST /api/chat fits a long conversation", () => {
+  type Generate = MockLanguageModelV4["doGenerate"];
+
+  /** Gives the route a chat model and a small model that summarizes. */
+  function models(summarize: Generate) {
+    const large = new MockLanguageModelV4({ doStream: says("Hello") });
+    const small = new MockLanguageModelV4({ doGenerate: summarize });
+    vi.mocked(chatModel).mockImplementation((size) =>
+      size === "small" ? small : large,
+    );
+    return { large, small };
+  }
+
+  const summarizes =
+    (text: string): Generate =>
+    async () => ({
+      content: [{ type: "text", text }],
+      finishReason: { unified: "stop", raw: undefined },
+      usage,
+      warnings: [],
+    });
+
+  /** A reply that read a page of about 10,000 tokens. */
+  const pageRead = (name: string) => ({
+    id: name,
+    role: "assistant",
+    parts: [
+      {
+        type: "tool-read_url",
+        toolCallId: `call-${name}`,
+        state: "output-available",
+        input: { url: `https://example.com/${name}` },
+        output: name.padEnd(40_000, "."),
+      },
+      { type: "text", text: `Read ${name}` },
+    ],
+  });
+
+  /** Over 256 KB and far over the budget. */
+  const long = {
+    id: "c1",
+    messages: [
+      user("FIRST question"),
+      ...Array.from({ length: 8 }, (_, i) => [
+        pageRead(`page-${i}`),
+        user(`Question ${i}`),
+      ]).flat(),
+    ],
+  };
+
+  test("a short one in a single model call", async () => {
+    const { large, small } = models(summarizes("unused"));
+    await chunks(await post({ id: "c1", messages: [user("Hi")] }));
+    expect(small.doGenerateCalls).toHaveLength(0);
+    expect(large.doStreamCalls).toHaveLength(1);
+    expect(large.doStreamCalls[0].prompt[0].content).toBe(SYSTEM_PROMPT);
+  });
+
+  test("the kept messages whole, and a summary of the others", async () => {
+    const { large, small } = models(summarizes("They read six pages."));
+    expect(JSON.stringify(long).length).toBeGreaterThan(256 * 1024);
+    await chunks(await post(long));
+
+    expect(small.doGenerateCalls).toHaveLength(1);
+    const [system, ...sent] = large.doStreamCalls[0].prompt;
+    expect(system.content).toMatch(
+      /Earlier in this conversation: They read six pages\.$/,
+    );
+    expect(system.content).toContain("not the person's own words");
+    const text = JSON.stringify(sent);
+    expect(text).toContain("FIRST question");
+    expect(text).toContain("Question 7");
+    // Kept replies still have their tool results.
+    expect(text.match(/call-page-\d/g)).toEqual(
+      ["6", "6", "7", "7"].map((n) => `call-page-${n}`),
+    );
+  });
+
+  test("when the summary fails, and still answers", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { large } = models(async () => {
+      throw new Error("FIRST question");
+    });
+    const parts = await chunks(await post(long));
+
+    expect(parts).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "Hello" }),
+    );
+    const [system, ...sent] = large.doStreamCalls[0].prompt;
+    expect(system.content).toBe(SYSTEM_PROMPT);
+    expect(JSON.stringify(sent)).toContain("FIRST question");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("FIRST question");
+  });
+});
+
 describe("POST /api/chat refuses", () => {
   const text = [{ type: "text", text: "Hi" }];
   const toolPart = { type: "tool-calculator", toolCallId: "call-1" };
@@ -577,12 +672,12 @@ describe("POST /api/chat refuses", () => {
     expect(chatModel).not.toHaveBeenCalled();
   });
 
-  test("a body over 256 KB", async () => {
-    const big = { id: "c1", messages: [user("x".repeat(256 * 1024))] };
-    expect(await errorOf(await post(big), 413)).toContain("256 KB");
+  test("a body over 1 MB", async () => {
+    const big = { id: "c1", messages: [user("x".repeat(1024 * 1024))] };
+    expect(await errorOf(await post(big), 413)).toContain("1 MB");
     // The header alone is enough.
     const declared = await post("{}", {
-      headers: { "Content-Length": String(256 * 1024 + 1) },
+      headers: { "Content-Length": String(1024 * 1024 + 1) },
     });
     expect(declared.status).toBe(413);
   });
