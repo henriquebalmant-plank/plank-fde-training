@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 import { searchPolicies, type PolicySource } from "./policy-files";
-import { tool } from "./tools/define";
+import { tool } from "./tool";
 
 async function slugList(policies: PolicySource): Promise<string> {
   return (await policies.list()).map((policy) => policy.slug).join(", ");

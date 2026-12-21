@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 
-import { inputSchema, runTool, type Tool } from "./tools";
+import { inputSchema, type Tool } from "./tool";
+import { runTool } from "./tools";
 
 // No `server-only` and no `@/lib/config` here: the terminal chat (cli/)
 // loads this module as plain Node, outside Next.js. Callers pass the key.

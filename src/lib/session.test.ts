@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import type { Completion, Provider, ToolCall, Usage } from "./providers";
 import { Session } from "./session";
-import { tool } from "./tools";
+import { tool } from "./tool";
 
 /** A provider that replies with canned chunks and records each request. */
 function fakeProvider(

@@ -2,25 +2,10 @@
 // schema beside the code that runs it. It imports neither `server-only` nor
 // `@/lib/config`, because the terminal chat (cli/chat.ts) loads it outside
 // Next.js; its dependencies come in through `createTools`' options.
-import { z } from "zod";
+import { InvalidInputError, type Tool } from "./tool";
 import { calculator } from "./tools/calculator";
 import { saveNoteTool } from "./tools/notes";
 import { readUrlTool, webSearchTool } from "./tools/web";
-import type { Tool } from "./tools/define";
-
-export { tool, type Tool } from "./tools/define";
-
-/** JSON Schema for the tool's input, via z.toJSONSchema. */
-export function inputSchema(tool: Tool): Record<string, unknown> {
-  // The model writes the input, so describe what parsing accepts ("input"):
-  // a field with a default is optional. Providers want the schema object
-  // itself, without the `$schema` dialect key.
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(tool.input, {
-    io: "input",
-  });
-  void _dialect;
-  return schema;
-}
 
 /** The Day 5 query shape. */
 export type Query = <
@@ -70,18 +55,15 @@ export async function runTool(
       result: `There is no tool named "${name}". Available tools: ${names}.`,
     };
   }
-  const parsed = found.input.safeParse(input);
-  if (!parsed.success) {
-    return {
-      failed: true,
-      result: cap(
-        `Invalid input for ${name}:\n${z.prettifyError(parsed.error)}`,
-      ),
-    };
-  }
   try {
-    return { failed: false, result: cap(await found.run(parsed.data)) };
+    return {
+      failed: false,
+      result: cap(await found.run(input as Record<string, unknown>)),
+    };
   } catch (error) {
+    if (error instanceof InvalidInputError) {
+      return { failed: true, result: cap(error.message) };
+    }
     const message = error instanceof Error ? error.message : String(error);
     return { failed: true, result: cap(`${name} failed: ${message}`) };
   }

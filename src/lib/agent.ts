@@ -11,7 +11,8 @@ import {
 } from "ai";
 
 import { priceOf, type ToolCall, type Usage } from "./providers";
-import { runTool, type Tool } from "./tools";
+import type { Tool } from "./tool";
+import { runTool } from "./tools";
 
 /**
  * What one run may use; the first limit reached ends it.

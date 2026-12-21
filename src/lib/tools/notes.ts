@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 import type { Query } from "../tools";
-import { tool } from "./define";
+import { tool } from "../tool";
 
 /** The longest note, so one call can't fill the table with a whole document. */
 export const MAX_NOTE_LENGTH = 2000;
