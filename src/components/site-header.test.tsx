@@ -34,7 +34,7 @@ describe("SiteHeader", () => {
       "/requests",
       "/policies",
       "/admin",
-      "/admin/settings",
+      "/settings",
     ]);
   });
 
@@ -43,7 +43,8 @@ describe("SiteHeader", () => {
     ["/dashboards", ["/dashboards"]],
     ["/requests/42", ["/requests"]],
     ["/admin/assistant", ["/admin"]],
-    ["/admin/settings", ["/admin/settings"]],
+    ["/admin/settings", ["/admin"]],
+    ["/settings", ["/settings"]],
     ["/", []],
     ["/chatter", []],
   ])("on %s marks %j as current", (path, expected) => {
@@ -59,7 +60,7 @@ describe("SiteHeader", () => {
 
     expect(hidden.map(({ href }) => href)).toEqual([
       "/dashboards",
-      "/admin/settings",
+      "/settings",
     ]);
   });
 });

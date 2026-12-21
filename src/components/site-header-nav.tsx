@@ -13,16 +13,15 @@ const items = [
   { href: "/requests", label: "Requests" },
   { href: "/policies", label: "Policies" },
   { href: "/admin", label: "Admin" },
-  // Hidden on phones too; the console links to it.
-  { href: "/admin/settings", label: "Settings", className: "max-sm:hidden" },
+  // Hidden on phones too; the footer links to it.
+  { href: "/settings", label: "Settings", className: "max-sm:hidden" },
 ];
 
-// The most specific link wins, so /admin/settings marks Settings, not Admin.
+/** The link to the page's section, so /admin/settings marks Admin. */
 function currentHref(pathname: string) {
-  return items
-    .map(({ href }) => href)
-    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
-    .sort((a, b) => b.length - a.length)[0];
+  return items.find(
+    ({ href }) => pathname === href || pathname.startsWith(`${href}/`),
+  )?.href;
 }
 
 export function SiteHeaderNav() {

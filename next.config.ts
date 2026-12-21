@@ -12,12 +12,6 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  async redirects() {
-    return [
-      // Settings moved into the admin console (WB-11); keep old links working.
-      { source: "/settings", destination: "/admin/settings", permanent: true },
-    ];
-  },
 };
 
 export default nextConfig;

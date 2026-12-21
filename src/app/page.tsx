@@ -33,7 +33,7 @@ export default function Home() {
             Dashboards
           </Link>
           <Link
-            href="/admin/settings"
+            href="/settings"
             className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
           >
             Settings

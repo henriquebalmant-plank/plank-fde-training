@@ -8,6 +8,6 @@ test("the landing page links to chat, dashboards, settings and the health check"
 
   expect(html).toContain('href="/chat"');
   expect(html).toContain('href="/dashboards"');
-  expect(html).toContain('href="/admin/settings"');
+  expect(html).toContain('href="/settings"');
   expect(html).toContain('href="/api/health"');
 });
