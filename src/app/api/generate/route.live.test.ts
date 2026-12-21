@@ -1,6 +1,7 @@
 import { applySpecPatch, type JsonPatch, type Spec } from "@json-render/core";
 import { expect, test } from "vitest";
 
+import { completePage } from "@/lib/page-end";
 import { createRequest } from "@/lib/requests";
 
 import { POST } from "./route";
@@ -45,6 +46,7 @@ test("claude-haiku-5-5 streams a dashboard of the real requests", async () => {
   const spec: Spec = { root: "", elements: {} };
   for (const patch of patches) applySpecPatch(spec, patch);
   expect(spec.elements[spec.root]).toBeDefined();
+  expect(completePage(spec)).not.toBeNull();
   const types = Object.values(spec.elements).map((element) => element.type);
   expect(types.some((type) => /^(Table|.+Chart)$/.test(type))).toBe(true);
   expect(JSON.stringify(spec)).toContain(title);

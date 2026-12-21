@@ -1,4 +1,4 @@
-import type { Spec } from "@json-render/core";
+import { applySpecPatch, type Spec } from "@json-render/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 
@@ -8,6 +8,7 @@ import {
   GeneratorView,
   type GeneratorViewProps,
 } from "@/components/generator";
+import { PAGE_END } from "@/lib/page-end";
 
 vi.mock("@/components/generated-ui", () => ({
   GeneratedUI: ({ spec, streaming }: { spec: Spec; streaming?: boolean }) => (
@@ -21,6 +22,9 @@ const page: Spec = {
     page: { type: "Page", props: { title: "Operations" }, children: [] },
   },
 };
+/** The spec after a reply that reached its end mark. */
+const ended = (spec: Spec): Spec =>
+  applySpecPatch(structuredClone(spec), JSON.parse(PAGE_END));
 const none: Spec = { root: "", elements: {} };
 
 const render = (props: Partial<GeneratorViewProps>) =>
@@ -108,16 +112,24 @@ describe("finishedPage", () => {
       elements: { page: { ...page.elements.page, props: { title: "Ops" } } },
     };
 
-    expect(finishedPage(page, null)).toBe(page);
-    expect(finishedPage(edited, page)).toBe(edited);
+    // Without the end mark, so an edit doesn't send it back to the model.
+    expect(finishedPage(ended(page), null)).toEqual(page);
+    expect(finishedPage(ended(edited), page)).toEqual(edited);
   });
 
   test("returns null when no root came back, or its element is missing", () => {
-    expect(finishedPage(none, null)).toBeNull();
-    expect(finishedPage({ root: "page", elements: {} }, null)).toBeNull();
+    expect(finishedPage(ended(none), null)).toBeNull();
+    expect(
+      finishedPage(ended({ root: "page", elements: {} }), null),
+    ).toBeNull();
+  });
+
+  test("returns null when the reply stopped before its end mark", () => {
+    expect(finishedPage(page, null)).toBeNull();
+    expect(finishedPage(page, none)).toBeNull();
   });
 
   test("returns null when an edit changed nothing", () => {
-    expect(finishedPage(structuredClone(page), page)).toBeNull();
+    expect(finishedPage(ended(page), page)).toBeNull();
   });
 });

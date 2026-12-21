@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { GeneratedUI } from "@/components/generated-ui";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { completePage } from "@/lib/page-end";
 
 const EXAMPLES = [
   {
@@ -92,16 +93,17 @@ function GeneratorSession({
 }
 
 /**
- * The page a finished reply left, or null when it left none or changed nothing.
- * A text stream carries no error events, so this is the only sign that the
- * model failed or answered with something other than patches.
+ * The page a finished reply left, or null when it stopped halfway, left none or
+ * changed nothing. A text stream carries no error events, so this is the only
+ * sign that the model failed or answered with something other than patches.
  */
 export function finishedPage(result: Spec, previous: Spec | null): Spec | null {
-  if (!result.elements[result.root]) return null;
-  if (previous && JSON.stringify(result) === JSON.stringify(previous)) {
+  const next = completePage(result);
+  if (!next?.elements[next.root]) return null;
+  if (previous && JSON.stringify(next) === JSON.stringify(previous)) {
     return null;
   }
-  return result;
+  return next;
 }
 
 export type GeneratorViewProps = {

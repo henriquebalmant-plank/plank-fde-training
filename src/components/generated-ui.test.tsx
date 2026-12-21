@@ -420,3 +420,35 @@ describe("submit_request", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
+
+test("a table shows stored values as people read them", () => {
+  const html = render({
+    table: {
+      type: "Table",
+      props: {
+        columns: ["title", "team", "status", "createdAt"].map((key) => ({
+          key,
+          label: key,
+        })),
+        rows: [
+          {
+            title: "open",
+            team: "people",
+            status: "in_progress",
+            createdAt: "2026-12-21T16:23:14.428Z",
+          },
+          { title: "constructor", team: "constructor", status: "Blocked" },
+        ],
+      },
+      children: [],
+    },
+  });
+
+  expect(html).toContain(">People<");
+  expect(html).toContain(">In progress<");
+  expect(html).toContain(">Dec 21, 2026<");
+  // Only the columns that hold stored values, and only the values they hold.
+  expect(html).toContain(">open<");
+  expect(html).toContain(">constructor<");
+  expect(html).toContain(">Blocked<");
+});

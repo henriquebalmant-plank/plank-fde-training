@@ -2,11 +2,18 @@
 // which spends on the Anthropic key. The body and output limits bound what one
 // request can cost.
 
-import { createTextStreamResponse, streamText, toTextStream } from "ai";
+import {
+  createTextStreamResponse,
+  streamText,
+  toTextStream,
+  type TextStreamPart,
+  type ToolSet,
+} from "ai";
 import { z } from "zod";
 
 import { catalog } from "@/lib/catalog";
 import { chatModel } from "@/lib/chat";
+import { PAGE_END } from "@/lib/page-end";
 import { readBody } from "@/lib/read-body";
 import { requestSummary, type RequestSummary } from "@/lib/requests";
 
@@ -70,7 +77,8 @@ export async function POST(request: Request) {
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     // Stop in the browser closes the request, which ends the model call too.
     abortSignal: request.signal,
-    // A text stream carries no errors, so this log is the only trace of one.
+    // A text stream carries no errors: the browser only sees that the end mark
+    // is missing, so this log is the only trace of the cause.
     // The message only: the whole error object holds the prompt.
     onError: ({ error }) => {
       console.error(
@@ -81,8 +89,34 @@ export async function POST(request: Request) {
   });
 
   return createTextStreamResponse({
-    stream: toTextStream({ stream: result.stream }),
+    stream: withEndMark(result.stream),
   });
+}
+
+/**
+ * The reply as text, plus a last line when the model finished by itself. An
+ * error or the output limit leaves it out.
+ */
+function withEndMark(
+  stream: ReadableStream<TextStreamPart<ToolSet>>,
+): ReadableStream<string> {
+  let complete = false;
+  const watched = stream.pipeThrough(
+    new TransformStream<TextStreamPart<ToolSet>, TextStreamPart<ToolSet>>({
+      transform(part, controller) {
+        if (part.type === "finish") complete = part.finishReason === "stop";
+        controller.enqueue(part);
+      },
+    }),
+  );
+  return toTextStream({ stream: watched }).pipeThrough(
+    new TransformStream<string, string>({
+      flush(controller) {
+        // The model may not end its own last line.
+        if (complete) controller.enqueue(`\n${PAGE_END}\n`);
+      },
+    }),
+  );
 }
 
 /**
