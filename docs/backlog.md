@@ -1,63 +1,69 @@
 # WorkBot backlog
 
-A copy of the Linear backlog (team **WB**) for Days 3 to 10 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
+A copy of the Linear backlog (team **WB**) for Days 3 to 11 of the course, plus follow-ups raised in review. Linear is the source of truth; update this file when a ticket changes. Size **S** is under an hour, **M** is 2 to 4 hours. Tickets with a screen link their Figma frame once one exists.
 
-| Ticket | Title                                              | Size | Day | Status  |
-| ------ | -------------------------------------------------- | ---- | --- | ------- |
-| WB-1   | Project scaffold with a `pnpm check` CI gate       | M    | 1   | Done    |
-| WB-2   | Config module and `/api/health`                    | S    | 1   | Done    |
-| WB-3   | App shell: header, footer, home and 404            | S    | 1   | Done    |
-| WB-4   | Settings page with environment and commit          | S    | 1   | Done    |
-| WB-5   | Request data model                                 | S    | 3   | Done    |
-| WB-6   | Request intake form                                | M    | 3   | Done    |
-| WB-7   | Requests list                                      | M    | 3   | Done    |
-| WB-8   | Requests API                                       | S    | 3   | Done    |
-| WB-9   | Admin console shell                                | S    | 3   | Done    |
-| WB-10  | Admin overview                                     | S    | 3   | Done    |
-| WB-11  | Move settings into the admin console               | S    | 3   | Done    |
-| WB-12  | Request detail page                                | S    | 4   | Done    |
-| WB-13  | Change a request's status                          | M    | 4   | Done    |
-| WB-14  | Filter the requests list                           | S    | 4   | Done    |
-| WB-15  | Company policies from Markdown files               | M    | 4   | Done    |
-| WB-16  | Public site as a second app                        | M    | 4   | Done    |
-| WB-17  | Store requests in Postgres                         | M    | 5   | Done    |
-| WB-18  | Read-only database MCP server                      | M    | 5   | Done    |
-| WB-19  | Track the intake funnel in PostHog                 | M    | 5   | Done    |
-| WB-20  | PostHog MCP server                                 | M    | 5   | Done    |
-| WB-22  | Anthropic and OpenAI behind one Provider interface | M    | 6   | Done    |
-| WB-23  | WorkBot system prompt                              | S    | 6   | Done    |
-| WB-24  | Terminal chat with model switching and cost        | M    | 6   | Done    |
-| WB-25  | Live provider tests on the real API                | S    | 6   | Done    |
-| WB-26  | Tool registry and calculator                       | M    | 7   | Done    |
-| WB-27  | read_url and web_search tools                      | M    | 7   | Done    |
-| WB-28  | save_note tool on a notes table                    | S    | 7   | Done    |
-| WB-29  | Tool loop on both providers                        | M    | 7   | Done    |
-| WB-30  | /research chain with citations                     | M    | 7   | Done    |
-| WB-31  | Refunds policy                                     | S    | 7   | Done    |
-| WB-33  | Add the AI SDK packages                            | S    | 8   | Done    |
-| WB-34  | Stream chat from a route                           | M    | 8   | Done    |
-| WB-35  | Chat window                                        | M    | 8   | Done    |
-| WB-36  | Conversations in the browser                       | M    | 8   | Done    |
-| WB-37  | Console assistant and links                        | S    | 8   | Done    |
-| WB-38  | Deploy and verify the chat                         | S    | 8   | Done    |
-| WB-39  | Add json-render and its UI components              | S    | 9   | Done    |
-| WB-40  | Component catalog                                  | S    | 9   | Done    |
-| WB-41  | Stream a page from a route                         | M    | 9   | Done    |
-| WB-42  | Charts and timeline                                | M    | 9   | Done    |
-| WB-43  | Render generated pages                             | M    | 9   | Done    |
-| WB-44  | Dashboards page                                    | M    | 9   | Done    |
-| WB-45  | Deploy and verify dashboards                       | S    | 9   | Done    |
-| WB-46  | Keep failed chat turns and lighten Markdown        | S    | 9   | Done    |
-| WB-47  | Detect a page that stopped halfway                 | S    | 9   | Done    |
-| WB-48  | Read the visitor in one place                      | S    | 10  | Done    |
-| WB-49  | Store and extract memories                         | M    | 10  | Done    |
-| WB-50  | Fit long conversations to a budget                 | M    | 10  | Done    |
-| WB-51  | Remember people between chats                      | M    | 10  | Done    |
-| WB-52  | View and forget memories                           | M    | 10  | Done    |
-| WB-53  | Keep long chats answering                          | S    | 10  | Done    |
-| WB-54  | Deploy and verify memory                           | S    | 10  | Done    |
-| WB-21  | Require sign-in for the admin console              | M    | -   | Backlog |
-| WB-32  | Confirm read_url calls the user didn't ask for     | S    | 27  | Backlog |
+| Ticket | Title                                                 | Size | Day | Status  |
+| ------ | ----------------------------------------------------- | ---- | --- | ------- |
+| WB-1   | Project scaffold with a `pnpm check` CI gate          | M    | 1   | Done    |
+| WB-2   | Config module and `/api/health`                       | S    | 1   | Done    |
+| WB-3   | App shell: header, footer, home and 404               | S    | 1   | Done    |
+| WB-4   | Settings page with environment and commit             | S    | 1   | Done    |
+| WB-5   | Request data model                                    | S    | 3   | Done    |
+| WB-6   | Request intake form                                   | M    | 3   | Done    |
+| WB-7   | Requests list                                         | M    | 3   | Done    |
+| WB-8   | Requests API                                          | S    | 3   | Done    |
+| WB-9   | Admin console shell                                   | S    | 3   | Done    |
+| WB-10  | Admin overview                                        | S    | 3   | Done    |
+| WB-11  | Move settings into the admin console                  | S    | 3   | Done    |
+| WB-12  | Request detail page                                   | S    | 4   | Done    |
+| WB-13  | Change a request's status                             | M    | 4   | Done    |
+| WB-14  | Filter the requests list                              | S    | 4   | Done    |
+| WB-15  | Company policies from Markdown files                  | M    | 4   | Done    |
+| WB-16  | Public site as a second app                           | M    | 4   | Done    |
+| WB-17  | Store requests in Postgres                            | M    | 5   | Done    |
+| WB-18  | Read-only database MCP server                         | M    | 5   | Done    |
+| WB-19  | Track the intake funnel in PostHog                    | M    | 5   | Done    |
+| WB-20  | PostHog MCP server                                    | M    | 5   | Done    |
+| WB-22  | Anthropic and OpenAI behind one Provider interface    | M    | 6   | Done    |
+| WB-23  | WorkBot system prompt                                 | S    | 6   | Done    |
+| WB-24  | Terminal chat with model switching and cost           | M    | 6   | Done    |
+| WB-25  | Live provider tests on the real API                   | S    | 6   | Done    |
+| WB-26  | Tool registry and calculator                          | M    | 7   | Done    |
+| WB-27  | read_url and web_search tools                         | M    | 7   | Done    |
+| WB-28  | save_note tool on a notes table                       | S    | 7   | Done    |
+| WB-29  | Tool loop on both providers                           | M    | 7   | Done    |
+| WB-30  | /research chain with citations                        | M    | 7   | Done    |
+| WB-31  | Refunds policy                                        | S    | 7   | Done    |
+| WB-33  | Add the AI SDK packages                               | S    | 8   | Done    |
+| WB-34  | Stream chat from a route                              | M    | 8   | Done    |
+| WB-35  | Chat window                                           | M    | 8   | Done    |
+| WB-36  | Conversations in the browser                          | M    | 8   | Done    |
+| WB-37  | Console assistant and links                           | S    | 8   | Done    |
+| WB-38  | Deploy and verify the chat                            | S    | 8   | Done    |
+| WB-39  | Add json-render and its UI components                 | S    | 9   | Done    |
+| WB-40  | Component catalog                                     | S    | 9   | Done    |
+| WB-41  | Stream a page from a route                            | M    | 9   | Done    |
+| WB-42  | Charts and timeline                                   | M    | 9   | Done    |
+| WB-43  | Render generated pages                                | M    | 9   | Done    |
+| WB-44  | Dashboards page                                       | M    | 9   | Done    |
+| WB-45  | Deploy and verify dashboards                          | S    | 9   | Done    |
+| WB-46  | Keep failed chat turns and lighten Markdown           | S    | 9   | Done    |
+| WB-47  | Detect a page that stopped halfway                    | S    | 9   | Done    |
+| WB-48  | Read the visitor in one place                         | S    | 10  | Done    |
+| WB-49  | Store and extract memories                            | M    | 10  | Done    |
+| WB-50  | Fit long conversations to a budget                    | M    | 10  | Done    |
+| WB-51  | Remember people between chats                         | M    | 10  | Done    |
+| WB-52  | View and forget memories                              | M    | 10  | Done    |
+| WB-53  | Keep long chats answering                             | S    | 10  | Done    |
+| WB-54  | Deploy and verify memory                              | S    | 10  | Done    |
+| WB-55  | Run an agent loop with tools                          | M    | 11  | Done    |
+| WB-56  | Limit an agent's steps, cost and time                 | S    | 11  | Done    |
+| WB-57  | Search the policies                                   | S    | 11  | Done    |
+| WB-58  | Investigate a question and report with sources        | M    | 11  | Done    |
+| WB-59  | Investigate from the terminal                         | S    | 11  | Done    |
+| WB-60  | Verify the investigation agent and update the backlog | S    | 11  | Done    |
+| WB-21  | Require sign-in for the admin console                 | M    | -   | Backlog |
+| WB-32  | Confirm read_url calls the user didn't ask for        | S    | 27  | Backlog |
 
 ## Acceptance criteria
 
@@ -378,6 +384,45 @@ Raised in review of #68 to #72 (WB-40 to WB-44).
 ### WB-54: Deploy and verify memory
 
 - On production, a new conversation uses facts from an earlier one, `/settings` forgets them, and a long conversation still gets an answer.
+
+### WB-55: Run an agent loop with tools
+
+- `runAgent` asks the model, runs the tools it picks, returns the results and asks again, for at most 15 model calls by default.
+- The tool message holds the result of the preceding tool call.
+- A failing tool reaches the model as an error and the loop continues.
+- An unknown tool or rejected input is an error result, never an exception, and each call gets exactly one result.
+- The run ends when the `done` tool succeeds or the model answers in text.
+
+### WB-56: Limit an agent's steps, cost and time
+
+- A run stops at a step, dollar or time limit and keeps what it did so far. The defaults are 15 steps, $0.50 and 120 seconds.
+- A model without a listed price is refused before the first call.
+- Time is enforced before each model call, during the call, and during each tool call.
+- `pnpm test` covers answered, steps, dollars and time, with both a slow model call and a slow tool.
+
+### WB-57: Search the policies
+
+- `searchPolicies(question)` returns the matching policies, best first: a matching line counts once, and a question word in the title counts three times.
+- The terminal chat can load the search outside Next.js.
+- "Can a support agent approve a $250 refund alone?" ranks the refunds policy first.
+
+### WB-58: Investigate a question and report with sources
+
+- `investigate(question)` searches the policies, saves findings with their sources and writes one report.
+- `web_search` and `read_url` are offered only when `BRAVE_SEARCH_KEY` is set.
+- `read_policy` fails on an unknown policy.
+- A run cut off by a limit says why it stopped and returns the findings saved before that.
+
+### WB-59: Investigate from the terminal
+
+- `/investigate <question>` in `pnpm chat` shows the agent's thoughts and tool calls as they happen, then a sourced report, and `/cost` counts its tokens.
+- Tool input is cut at 160 characters on screen.
+- `pnpm test:live` passes on `claude-haiku-5-5` with limits of 10 steps, $0.10 and 150 seconds, and the report cites the $200 limit.
+
+### WB-60: Verify the investigation agent and update the backlog
+
+- On `main`, `/investigate Can a support agent approve a $250 refund alone?` writes a sourced report, and production is healthy.
+- This backlog lists WB-55 to WB-60.
 
 ### WB-21: Require sign-in for the admin console
 
