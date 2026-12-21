@@ -33,7 +33,7 @@ export function Conversations() {
     getConversations,
     getServerConversations,
   );
-  // Undefined until a new conversation gets its first reply and is saved.
+  // Undefined until a new conversation is saved, when its first reply ends.
   const active = conversations.find((item) => item.id === activeId);
 
   const startNew = () => setActiveId(crypto.randomUUID());

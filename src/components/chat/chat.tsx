@@ -15,7 +15,7 @@ export type ChatProps = {
   id: string;
   /** Default: none. Read only on mount. */
   initialMessages?: UIMessage[];
-  /** Fires once when status returns to "ready" after a reply, not per token and not on mount. */
+  /** Fires once when a reply ends, whether finished, stopped or failed; not per token and not on mount. */
   onMessages?: (messages: UIMessage[]) => void;
 };
 
@@ -33,10 +33,9 @@ export function Chat({
     messages: initialMessages,
     // Tokens arrive faster than Markdown is worth parsing again.
     throttle: 50,
-    // Runs after status has settled, for a finished or a stopped reply alike.
-    onFinish: ({ messages, isError }) => {
-      if (!isError) onMessages?.(messages);
-    },
+    // Runs after status has settled. A failed reply counts too: skipping it
+    // would lose the question on a reload.
+    onFinish: ({ messages }) => onMessages?.(messages),
   });
   const [draft, setDraft] = useState("");
   const list = useRef<HTMLDivElement>(null);
