@@ -9,6 +9,12 @@ import {
 } from "./investigate";
 import type { BrowserFactory } from "./tools/browse-site";
 
+// The fallback of browse_site reads the page itself; no test goes online.
+vi.mock("./web", async (original) => ({
+  ...(await original<typeof import("./web")>()),
+  readPage: async (url: string) => `The text of ${url}`,
+}));
+
 type Reply = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 
 const question = "Can a support agent approve a $250 refund alone?";
@@ -113,6 +119,34 @@ const results = (log: Entry[]) =>
   log.flatMap((e) =>
     e.kind === "tool" && e.agent === "analyst" ? [e.result] : [],
   );
+
+/** Opens fake browsers; the first crashes at its nth screenshot, if told. */
+function fakeBrowsers(crashAt = Infinity) {
+  const act = async () => {};
+  const close = vi.fn(async () => {});
+  const browser = vi.fn<BrowserFactory>(async () => {
+    const first = browser.mock.calls.length === 1;
+    let shots = 0;
+    return {
+      goto: act,
+      async screenshot() {
+        if (first && ++shots >= crashAt) throw new Error("Target crashed");
+        return new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+      },
+      click: act,
+      type: act,
+      press: act,
+      scroll: act,
+      wait: act,
+      url: () => "https://example.com/",
+      close,
+    };
+  });
+  return { browser, close };
+}
+
+/** One step of the browser agent, on the same model as the specialist. */
+const step = (action: object) => answer(JSON.stringify(action));
 
 const limit = {
   fact: "Up to $200 per refund without approval",
@@ -223,51 +257,6 @@ describe("investigate", () => {
         ],
       },
     ]);
-  });
-
-  test("the web specialist browses a site, and its bill counts the browser's calls", async () => {
-    const closed = vi.fn(async () => {});
-    const act = async () => {};
-    const browser = vi.fn<BrowserFactory>(async () => ({
-      goto: act,
-      screenshot: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
-      click: act,
-      type: act,
-      press: act,
-      scroll: act,
-      wait: act,
-      url: () => "https://example.com/",
-      close: closed,
-    }));
-    const { result, specialist } = await run(
-      [askWeb, write],
-      [
-        call("browse_site", { url: "https://example.com", task: "Read it." }),
-        // The browser agent's one step, on the same small model.
-        answer(
-          JSON.stringify({ type: "done", why: "Read", result: "A demo." }),
-        ),
-        answer("It is a demo (https://example.com)."),
-      ],
-      { browser },
-    );
-    expect(offered(specialist)).toEqual([
-      "browse_site",
-      "read_url",
-      "save_finding",
-    ]);
-    expect(browser).toHaveBeenCalledExactlyOnceWith("https://example.com");
-    expect(closed).toHaveBeenCalledOnce();
-    expect(result.log[0]).toMatchObject({
-      agent: "web",
-      name: "browse_site",
-      result: "A demo.",
-    });
-    expect(result.cost).toEqual({
-      analyst: dollars(2),
-      knowledge: 0,
-      web: dollars(3),
-    });
   });
 
   test("web_search needs a Brave key, and uses the given fetch", async () => {
@@ -397,6 +386,71 @@ describe("investigate", () => {
     ]);
     expect(first.result.findings).toEqual([limit]);
     expect(second.result.findings).toEqual([other]);
+  });
+});
+
+describe("browsing a site", () => {
+  const browse = call("browse_site", {
+    url: "https://example.com",
+    task: "Find what it is for.",
+  });
+  const said = answer("It is a demo (https://example.com).");
+  const done = step({ type: "done", why: "It says so", result: "A demo." });
+
+  test("goes on with the page's text when the browser gives up", async () => {
+    const { browser, close } = fakeBrowsers();
+    const { result, specialist } = await run(
+      [askWeb, write],
+      [
+        browse,
+        step({ type: "give_up", why: "It asks", reason: "It needs a sign-in" }),
+        said,
+      ],
+      { browser },
+    );
+    expect(offered(specialist)).toEqual([
+      "browse_site",
+      "read_url",
+      "save_finding",
+    ]);
+    expect(result.log[0]).toMatchObject({
+      agent: "web",
+      name: "browse_site",
+      failed: false,
+    });
+    const text = (result.log[0] as { result: string }).result;
+    expect(text).toMatch(
+      /^The browser could not finish \(gave_up: It needs a sign-in\)\. The page's text instead:/,
+    );
+    expect(text).toContain("The text of https://example.com");
+    expect(browser).toHaveBeenCalledExactlyOnceWith("https://example.com");
+    expect(close).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ report, stopped: "answered" });
+  });
+
+  test("tries again in a new browser, and bills both attempts to the web agent", async () => {
+    // The first browser crashes after one model call.
+    const { browser, close } = fakeBrowsers(2);
+    const { result } = await run(
+      [askWeb, write],
+      [browse, step({ type: "click", why: "Open", x: 5, y: 5 }), done, said],
+      { browser },
+    );
+    expect(browser).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(result.log[0]).toMatchObject({ result: "A demo.", failed: false });
+    // The specialist's 2 calls and 1 in each browser; its ✓ line agrees.
+    expect(result.cost).toEqual({
+      analyst: dollars(2),
+      knowledge: 0,
+      web: dollars(4),
+    });
+    expect(result.log.find((e) => e.kind === "done")).toMatchObject({
+      agent: "web",
+      steps: 2,
+      dollars: dollars(4),
+    });
+    expect(result.total).toEqual(dollars(6));
   });
 });
 
