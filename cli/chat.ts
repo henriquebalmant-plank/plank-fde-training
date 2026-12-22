@@ -19,6 +19,7 @@ import {
   type Provider,
   type ToolCall,
 } from "../src/lib/providers";
+import type { KnowledgeOptions } from "../src/lib/knowledge-tools";
 import { voyage } from "../src/lib/embeddings";
 import { investigate, type InvestigateOptions } from "../src/lib/investigate";
 import { policySource } from "../src/lib/policy-files";
@@ -49,6 +50,12 @@ A model id that isn't listed still works; /cost names it as unpriced.`;
 const providers: Record<Provider["name"], Provider> = {
   anthropic: anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }),
   openai: openai({ apiKey: process.env.OPENAI_API_KEY }),
+};
+
+/** For the knowledge tools of the chat and of /investigate. */
+const knowledge: KnowledgeOptions = {
+  db: query,
+  embedder: voyage(process.env.VOYAGE_API_KEY),
 };
 
 function isProviderName(name: string): name is Provider["name"] {
@@ -93,8 +100,7 @@ function parseFlags(): Session {
     temperature,
     effort,
     tools: employeeTools({
-      db: query,
-      embedder: voyage(process.env.VOYAGE_API_KEY),
+      ...knowledge,
       braveKey: process.env.BRAVE_SEARCH_KEY,
     }),
   });
@@ -188,7 +194,7 @@ async function runInvestigation(
   if (!question) throw new Error("Usage: /investigate <question>");
   const { report } = await investigate(question, {
     model: agentModel(session),
-    policies: policySource,
+    knowledge,
     braveKey: process.env.BRAVE_SEARCH_KEY,
     on: {
       thought: (text) => out.line(dim(text)),

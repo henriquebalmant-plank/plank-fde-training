@@ -1,11 +1,11 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { expect, test } from "vitest";
 
+import { query } from "./db";
 import { investigate } from "./investigate";
-import { policySource } from "./policy-files";
 
 // Runs the investigation agent on the real Anthropic API with
-// claude-haiku-5-5, policies only. The limits cap a run near $0.10.
+// claude-haiku-5-5, without the web tools. The limits cap a run near $0.10.
 test("the agent reports the $200 refund limit from the refunds policy", async () => {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -18,7 +18,7 @@ test("the agent reports the $200 refund limit from the refunds policy", async ()
     "Can a support agent approve a $250 refund alone?",
     {
       model: createAnthropic({ apiKey })("claude-haiku-5-5"),
-      policies: policySource,
+      knowledge: { db: query },
       limits: { steps: 10, dollars: 0.1, ms: 150_000 },
       on: {
         thought: (text) => console.log(text),
@@ -32,9 +32,11 @@ test("the agent reports the $200 refund limit from the refunds policy", async ()
   console.log(report, findings);
 
   expect(stopped).toBe("answered");
-  expect(tools).toContain("search_knowledge_base");
-  expect(tools).toContain("read_policy");
+  expect(tools[0]).toBe("find");
+  expect(tools).toContain("cat");
   expect(findings.length).toBeGreaterThanOrEqual(1);
-  expect(findings.some(({ source }) => /refunds/i.test(source))).toBe(true);
+  expect(
+    findings.some(({ source }) => source.startsWith("policies/refunds#")),
+  ).toBe(true);
   expect(report).toContain("$200");
 });

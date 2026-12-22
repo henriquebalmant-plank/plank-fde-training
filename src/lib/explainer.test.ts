@@ -8,6 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, test, vi } from "vitest";
 
+import { query as db } from "./db";
 import {
   agents,
   explain,
@@ -19,7 +20,6 @@ import {
   type Run,
   type TraceStep,
 } from "./explainer";
-import { policySource } from "./policy-files";
 
 const base = {
   session_id: "session",
@@ -74,7 +74,7 @@ const check = (agent: string, ...texts: string[]) =>
 
 describe("knowledgeServer", () => {
   async function connect() {
-    const server = knowledgeServer(policySource);
+    const server = knowledgeServer({ db });
     const [ours, theirs] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "test", version: "1.0.0" });
     await server.instance.connect(theirs);
@@ -82,7 +82,7 @@ describe("knowledgeServer", () => {
     return { client, name: server.name };
   }
 
-  test("serves the two tools the researcher may use, with their inputs", async () => {
+  test("serves the four tools the researcher may use, with their inputs", async () => {
     const { client, name } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((tool) => `mcp__${name}__${tool.name}`)).toEqual(
@@ -90,26 +90,35 @@ describe("knowledgeServer", () => {
     );
     expect(
       tools.map((tool) => Object.keys(tool.inputSchema.properties ?? {})),
-    ).toEqual([["question"], ["slug"]]);
+    ).toEqual([["query"], ["path"], ["path"], ["pattern", "path"]]);
   });
 
-  test("returns a policy, and an error the agent can read", async () => {
+  test("returns a section, and an error the agent can read", async () => {
     const { client } = await connect();
-    const read = (slug: string) =>
-      client.callTool({ name: "read_policy", arguments: { slug } });
+    const read = (path: string) =>
+      client.callTool({ name: "cat", arguments: { path } });
 
-    expect(await read("refunds")).toMatchObject({
+    expect(await read("policies/refunds#Approval limits")).toMatchObject({
       isError: false,
       content: [{ type: "text", text: expect.stringContaining("$200") }],
     });
-    expect(await read("nope")).toMatchObject({
+    expect(await read("policies/nope")).toMatchObject({
       isError: true,
       content: [
         {
           type: "text",
-          text: expect.stringContaining('There is no policy "nope"'),
+          text: expect.stringContaining(
+            'There is no document at "policies/nope"',
+          ),
         },
       ],
+    });
+  });
+
+  test("sees only what a customer may read", async () => {
+    const { client } = await connect();
+    expect(await client.callTool({ name: "ls", arguments: {} })).toMatchObject({
+      content: [{ type: "text", text: "faq/\npolicies/" }],
     });
   });
 });
@@ -239,7 +248,7 @@ describe("record", () => {
     );
     const handoff = { subagent_type: "researcher", prompt: "Why $200?" };
     const inside = {
-      tool_name: "mcp__knowledge__read_policy",
+      tool_name: "mcp__knowledge__cat",
       agent_id: "a1",
       agent_type: "researcher",
     };
@@ -247,9 +256,9 @@ describe("record", () => {
     time = 1500;
     expect(await run(hook, before(handoff))).toEqual({});
     time = 2000;
-    await run(hook, before({ slug: "refunds" }, inside));
+    await run(hook, before({ path: "policies/refunds" }, inside));
     time = 2100;
-    await run(hook, after({ slug: "refunds" }, "# Refunds", inside));
+    await run(hook, after({ path: "policies/refunds" }, "# Refunds", inside));
     time = 3000;
     await run(hook, after(handoff, { status: "completed", content: [] }));
 
@@ -258,12 +267,12 @@ describe("record", () => {
       {
         ms: 1000,
         agent: "researcher",
-        action: 'calls read_policy {"slug":"refunds"}',
+        action: 'calls cat {"path":"policies/refunds"}',
       },
       {
         ms: 1100,
         agent: "researcher",
-        action: "gets the result of read_policy",
+        action: "gets the result of cat",
       },
       {
         ms: 2000,
@@ -324,6 +333,7 @@ describe("explain", () => {
     const result = await explain(
       question,
       on,
+      { db },
       scripted(
         ["researcher", "writer", "editor"],
         success(`APPROVED\n\n${reply}`),
@@ -354,6 +364,7 @@ describe("explain", () => {
       await explain(
         question,
         events(),
+        { db },
         scripted(["researcher"], success(`NOT APPROVED\n${rest}`)),
       ),
     ).toMatchObject({ approved: false, reply: rest });
@@ -363,7 +374,7 @@ describe("explain", () => {
     "doesn't approve the final message %j",
     async (text) => {
       const run = scripted([], success(text));
-      expect(await explain(question, events(), run)).toMatchObject({
+      expect(await explain(question, events(), { db }, run)).toMatchObject({
         approved: false,
       });
     },
@@ -384,15 +395,15 @@ describe("explain", () => {
   ])("throws when the run ends with %j", async (result, message) => {
     const on = events();
     await expect(
-      explain(question, on, scripted(["researcher"], result)),
+      explain(question, on, { db }, scripted(["researcher"], result)),
     ).rejects.toThrow(message);
     expect(on.text).not.toHaveBeenCalled();
   });
 
   test("runs each agent on its own model, or all of them on one", async () => {
     const run = scripted([], success("APPROVED\nHello."));
-    await explain(question, events(), run);
-    await explain(question, events(), run, "claude-haiku-5-5");
+    await explain(question, events(), { db }, run);
+    await explain(question, events(), { db }, run, "claude-haiku-5-5");
 
     const models = run.mock.calls.map(([{ options }]) => [
       options?.model,

@@ -1,8 +1,8 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, test, vi } from "vitest";
 
+import { query } from "./db";
 import { investigate, type InvestigateOptions } from "./investigate";
-import { policySource } from "./policy-files";
 import type { ToolCall } from "./providers";
 
 type Reply = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
@@ -59,7 +59,7 @@ async function run(
   const calls: ToolCall[] = [];
   const result = await investigate(question, {
     model,
-    policies: policySource,
+    knowledge: { db: query },
     on: { tool: (c) => calls.push(c) },
     ...options,
   });
@@ -71,36 +71,35 @@ const offered = (model: MockLanguageModelV4) =>
 
 const limit = {
   fact: "Up to $200 per refund without approval",
-  source: "refunds policy",
+  source: "policies/refunds#Approval limits",
 };
 const report =
-  "No. Above $200, a support lead approves the refund (refunds policy).";
+  "No. Above $200, a support lead approves the refund (policies/refunds#Approval limits).";
 
 describe("investigate", () => {
   test("searches, reads, saves a finding and returns the report", async () => {
     const { result, calls } = await run([
-      call("search_knowledge_base", { question }),
-      call("read_policy", { slug: "refunds" }),
+      call("find", { query: question }),
+      call("cat", { path: "policies/refunds#Approval limits" }),
       call("save_finding", limit),
       call("write_report", { report }),
     ]);
 
     expect(result).toEqual({ report, findings: [limit], stopped: "answered" });
     expect(calls.map((c) => [c.name, c.failed])).toEqual([
-      ["search_knowledge_base", false],
-      ["read_policy", false],
+      ["find", false],
+      ["cat", false],
       ["save_finding", false],
       ["write_report", false],
     ]);
-    expect(calls[0].result).toMatch(/^refunds: Refunds\n/);
-    expect(calls[0].result).toContain("Above $200, a support lead approves");
-    expect(calls[1].result).toMatch(/^# Refunds\n\n## Who can refund/);
+    expect(calls[0].result).toContain("policies/refunds#Approval limits");
+    expect(calls[1].result).toContain("Above $200, a support lead approves");
   });
 
   test("returns the saved findings when a limit cuts the run off", async () => {
     const { result } = await run(
       [
-        call("read_policy", { slug: "refunds" }),
+        call("cat", { path: "policies/refunds#Approval limits" }),
         call("save_finding", limit),
         call("write_report", { report }),
       ],
@@ -113,7 +112,7 @@ describe("investigate", () => {
       report:
         "The investigation stopped (steps) before a report was written.\n\n" +
         "Findings so far:\n" +
-        "- Up to $200 per refund without approval (refunds policy)",
+        "- Up to $200 per refund without approval (policies/refunds#Approval limits)",
     });
   });
 
@@ -127,36 +126,36 @@ describe("investigate", () => {
   });
 
   test("says so when a cut-off run saved nothing", async () => {
-    const { result } = await run([call("read_policy", { slug: "refunds" })], {
-      limits: { steps: 1 },
-    });
+    const { result } = await run(
+      [call("cat", { path: "policies/refunds#Approval limits" })],
+      {
+        limits: { steps: 1 },
+      },
+    );
     expect(result.findings).toEqual([]);
     expect(result.report).toBe(
       "The investigation stopped (steps) before a report was written.\n\nNo findings were saved.",
     );
   });
 
-  test("continues after an unknown policy, naming the ones that exist", async () => {
+  test("continues after a wrong path", async () => {
     const { result, calls } = await run([
-      call("read_policy", { slug: "returns" }),
+      call("cat", { path: "policies/returns" }),
       call("write_report", { report }),
     ]);
     expect(calls[0].failed).toBe(true);
-    expect(calls[0].result).toMatch(
-      /There is no policy "returns"\. Use one of: .*\brefunds\b/,
+    expect(calls[0].result).toContain(
+      'There is no document at "policies/returns"',
     );
     expect(result).toMatchObject({ report, stopped: "answered" });
   });
 
-  test("names the policies when a search matches none", async () => {
+  test("sees every section", async () => {
     const { calls } = await run([
-      call("search_knowledge_base", { question: "xylophone" }),
+      call("ls", {}),
       call("write_report", { report }),
     ]);
-    expect(calls[0].failed).toBe(false);
-    expect(calls[0].result).toMatch(
-      /^No policy matches "xylophone"\. Policies you can read: .*\brefunds\b/,
-    );
+    expect(calls[0].result).toBe("policies/\nmanuals/\nit/\nfaq/\npeople/");
   });
 
   test("takes a plain text answer as the report", async () => {
@@ -171,12 +170,7 @@ describe("investigate", () => {
   });
 
   test("offers the web tools only with a Brave key", async () => {
-    const own = [
-      "search_knowledge_base",
-      "read_policy",
-      "save_finding",
-      "write_report",
-    ];
+    const own = ["find", "ls", "cat", "grep", "save_finding", "write_report"];
     const without = await run([answer(report)]);
     expect(offered(without.model)?.sort()).toEqual([...own].sort());
 
@@ -213,7 +207,7 @@ describe("investigate", () => {
   });
 
   test("keeps each run's findings apart", async () => {
-    const other = { fact: "Book economy", source: "travel policy" };
+    const other = { fact: "Book economy", source: "policies/travel#Booking" };
     const [first, second] = await Promise.all([
       run([call("save_finding", limit), call("write_report", { report })]),
       run([call("save_finding", other), call("write_report", { report })]),

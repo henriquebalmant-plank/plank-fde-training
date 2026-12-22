@@ -4,12 +4,15 @@
 //
 // It runs as plain Node, outside Next.js, on this machine's Claude Code
 // sign-in: it loads no .env.local and drops an ANTHROPIC_API_KEY from the
-// shell, which the Agent SDK would use instead.
+// shell, which the Agent SDK would use instead. The search index is in the
+// database of cli/db.ts: without DATABASE_URL that is .data/pg, so stop
+// `pnpm dev` first.
 import { styleText } from "node:util";
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
 import { explain, type TraceStep } from "../src/lib/explainer";
+import { query as db } from "./db";
 
 // Every agent runs on the small model, to keep a run cheap.
 const MODEL = "claude-haiku-5-5";
@@ -19,7 +22,7 @@ function dim(text: string): string {
   return styleText("dim", text, { stream: process.stdout });
 }
 
-/** Such as "  12.3s  researcher    calls read_policy {...}". */
+/** Such as "  12.3s  researcher    calls cat {...}". */
 function formatStep({ ms, agent, action }: TraceStep): string {
   const seconds = `${(ms / 1000).toFixed(1)}s`.padStart(7);
   return dim(`${seconds}  ${agent.padEnd(12)}  ${action}`);
@@ -36,6 +39,8 @@ async function main() {
       trace: (step) => console.log(formatStep(step)),
       text: (reply) => console.log(`\n${reply}\n`),
     },
+    // No embedder: this script reads no keys, so search goes by words.
+    { db },
     query,
     MODEL,
   );
@@ -45,9 +50,11 @@ async function main() {
   console.log(dim(`${status}. ${turns} turns, $${cost.toFixed(4)}.`));
 }
 
-main().catch((error: unknown) => {
-  console.error(
-    `Error: ${error instanceof Error ? error.message : String(error)}`,
-  );
-  process.exitCode = 1;
-});
+main()
+  .catch((error: unknown) => {
+    console.error(
+      `Error: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exitCode = 1;
+  })
+  .finally(() => db.close());
