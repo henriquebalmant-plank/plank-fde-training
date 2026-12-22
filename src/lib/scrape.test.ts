@@ -2,7 +2,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 
-import { PAGE_CHARS, scrape, Supplier } from "./scrape";
+import { nextLink, PAGE_CHARS, scrape, Supplier } from "./scrape";
 
 const resolve = async () => ["93.184.215.14"];
 
@@ -58,6 +58,45 @@ const acme = {
   contact: "555 0100",
 };
 
+describe("nextLink", () => {
+  const base = "https://suppliers.example/list?p=1";
+
+  test.each([
+    ['<a rel="next" href="?p=2">2</a>'],
+    ['<a rel="nofollow NEXT" href="?p=2">2</a>'],
+    ['<head><link rel="next" href="?p=2"></head>'],
+    ['<a href="?p=2">Next</a>'],
+    ['<a href="?p=2"> <b>More</b> </a>'],
+    ['<a href="?p=2">older</a>'],
+    ['<a href="?p=2">&gt;</a>'],
+    ['<a href="?p=2">»</a>'],
+    ['<a href="?p=2">Next <span>→</span></a>'],
+    ['<a href="/list?p=2#top">Next</a>'],
+    ['<a href="https://suppliers.example/list?p=2">Next</a>'],
+  ])("finds %s", (html) => {
+    expect(nextLink(html, base)).toBe("https://suppliers.example/list?p=2");
+  });
+
+  test("prefers the marked link to one with the text", () => {
+    const html = '<a href="/news">More</a><a rel="next" href="?p=2">2</a>';
+    expect(nextLink(html, base)).toBe("https://suppliers.example/list?p=2");
+  });
+
+  test.each([
+    ['<a href="?p=0">Previous</a>'],
+    ['<a href="/about">Read more about us</a>'],
+    ['<a href="/a">Next steps</a>'],
+    ["<a>Next</a>"],
+    ['<a href="#">Next</a>'],
+    ['<a href="?p=1">Next</a>'],
+    ['<a href="javascript:next()">Next</a>'],
+    ['<a href="http://[bad">Next</a>'],
+    [""],
+  ])("finds nothing in %s", (html) => {
+    expect(nextLink(html, base)).toBeNull();
+  });
+});
+
 describe("scrape", () => {
   test("returns the records the model finds on the page", async () => {
     const model = answering({ [URL_1]: [acme] });
@@ -103,6 +142,46 @@ describe("scrape", () => {
     expect(textLength(0)).toBe(PAGE_CHARS);
     await scrape(URL_1, Supplier, model, { fetch, resolve, limit: 50 });
     expect(textLength(1)).toBe(50);
+  });
+
+  describe("over several pages", () => {
+    const URL_2 = `${URL_1}page/2`;
+    const URL_3 = `${URL_1}page/3`;
+    const site = {
+      [URL_1]: '<p>One</p><a href="page/2">Next</a>',
+      [URL_2]: '<p>Two</p><a href="3" rel="next">3</a>',
+      [URL_3]: '<p>Three</p><a href="/">Next</a>',
+    };
+    const Item = z.object({ name: z.string() });
+    const records = {
+      [URL_1]: [{ name: "One" }],
+      [URL_2]: [{ name: "Two" }],
+      [URL_3]: [{ name: "Three" }],
+    };
+    const names = async (options: { pages?: number }) => {
+      const read = { fetch: serving(site), resolve, ...options };
+      const items = await scrape(URL_1, Item, answering(records), read);
+      return items.map((item) => item.name);
+    };
+
+    test("reads one page unless told", async () => {
+      expect(await names({})).toEqual(["One"]);
+    });
+
+    test("follows the next link up to `pages`", async () => {
+      expect(await names({ pages: 2 })).toEqual(["One", "Two"]);
+    });
+
+    test("stops when the last page links back to the first", async () => {
+      expect(await names({ pages: 10 })).toEqual(["One", "Two", "Three"]);
+    });
+
+    test("a missing next page is an error", async () => {
+      const fetch = serving({ [URL_1]: site[URL_1] });
+      await expect(
+        scrape(URL_1, Item, answering(records), { fetch, resolve, pages: 2 }),
+      ).rejects.toThrow("HTTP 404");
+    });
   });
 
   test("tells the model that the page is data", async () => {
