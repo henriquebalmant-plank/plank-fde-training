@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bounds } from "./browser-agent";
 import { boundedProxy } from "./browser-proxy";
-import { guardedLookup } from "./tools/web";
+import { guardedLookup } from "./web";
 
 const port = (server: Server) => (server.address() as AddressInfo).port;
 

@@ -3,7 +3,7 @@
 import { isIP } from "node:net";
 import { chromium } from "playwright-core";
 import { boundedProxy } from "./browser-proxy";
-import { isBlockedAddress } from "./tools/web";
+import { isBlockedAddress } from "./web";
 
 /** The page size in pixels. Fixed, because the model clicks by coordinates. */
 export const VIEWPORT = { width: 1024, height: 768 };

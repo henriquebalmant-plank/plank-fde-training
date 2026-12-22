@@ -4,7 +4,7 @@
 // neither `server-only` nor `@/lib/config`.
 import { createServer, request as httpRequest } from "node:http";
 import { type AddressInfo, connect, type LookupFunction } from "node:net";
-import { guardedLookup } from "./tools/web";
+import { guardedLookup } from "./web";
 
 /**
  * Starts a proxy on this machine that connects only where `allowed` says. A
