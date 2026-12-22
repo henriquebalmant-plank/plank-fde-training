@@ -76,10 +76,11 @@ export async function scrape<T extends z.ZodType>(
   const items: z.infer<T>[] = [];
   const seen = new Set<string>();
   let next: string | null = url;
-  // `seen` ends the run when the last page links back to an earlier one.
-  while (next && seen.size < pages && !seen.has(next)) {
-    seen.add(next);
+  // `seen` ends the run when a page links back to an earlier one.
+  for (let count = 0; next && count < pages && !seen.has(next); count++) {
     const page = await fetchPage(next, read);
+    // Both addresses: a redirected page can be linked by either.
+    seen.add(next).add(withoutFragment(page.url));
     const { output } = await generateText({
       model,
       output: Output.object({ schema: z.object({ items: z.array(Item) }) }),

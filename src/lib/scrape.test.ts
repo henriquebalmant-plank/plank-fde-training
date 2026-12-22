@@ -176,6 +176,18 @@ describe("scrape", () => {
       expect(await names({ pages: 10 })).toEqual(["One", "Two", "Three"]);
     });
 
+    test("knows a redirected first page when a later page links to it", async () => {
+      const pages = serving(site);
+      const fetch = (async (input: RequestInfo | URL) =>
+        String(input) === `${URL_1}old`
+          ? new Response(null, { status: 301, headers: { location: "/" } })
+          : pages(input)) as typeof globalThis.fetch;
+      const model = answering(records);
+      const options = { fetch, resolve, pages: 10 };
+      const items = await scrape(`${URL_1}old`, Item, model, options);
+      expect(items.map((item) => item.name)).toEqual(["One", "Two", "Three"]);
+    });
+
     test("a missing next page is an error", async () => {
       const fetch = serving({ [URL_1]: site[URL_1] });
       await expect(
