@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { Track } from "@/lib/analytics";
 import { config } from "@/lib/config";
+import { listDocuments } from "@/lib/documents-store";
 import { listRecordings } from "@/lib/recordings";
 import { latestReport } from "@/lib/reports";
 import { getRequest } from "@/lib/requests";
@@ -46,9 +47,10 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 }
 
 async function RequestContent({ id }: { id: string }) {
-  const [request, report, recordings] = await Promise.all([
+  const [request, report, documents, recordings] = await Promise.all([
     getRequest(id),
     latestReport(id),
+    listDocuments(id),
     listRecordings(id),
   ]);
   if (!request) notFound();
@@ -57,6 +59,7 @@ async function RequestContent({ id }: { id: string }) {
       <RequestDetail
         request={request}
         report={report}
+        documents={documents}
         recordings={recordings}
         // Vercel has no ffmpeg and stops request bodies at 4.5 MB.
         canAttach={config.environment === "local"}

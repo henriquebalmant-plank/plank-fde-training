@@ -1,8 +1,11 @@
 import { Markdown } from "@/components/chat/markdown";
+import { DocumentFields } from "@/components/document-fields";
 import { FileUpload } from "@/components/file-upload";
 import { PendingButton } from "@/components/pending-button";
 import { RecordingQuestion } from "@/components/recording-question";
 import { Badge } from "@/components/ui/badge";
+import { DOCUMENT_LABELS } from "@/lib/document-model";
+import type { StoredDocument } from "@/lib/documents-store";
 import { formatLength, parseTimeline } from "@/lib/recording-model";
 import type { Recording } from "@/lib/recordings";
 import type { Report } from "@/lib/reports";
@@ -39,6 +42,8 @@ type RequestDetailProps = {
   request: WorkRequest;
   /** The latest research report, when there is one. */
   report?: Report;
+  /** The documents it was filed from, newest first. */
+  documents?: StoredDocument[];
   /** What WorkBot read in the recordings attached to it, newest first. */
   recordings?: Recording[];
   /** Whether this server can read an upload: only on your machine. */
@@ -48,6 +53,7 @@ type RequestDetailProps = {
 export function RequestDetail({
   request,
   report,
+  documents = [],
   recordings = [],
   canAttach = false,
 }: RequestDetailProps) {
@@ -75,6 +81,10 @@ export function RequestDetail({
       </header>
 
       <p className="whitespace-pre-wrap">{request.details}</p>
+
+      {/* Only a document that filed the request has a place here, so most
+          requests have none. */}
+      {documents.length > 0 && <Documents documents={documents} />}
 
       <section aria-label="Status" className="border-t pt-6">
         <h2 className="text-sm font-medium text-muted-foreground">Status</h2>
@@ -128,6 +138,40 @@ function Research({
         <PendingButton busy="Investigating…">Investigate</PendingButton>
       </form>
     </section>
+  );
+}
+
+function Documents({ documents }: { documents: StoredDocument[] }) {
+  return (
+    <section
+      aria-label="Documents"
+      className="flex flex-col gap-5 border-t pt-6"
+    >
+      <h2 className="text-sm font-medium text-muted-foreground">Documents</h2>
+      {documents.map((document) => (
+        <DocumentCard key={document.id} document={document} />
+      ))}
+    </section>
+  );
+}
+
+function DocumentCard({ document }: { document: StoredDocument }) {
+  const { type, name, data, confidence, review, createdAt } = document;
+  return (
+    <article className="flex flex-col gap-4 rounded-[14px] border p-5 text-[15px]">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-base font-semibold wrap-anywhere">{name}</h3>
+        <p className="text-sm text-muted-foreground">
+          {DOCUMENT_LABELS[type]} · Read{" "}
+          <time dateTime={createdAt.toISOString()}>
+            {dateFormat.format(createdAt)}
+          </time>
+          {review.length > 0 &&
+            ` · ${review.length} ${review.length === 1 ? "field" : "fields"} to check`}
+        </p>
+      </div>
+      <DocumentFields data={data} confidence={confidence} review={review} />
+    </article>
   );
 }
 

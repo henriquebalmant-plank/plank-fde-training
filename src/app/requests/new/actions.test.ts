@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { ingest } from "@/lib/documents-store";
 import { listRequests } from "@/lib/requests";
 
-import { submitRequest } from "./actions";
+import { submitDocument, submitRequest } from "./actions";
 import { query } from "@/lib/db";
 
 // The real redirect throws a NEXT_REDIRECT error to stop the action; the mock
@@ -15,6 +16,12 @@ const { redirect } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ redirect }));
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track }));
+vi.mock("@/lib/chat", () => ({ chatModel: vi.fn(() => "the small model") }));
+// ingest has its own tests, down to the row.
+vi.mock("@/lib/documents-store", async (original) => ({
+  ...(await original<typeof import("@/lib/documents-store")>()),
+  ingest: vi.fn(),
+}));
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -27,6 +34,7 @@ beforeEach(async () => {
   await query("delete from requests");
   redirect.mockClear();
   track.mockClear();
+  vi.mocked(ingest).mockReset();
 });
 
 describe("submitRequest", () => {
@@ -77,5 +85,56 @@ describe("submitRequest", () => {
       team: "operations",
       priority: "medium",
     });
+  });
+});
+
+describe("submitDocument", () => {
+  const upload = (file: File) => {
+    const data = new FormData();
+    data.append("document", file);
+    return data;
+  };
+
+  test("files the document and opens its request", async () => {
+    vi.mocked(ingest).mockResolvedValue({
+      request: { id: "request-1", team: "finance", priority: "medium" },
+      document: { type: "invoice", review: ["terms"] },
+    } as Awaited<ReturnType<typeof ingest>>);
+    const file = new File(["%PDF-1.7"], "invoice-1.pdf", {
+      type: "application/pdf",
+    });
+
+    await expect(submitDocument(upload(file))).rejects.toThrow(
+      "NEXT_REDIRECT /requests/request-1",
+    );
+
+    expect(ingest).toHaveBeenCalledExactlyOnceWith(
+      {
+        kind: "file",
+        data: new TextEncoder().encode("%PDF-1.7"),
+        mediaType: "application/pdf",
+      },
+      "invoice-1.pdf",
+      "the small model",
+    );
+    // The file's name stays out of analytics.
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
+      requestId: "request-1",
+      team: "finance",
+      priority: "medium",
+      channel: "document",
+      document: "invoice",
+      toReview: 1,
+    });
+  });
+
+  test("ignores a file it can't read", async () => {
+    await submitDocument(new FormData());
+    await submitDocument(
+      upload(new File(["Hello"], "note.txt", { type: "text/plain" })),
+    );
+
+    expect(ingest).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
   });
 });
