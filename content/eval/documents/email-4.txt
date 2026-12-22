@@ -1,0 +1,15 @@
+From: Accounts Receivable <billing@quillstone.example>
+To: WorkBot Accounts Payable <ap@workbot.example>
+Subject: Reminder: invoice QS-3307 is past due
+
+Dear Accounts Payable,
+
+This is a reminder that invoice QS-3307 for USD 2,640.00 was due on
+November 30, 2026. Our records show that it is still unpaid.
+
+Please pay the invoice, or let us know the date when we can expect payment.
+If you have already paid, please ignore this message.
+
+Regards,
+Helen Marsh
+Accounts Receivable, Quillstone Office Furniture

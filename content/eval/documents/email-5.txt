@@ -1,0 +1,13 @@
+From: Marcus Oyelaran <marcus.oyelaran@workbot.example>
+To: Ingrid Solheim <ingrid.solheim@workbot.example>
+Subject: Annual leave request, 8 to 12 February
+
+Hi Ingrid,
+
+I would like to take annual leave from Monday 8 February to Friday 12 February
+2027, five working days in total. Bea has agreed to cover my shifts that week.
+
+Could you approve this when you have a moment?
+
+Thanks,
+Marcus
