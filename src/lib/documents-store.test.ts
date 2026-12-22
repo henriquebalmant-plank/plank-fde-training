@@ -129,6 +129,17 @@ describe("saveDocument and listDocuments", () => {
     ).toEqual([{ data: "object", confidence: "object", review: "array" }]);
   });
 
+  test("give the fields in the schema's order, which jsonb loses", async () => {
+    const id = await storedRequestId();
+    await saveDocument(id, document);
+
+    const [row] = await query<{ data: object }>("select data from documents");
+    expect(Object.keys(row.data)).not.toEqual(Object.keys(invoice));
+
+    const [stored] = await listDocuments(id);
+    expect(Object.keys(stored.data)).toEqual(Object.keys(invoice));
+  });
+
   test("keep an empty review", async () => {
     const saved = await saveDocument(await storedRequestId(), {
       ...document,
