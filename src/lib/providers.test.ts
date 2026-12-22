@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import {
   anthropic,
+  costOf,
   MAX_ROUNDS,
   openai,
   openaiTool,
@@ -732,5 +733,17 @@ describe("priceOf", () => {
 
   test("is undefined for a model without a listed price", () => {
     expect(priceOf("claude-unknown")).toBeUndefined();
+  });
+});
+
+describe("costOf", () => {
+  const usage = { inputTokens: 2_000_000, outputTokens: 1_000_000 };
+
+  test("prices input and output tokens", () => {
+    expect(costOf("claude-haiku-5-5", usage)).toBeCloseTo(0.7);
+  });
+
+  test("is 0 for a model without a listed price", () => {
+    expect(costOf("claude-unknown", usage)).toBe(0);
   });
 });
