@@ -1,0 +1,19 @@
+From: Dana Whitlock <dana.whitlock@brightwater.example>
+To: WorkBot Support <support@workbot.example>
+Subject: Damaged delivery, order 58213
+
+Hello,
+
+Our order 58213 arrived this morning and 6 of the 10 display cabinets are
+damaged. The glass is broken on four of them and two have bent frames. The
+driver left before we could open the boxes.
+
+This is the second damaged delivery from you this quarter, and I am very
+unhappy about it. Our showroom opens on Friday and we can't open without
+these cabinets.
+
+Please send six replacements to arrive by Thursday, and arrange for someone to
+collect the broken ones. I have photos of all of them if you need them.
+
+Dana Whitlock
+Store manager, Brightwater Interiors

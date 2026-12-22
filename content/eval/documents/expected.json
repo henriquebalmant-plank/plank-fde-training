@@ -1,0 +1,304 @@
+{
+  "invoice-1.html": {
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Acme Supplies Co.",
+      "number": "INV-4471",
+      "date": "2026-12-01",
+      "dueDate": "2026-12-31",
+      "currency": "USD",
+      "lines": [
+        {
+          "quantity": 40,
+          "unitPrice": 18.5,
+          "amount": 740
+        },
+        {
+          "quantity": 12,
+          "unitPrice": 42.76,
+          "amount": 513.12
+        },
+        {
+          "quantity": 1,
+          "unitPrice": 180,
+          "amount": 180
+        }
+      ],
+      "subtotal": 1433.12,
+      "tax": 118.23,
+      "total": 1551.35
+    }
+  },
+  "invoice-2.html": {
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Harrow & Pike Joinery",
+      "number": "HP-2086",
+      "date": "2026-11-03",
+      "dueDate": "2026-11-17",
+      "currency": "GBP",
+      "lines": [
+        {
+          "quantity": 14,
+          "unitPrice": 62.5,
+          "amount": 875
+        },
+        {
+          "quantity": 2,
+          "unitPrice": 310,
+          "amount": 620
+        }
+      ],
+      "subtotal": 1495,
+      "tax": 299,
+      "total": 1794
+    }
+  },
+  "invoice-3.html": {
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Veldhuis Packaging",
+      "number": "2026-0193",
+      "date": "2026-10-12",
+      "dueDate": "2026-11-11",
+      "currency": "EUR",
+      "lines": [
+        {
+          "quantity": 500,
+          "unitPrice": 1.36,
+          "amount": 680
+        },
+        {
+          "quantity": 72,
+          "unitPrice": 2.15,
+          "amount": 154.8
+        },
+        {
+          "quantity": 200,
+          "unitPrice": 0.48,
+          "amount": 96
+        }
+      ],
+      "subtotal": 930.8,
+      "tax": 195.47,
+      "total": 1126.27
+    }
+  },
+  "invoice-4.html": {
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Cedar & Finch Coffee Roasters",
+      "number": "R-10583",
+      "date": "2026-11-20",
+      "currency": "USD",
+      "lines": [
+        {
+          "quantity": 6,
+          "unitPrice": 58,
+          "amount": 348
+        },
+        {
+          "quantity": 3,
+          "unitPrice": 39.6,
+          "amount": 118.8
+        }
+      ],
+      "subtotal": 466.8,
+      "tax": 28.01,
+      "total": 494.81
+    }
+  },
+  "invoice-5.html": {
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Nordlicht Messtechnik",
+      "number": "RE-2026-0778",
+      "date": "2026-11-25",
+      "dueDate": "2026-12-09",
+      "currency": "EUR",
+      "lines": [
+        {
+          "quantity": 4,
+          "unitPrice": 185,
+          "amount": 740
+        },
+        {
+          "quantity": 10,
+          "unitPrice": 12.9,
+          "amount": 129
+        },
+        {
+          "quantity": 1,
+          "unitPrice": 95,
+          "amount": 95
+        }
+      ],
+      "subtotal": 964,
+      "tax": 183.16,
+      "total": 1147.16
+    }
+  },
+  "email-1.txt": {
+    "kind": "email",
+    "fields": {
+      "from": "Dana Whitlock",
+      "subject": "Damaged delivery, order 58213",
+      "intent": "complaint",
+      "urgency": "high"
+    }
+  },
+  "email-2.txt": {
+    "kind": "email",
+    "fields": {
+      "from": "Priya Raman",
+      "subject": "FYI: car park resurfacing this weekend",
+      "intent": "information",
+      "urgency": "low"
+    }
+  },
+  "email-3.txt": {
+    "kind": "email",
+    "fields": {
+      "from": "Tomas Lindqvist",
+      "subject": "Question about bulk pricing",
+      "intent": "question",
+      "urgency": "low"
+    }
+  },
+  "email-4.txt": {
+    "kind": "email",
+    "fields": {
+      "subject": "Reminder: invoice QS-3307 is past due",
+      "intent": "reminder"
+    }
+  },
+  "email-5.txt": {
+    "kind": "email",
+    "fields": {
+      "from": "Marcus Oyelaran",
+      "subject": "Annual leave request, 8 to 12 February",
+      "intent": "request"
+    }
+  },
+  "job-1.html": {
+    "kind": "job",
+    "fields": {
+      "title": "Warehouse Associate",
+      "company": "Larkfield Logistics",
+      "location": "Dayton",
+      "salary": {
+        "min": 19.5,
+        "max": 23,
+        "currency": "USD",
+        "period": "hour"
+      },
+      "workplace": "on-site"
+    }
+  },
+  "job-2.html": {
+    "kind": "job",
+    "fields": {
+      "title": "Senior Backend Engineer",
+      "company": "Tidepool Software",
+      "location": "United States",
+      "salary": {
+        "min": 155000,
+        "max": 185000,
+        "currency": "USD",
+        "period": "year"
+      },
+      "workplace": "remote"
+    }
+  },
+  "job-3.html": {
+    "kind": "job",
+    "fields": {
+      "title": "Payroll Specialist",
+      "company": "Ashcombe Foods",
+      "location": "Leeds",
+      "salary": {
+        "min": 34000,
+        "max": 39000,
+        "currency": "GBP",
+        "period": "year"
+      },
+      "workplace": "hybrid"
+    }
+  },
+  "job-4.html": {
+    "kind": "job",
+    "fields": {
+      "title": "Customer Support Agent",
+      "company": "Pebble & Thread",
+      "location": "Canada",
+      "salary": {
+        "min": 24,
+        "max": 28,
+        "currency": "CAD",
+        "period": "hour"
+      },
+      "workplace": "remote"
+    }
+  },
+  "job-5.html": {
+    "kind": "job",
+    "fields": {
+      "title": "Laboratory Manager",
+      "company": "Fennmark Diagnostics",
+      "location": "Utrecht",
+      "salary": {
+        "min": 62000,
+        "max": 74000,
+        "currency": "EUR",
+        "period": "year"
+      },
+      "workplace": "on-site"
+    }
+  },
+  "letter-1.html": {
+    "kind": "letter",
+    "fields": {
+      "date": "2026-11-09",
+      "subject": "Renewal of your lease for Suite 300"
+    }
+  },
+  "letter-2.html": {
+    "kind": "letter",
+    "fields": {
+      "to": "WorkBot Industries",
+      "date": "2026-12-04",
+      "subject": "CL-90412",
+      "fields": [
+        {
+          "value": "CL-90412"
+        },
+        {
+          "value": "BH-556-0183"
+        }
+      ]
+    }
+  },
+  "letter-3.html": {
+    "kind": "letter",
+    "fields": {
+      "fields": [
+        {
+          "name": "Visitor name",
+          "value": "Marisol Quintero"
+        },
+        {
+          "name": "Company",
+          "value": "Tern Valley Electric"
+        },
+        {
+          "name": "Person visited",
+          "value": "Gareth Pruitt"
+        },
+        {
+          "name": "Badge number",
+          "value": "V-027"
+        }
+      ]
+    }
+  }
+}
