@@ -18,7 +18,9 @@ import { runTool } from "@/lib/tools";
  * provider's default. "small" is for background work: the provider's cheapest
  * model, whatever CHAT_MODEL says.
  */
-export function chatModel(size: "large" | "small" = "large"): LanguageModel {
+export function chatModel(
+  size: "large" | "small" = "large",
+): Exclude<LanguageModel, string> {
   const { provider, model } = config.chat;
   const pick = (models: Model[]) =>
     size === "small" ? cheapest(models).id : (model ?? models[0].id);

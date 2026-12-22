@@ -21,7 +21,8 @@ export type FunnelEvent =
   | "request_form_viewed"
   | "request_submitted"
   | "request_viewed"
-  | "request_status_changed";
+  | "request_status_changed"
+  | "request_investigated";
 
 /** Record ids and enum values only: never free text someone typed. */
 export type EventProperties = Record<string, string | number | boolean>;

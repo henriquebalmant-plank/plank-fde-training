@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { latestReport } from "@/lib/reports";
 import { createRequest, listRequests } from "@/lib/requests";
 
-import { setStatus } from "./actions";
+import { investigateRequest, setStatus } from "./actions";
 import { query } from "@/lib/db";
 
 // Keep the rest of next/cache (requests.ts uses io) and mock only refresh.
@@ -20,6 +21,12 @@ vi.mock("next/cache", async (importOriginal) => ({
 vi.mock("next/navigation", () => ({ notFound }));
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track }));
+// The agents have their own tests; here only what goes in and comes out.
+const { investigate } = vi.hoisted(() => ({ investigate: vi.fn() }));
+vi.mock("@/lib/investigate", () => ({ investigate }));
+vi.mock("@/lib/chat", () => ({
+  chatModel: (size = "default") => `${size} model`,
+}));
 
 async function storedRequestId(): Promise<string> {
   const result = await createRequest({
@@ -37,6 +44,7 @@ beforeEach(async () => {
   refresh.mockClear();
   notFound.mockClear();
   track.mockClear();
+  investigate.mockReset();
 });
 
 describe("setStatus", () => {
@@ -73,5 +81,59 @@ describe("setStatus", () => {
 
     expect(notFound).toHaveBeenCalledOnce();
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("investigateRequest", () => {
+  const findings = [
+    { fact: "A new one costs $1,200", source: "https://example.com" },
+  ];
+
+  test("files the report on the request and refreshes the page", async () => {
+    const id = await storedRequestId();
+    investigate.mockResolvedValue({
+      report: "Replace it.",
+      findings,
+      total: 0.03,
+    });
+
+    await investigateRequest(id);
+
+    const [question, models] = investigate.mock.calls[0];
+    expect(question).toContain("New laptop");
+    expect(question).toContain("My laptop no longer charges.");
+    expect(models).toEqual({
+      analyst: "default model",
+      specialist: "small model",
+    });
+    expect(await latestReport(id)).toMatchObject({
+      report: "Replace it.",
+      findings,
+      dollars: 0.03,
+    });
+    expect(track).toHaveBeenCalledExactlyOnceWith("request_investigated", {
+      requestId: id,
+      dollars: 0.03,
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  test("files nothing when the investigation fails", async () => {
+    const id = await storedRequestId();
+    investigate.mockRejectedValue(new Error("overloaded"));
+
+    await expect(investigateRequest(id)).rejects.toThrow("overloaded");
+
+    expect(await latestReport(id)).toBeUndefined();
+    expect(track).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("shows not found for an unknown id, without a run", async () => {
+    await expect(investigateRequest(crypto.randomUUID())).rejects.toThrow(
+      "NEXT_NOT_FOUND",
+    );
+
+    expect(investigate).not.toHaveBeenCalled();
   });
 });
