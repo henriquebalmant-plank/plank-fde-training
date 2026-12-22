@@ -11,7 +11,7 @@ import { Readable } from "node:stream";
 
 /** The most bytes of a body readPage reads. */
 export const MAX_BYTES = 512 * 1024;
-/** The most characters of text a page yields. */
+/** The most characters of text a page yields, unless told. */
 export const MAX_CHARS = 8_000;
 /** The most redirects readPage follows. */
 export const MAX_REDIRECTS = 5;
@@ -440,14 +440,14 @@ export function decodeEntities(text: string): string {
 }
 
 /** Trims each line, collapses runs of spaces, drops blank lines, caps length. */
-function collapse(text: string): string {
+function collapse(text: string, max = MAX_CHARS): string {
   return (
     text
       .split("\n")
       .map((line) => line.replace(/\s+/g, " ").trim())
       .filter(Boolean)
       .join("\n")
-      .slice(0, MAX_CHARS)
+      .slice(0, max)
       // Don't end on half of a surrogate pair or on whitespace.
       .replace(/[\ud800-\udbff]$/, "")
       .trimEnd()
@@ -457,9 +457,9 @@ function collapse(text: string): string {
 /**
  * Plain text of an HTML page: drops scripts, styles and tags, turns block
  * boundaries into line breaks, decodes common entities and collapses
- * whitespace. At most 8,000 characters.
+ * whitespace. At most `max` characters, 8,000 by default.
  */
-export function extractText(html: string): string {
+export function extractText(html: string, max = MAX_CHARS): string {
   const text = html
     .replace(/<!--[\s\S]*?(-->|$)/g, "")
     // An unclosed script (cut off by the byte cap) runs to the end.
@@ -471,5 +471,5 @@ export function extractText(html: string): string {
     .replace(new RegExp(`<\\/?(${BLOCK_TAGS})\\b[^<>]*>`, "gi"), "\n")
     .replace(/<\/?(td|th)\b[^<>]*>/gi, " ")
     .replace(/<[^<>]*>/g, "");
-  return collapse(decodeEntities(text));
+  return collapse(decodeEntities(text), max);
 }
