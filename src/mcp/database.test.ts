@@ -141,6 +141,7 @@ describe("database MCP server", () => {
     if (!("text" in content)) throw new Error("expected a text resource");
     expect(JSON.parse(content.text)).toEqual([
       "chunks",
+      "documents",
       "memories",
       "notes",
       "recordings",

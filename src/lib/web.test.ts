@@ -8,6 +8,7 @@ import {
   guardedFetch,
   guardedLookup,
   isBlockedAddress,
+  isPublic,
   readPage,
   type Resolve,
 } from "./web";
@@ -150,6 +151,38 @@ describe("readPage refusals", () => {
   test("says so when the URL is not a URL", async () => {
     await expect(readPage("example.com/page")).rejects.toThrow(
       "is not a valid URL",
+    );
+  });
+});
+
+describe("isPublic", () => {
+  test.each(["https://example.com/invoice", "http://93.184.215.14/"])(
+    "accepts %s",
+    async (address) => {
+      expect(await isPublic(address, publicDns)).toBe(true);
+    },
+  );
+
+  test.each([
+    "not a url",
+    "/invoice",
+    "ftp://example.com/invoice",
+    "file:///etc/passwd",
+    "http://localhost:3000/",
+    "http://127.0.0.1/",
+    "http://[::1]/",
+    "http://169.254.169.254/latest/meta-data",
+    "http://db.internal/",
+    "https://user:secret@example.com/",
+    "https://unknown.example.com/",
+  ])("refuses %s", async (address) => {
+    expect(await isPublic(address, publicDns)).toBe(false);
+  });
+
+  test("refuses a host name that resolves to a private address", async () => {
+    const { resolve } = fakeResolve({ "intranet.example.com": ["10.0.0.5"] });
+    expect(await isPublic("https://intranet.example.com/", resolve)).toBe(
+      false,
     );
   });
 });
