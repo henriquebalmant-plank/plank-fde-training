@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { readBody } from "@/lib/read-body";
+import { readBody, readBytes } from "@/lib/read-body";
 
 function post(body?: BodyInit) {
   return new Request("http://localhost", {
@@ -41,4 +41,10 @@ test("stops reading once the limit is passed", async () => {
   });
   expect(await readBody(post(stream), 10)).toBeNull();
   expect(cancel).toHaveBeenCalled();
+});
+
+test("reads bytes that aren't text", async () => {
+  const bytes = new Uint8Array([0x25, 0xff, 0x00]);
+  expect(Uint8Array.from((await readBytes(post(bytes), 3))!)).toEqual(bytes);
+  expect(await readBytes(post(bytes), 2)).toBeNull();
 });

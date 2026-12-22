@@ -193,6 +193,16 @@ export const schemas = {
 
 export type DocumentType = keyof typeof schemas;
 
+export const DOCUMENT_LABELS: Record<DocumentType, string> = {
+  invoice: "Invoice",
+  email: "Email",
+  letter: "Letter or form",
+  job: "Job posting",
+};
+
+/** The largest file accepted. Vercel stops request bodies at 4.5 MB. */
+export const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
+
 /** A document that was read: its kind, and the record of that kind. */
 export type Document = {
   [K in DocumentType]: { type: K; data: z.infer<(typeof schemas)[K]> };

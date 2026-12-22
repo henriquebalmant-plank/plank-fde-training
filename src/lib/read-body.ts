@@ -1,12 +1,12 @@
 /**
- * Reads the body as UTF-8 text, giving up (and returning null) as soon as it
- * passes `limit` bytes, so an oversized upload is never held in memory whole.
+ * Reads the body, giving up (and returning null) as soon as it passes `limit`
+ * bytes, so an oversized upload is never held in memory whole.
  */
-export async function readBody(
+export async function readBytes(
   request: Request,
   limit: number,
-): Promise<string | null> {
-  if (!request.body) return "";
+): Promise<Buffer<ArrayBuffer> | null> {
+  if (!request.body) return Buffer.alloc(0);
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -20,5 +20,13 @@ export async function readBody(
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
+}
+
+/** The body as UTF-8 text, or null when it passes `limit` bytes. */
+export async function readBody(
+  request: Request,
+  limit: number,
+): Promise<string | null> {
+  return (await readBytes(request, limit))?.toString("utf8") ?? null;
 }

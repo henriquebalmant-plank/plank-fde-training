@@ -83,6 +83,66 @@ describe("RequestDetail", () => {
     expect(section).toContain("Investigate</button>");
   });
 
+  const document = {
+    id: "1",
+    requestId: request.id,
+    type: "invoice" as const,
+    name: "invoice-1.pdf",
+    data: {
+      vendor: "Acme Supplies Co.",
+      number: "INV-4471",
+      date: "2026-12-01",
+      dueDate: "2026-12-31",
+      currency: "USD",
+      lines: [],
+      subtotal: null,
+      tax: null,
+      total: 1551.35,
+      terms: null,
+    },
+    confidence: { dueDate: 0.5, terms: 0.4 },
+    review: ["dueDate", "terms"],
+    createdAt: new Date("2026-12-22T15:00:00.000Z"),
+  };
+
+  test("shows a document's kind, date, fields and what to check", () => {
+    const html = renderToStaticMarkup(
+      <RequestDetail request={request} documents={[document]} />,
+    );
+
+    const section = html.match(
+      /<section aria-label="Documents"[^>]*>[\s\S]*?<\/section>/,
+    )?.[0];
+    expect(section).toContain("invoice-1.pdf");
+    expect(section).toContain("Invoice · Read");
+    expect(section).toContain("Dec 22, 2026");
+    expect(section).toContain("2 fields to check");
+    expect(section).toContain("Acme Supplies Co.");
+    expect(section?.match(/>Check</g)).toHaveLength(2);
+  });
+
+  test("counts one field, and says nothing when there is none to check", () => {
+    const one = renderToStaticMarkup(
+      <RequestDetail
+        request={request}
+        documents={[{ ...document, review: ["terms"] }]}
+      />,
+    );
+    expect(one).toContain("1 field to check");
+    const none = renderToStaticMarkup(
+      <RequestDetail
+        request={request}
+        documents={[{ ...document, review: [] }]}
+      />,
+    );
+    expect(none).not.toContain("to check");
+  });
+
+  test("leaves the section out of a request without documents", () => {
+    const html = renderToStaticMarkup(<RequestDetail request={request} />);
+    expect(html).not.toContain("Documents");
+  });
+
   const recording = {
     id: "1",
     requestId: request.id,

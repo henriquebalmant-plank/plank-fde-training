@@ -1,8 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
+import { FileUpload } from "@/components/file-upload";
 import { Track } from "@/lib/analytics";
+import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 
+import { submitDocument } from "./actions";
 import { RequestForm } from "./request-form";
 
 export const metadata: Metadata = {
@@ -10,7 +13,10 @@ export const metadata: Metadata = {
   description: "Ask another team for help with a new work request.",
 };
 
-// The page itself is static; only the form below is a Client Component.
+/** Seconds the page's actions may take: a document is read in two steps. */
+export const maxDuration = 120;
+
+// The page itself is static; only the upload and the form are Client Components.
 // Track reads the visitor cookie, so it waits behind Suspense and the rest
 // of the page still prerenders.
 export default function NewRequestPage() {
@@ -20,6 +26,24 @@ export default function NewRequestPage() {
       <p className="mt-2 text-muted-foreground">
         Tell us what you need and which team should pick it up.
       </p>
+      <section
+        aria-label="File it from a document"
+        className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-5 py-4"
+      >
+        <p className="flex-[1_1_220px] text-sm text-muted-foreground">
+          WorkBot reads an invoice, email, letter or job posting and files the
+          request. PDF or image, up to 4&nbsp;MB.
+        </p>
+        <FileUpload
+          action={submitDocument}
+          name="document"
+          accept=".pdf,image/png,image/jpeg,image/webp"
+          label="File it from a document"
+          busy="Reading the document…"
+          maxBytes={MAX_DOCUMENT_BYTES}
+          variant="outline"
+        />
+      </section>
       <RequestForm />
       <Suspense fallback={null}>
         <Track event="request_form_viewed" />

@@ -4,8 +4,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
+import { chatModel } from "@/lib/chat";
+import { fromUpload, ingest } from "@/lib/documents-store";
 import type { NewRequestInput } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
+
+// Public by design until sign-in exists (WB-21): anyone can file a request,
+// and filing one from a document spends on the Anthropic key. The file's size
+// and the output limits bound what one document can cost.
 
 type Field = keyof NewRequestInput;
 
@@ -53,4 +59,28 @@ export async function submitRequest(
 
   // redirect throws, so nothing after it runs.
   redirect("/requests");
+}
+
+/** Files a request from an uploaded document, then opens that request. */
+export async function submitDocument(formData: FormData): Promise<void> {
+  const upload = await fromUpload(formData.get("document"));
+  // The page checks the size and offers only these types, so leave it as is.
+  if ("refused" in upload) return;
+
+  const { request, document } = await ingest(
+    upload.source,
+    upload.name,
+    chatModel("small"),
+  );
+  await track("request_submitted", {
+    requestId: request.id,
+    team: request.team,
+    priority: request.priority,
+    channel: "document",
+    document: document.type,
+    toReview: document.review.length,
+  });
+
+  // redirect throws, so nothing after it runs.
+  redirect(`/requests/${request.id}`);
 }

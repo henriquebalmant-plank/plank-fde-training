@@ -170,6 +170,23 @@ async function checkUrl(url: URL, resolve: Resolve): Promise<void> {
   }
 }
 
+/**
+ * Whether an address is an http(s) URL on a public host. fetchPage checks
+ * again on every hop; this only tells a caller early.
+ */
+export async function isPublic(
+  address: string,
+  resolve: Resolve = resolveAll,
+): Promise<boolean> {
+  if (!URL.canParse(address)) return false;
+  try {
+    await checkUrl(new URL(address), resolve);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // --- Connecting ---------------------------------------------------------------
 
 type DnsLookup = (

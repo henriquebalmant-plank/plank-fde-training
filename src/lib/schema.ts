@@ -77,4 +77,17 @@ export const SCHEMA: readonly string[] = [
     summary text not null,
     created_at timestamptz not null default now()
   )`,
+  // Documents read into records (src/lib/documents-store.ts). Only the record
+  // is kept, not the file. confidence holds the model's score for each field
+  // of data, and review the names of the fields to check.
+  `create table if not exists documents (
+    id bigint generated always as identity primary key,
+    request_id uuid not null references requests (id) on delete cascade,
+    type text not null,
+    name text not null,
+    data jsonb not null,
+    confidence jsonb not null,
+    review jsonb not null,
+    created_at timestamptz not null default now()
+  )`,
 ];
