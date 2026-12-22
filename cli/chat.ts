@@ -22,7 +22,12 @@ import {
 } from "../src/lib/providers";
 import type { KnowledgeOptions } from "../src/lib/knowledge-tools";
 import { voyage } from "../src/lib/embeddings";
-import { investigate, type Entry, type Models } from "../src/lib/investigate";
+import {
+  investigate,
+  type Entry,
+  type Investigation,
+  type Models,
+} from "../src/lib/investigate";
 import { policySource } from "../src/lib/policy-files";
 import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
@@ -40,7 +45,7 @@ const HELP = `Commands:
                              BRAVE_SEARCH_KEY), citing sources
   /investigate <question>    let an analyst look into it with a knowledge and
                              a web specialist: it shows each step, then
-                             reports with sources
+                             reports with sources and the cost by agent
   /system [text]             show the system prompt, or replace it
   /cost                      tokens and dollars so far
   /help                      this list
@@ -115,10 +120,16 @@ function dim(text: string): string {
 
 /** One dimmed line per tool call: its name and input, and whether it failed. */
 function formatCall(call: ToolCall): string {
-  const input = JSON.stringify(call.input) ?? "";
-  const chars = Array.from(input);
-  const shown = chars.length > 160 ? `${chars.slice(0, 159).join("")}…` : input;
-  return dim(`${call.name} ${shown}${call.failed ? " (failed)" : ""}`);
+  const input = shorten(JSON.stringify(call.input) ?? "");
+  return dim(`${call.name} ${input}${call.failed ? " (failed)" : ""}`);
+}
+
+/** At most 160 characters, on one line. */
+function shorten(text: string): string {
+  const chars = Array.from(text.replace(/\s+/g, " ").trim());
+  return chars.length > 160
+    ? `${chars.slice(0, 159).join("")}…`
+    : chars.join("");
 }
 
 /**
@@ -185,17 +196,29 @@ function agentModels(session: Session): Models {
   return { analyst: create(session.model), specialist: create(small) };
 }
 
-/** An entry of the investigation's log as one or more dimmed lines. */
+const usd = (dollars: number) => `$${dollars.toFixed(4)}`;
+
+/** An entry of the investigation's log as one dimmed line. */
 function formatEntry(entry: Entry): string {
-  const { agent } = entry;
+  const clock = entry.at.toLocaleTimeString("en-GB");
+  const start = dim(`${clock} ${entry.agent.padEnd(9)} `);
   switch (entry.kind) {
     case "thought":
-      return dim(`${agent}: ${entry.text}`);
+      return start + dim(`· ${shorten(entry.text)}`);
     case "tool":
-      return `${dim(`${agent}: `)}${formatCall(entry)}`;
-    case "done":
-      return dim(`${agent}: ended (${entry.outcome})`);
+      return start + dim("⚙ ") + formatCall(entry);
+    case "done": {
+      const { outcome, steps, dollars } = entry;
+      const count = `${steps} ${steps === 1 ? "step" : "steps"}`;
+      return start + dim(`✓ ${outcome}, ${count}, ${usd(dollars)}`);
+    }
   }
+}
+
+/** The last line of /investigate: dollars by agent, then the total. */
+function formatAgentCost({ cost, total }: Investigation): string {
+  const agents = Object.entries(cost).map(([name, d]) => `${name} ${usd(d)}`);
+  return dim(`Cost: ${agents.join(", ")}, total ${usd(total)}`);
 }
 
 /**
@@ -210,7 +233,7 @@ async function runInvestigation(
   out: ReturnType<typeof output>,
 ): Promise<void> {
   if (!question) throw new Error("Usage: /investigate <question>");
-  const { report } = await investigate(question, agentModels(session), {
+  const investigation = await investigate(question, agentModels(session), {
     knowledge,
     braveKey: process.env.BRAVE_SEARCH_KEY,
     on: {
@@ -218,7 +241,9 @@ async function runInvestigation(
       spend: (model, usage) => session.record(model, usage),
     },
   });
+  const { report } = investigation;
   out.text(report);
+  out.line(`\n${formatAgentCost(investigation)}`);
   session.history.push(
     { role: "user", content: question },
     { role: "assistant", content: report },

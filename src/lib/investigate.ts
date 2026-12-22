@@ -38,7 +38,13 @@ export type Entry = { at: Date; agent: Agent } & (
       result: string;
       failed: boolean;
     }
-  | { kind: "done"; outcome: Stopped; steps: number; dollars: number }
+  | {
+      kind: "done";
+      outcome: Stopped;
+      steps: number;
+      /** The run's model calls, those of its browser included. */
+      dollars: number;
+    }
 );
 
 export type Models = {
@@ -75,7 +81,7 @@ export type Investigation = {
    * specialist's entries come before the analyst's call that ran it.
    */
   log: Entry[];
-  /** Dollars. */
+  /** Dollars, at listed prices; a model without one costs 0. */
   cost: Record<Agent, number>;
   total: number;
 };
@@ -117,8 +123,12 @@ export async function investigate(
     spend: spend(agent),
   });
 
-  function recordDone(agent: Agent, result: AgentResult) {
-    const { stopped: outcome, steps, dollars } = result;
+  /** What browse_site spent, which its caller's own run doesn't count. */
+  let browsing = 0;
+
+  function recordDone(agent: Agent, result: AgentResult, browsed = 0) {
+    const { stopped: outcome, steps } = result;
+    const dollars = result.dollars + browsed;
     record({ at: new Date(), agent, kind: "done", outcome, steps, dollars });
   }
 
@@ -139,6 +149,7 @@ export async function investigate(
   ): Tool {
     async function work(question: string): Promise<string> {
       const saved = findings.length;
+      const browsedBefore = browsing;
       const result = await runAgent({
         model: models.specialist,
         system,
@@ -155,7 +166,7 @@ export async function investigate(
       if (answer) {
         record({ at: new Date(), agent, kind: "thought", text: answer });
       }
-      recordDone(agent, result);
+      recordDone(agent, result, browsing - browsedBefore);
       if (answer) return answer;
 
       const why =
@@ -206,7 +217,12 @@ export async function investigate(
       browseSiteTool({
         model: models.specialist,
         browser,
-        on: { spend: spend("web") },
+        on: {
+          spend(model, usage) {
+            browsing += costOf(model, usage);
+            spend("web")(model, usage);
+          },
+        },
       }),
       ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
     ],

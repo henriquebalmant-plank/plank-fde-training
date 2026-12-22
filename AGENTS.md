@@ -16,7 +16,7 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 | `pnpm chat`      | Chat with WorkBot in the terminal; `/help` lists its commands                 |
 | `pnpm explain` | Answer a customer's question from the policies with three agents: `pnpm explain '<question>'`. Runs on Haiku with this machine's Claude Code sign-in |
 | `pnpm knowledge:index` | Rebuild the knowledge base's search index in the database. Run it after editing `content/knowledge/`; stop `pnpm dev` first when `DATABASE_URL` is unset |
-| `pnpm compare:retrieval` | Answer 10 questions from the 5 best sections and with the investigation agent, with tokens. Costs a few cents; the marks are in `docs/retrieval-comparison.md` |
+| `pnpm compare:retrieval` | Answer 10 questions from the 5 best sections and with the research analyst, with tokens and dollars for both. Costs a few cents; the marks are in `docs/retrieval-comparison.md` |
 | `pnpm scrape <url> [--pages n]` | Print the suppliers on a web page as JSON. Each page is one Haiku call, under a cent |
 | `pnpm browse --start <url> "<task>"` | Do a task in the installed Chrome from screenshots. Each step is one Haiku call with an image, 20 steps at most |
 | `pnpm build`     | Production build                                                              |
