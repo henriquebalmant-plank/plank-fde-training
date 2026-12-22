@@ -184,6 +184,7 @@ describe("guardrail", () => {
     "Refunds go up to $200.",
     "- Refunds go up to $200 []",
     "- The [refunds policy] sets a limit of $200",
+    "The documents do not allow refunds above $200",
   ])("blocks %j", async (text) => {
     expect(await check("researcher", text)).toMatchObject({
       decision: "block",
@@ -206,6 +207,21 @@ describe("guardrail", () => {
         "agentId: a1b2 (use SendMessage to continue this agent)",
       ),
     ).toEqual({});
+  });
+
+  // Word for word from live runs on claude-haiku-5-5, which these lines blocked.
+  test.each([
+    "The documents do not say why your refund was $200 instead of $250, and they do not include your order or refund record.",
+    "The documents have no rule that explains a $200 refund on a $250 payment. The rules below may bear on it, but this does not show that the $200 figure comes from any of them.",
+    "The documents don't hold this customer's order or refund record, so they can't say which deduction applied. The rules that bear on a $200 versus $250 difference are below.",
+  ])("passes the researcher's not-found statement %j", async (statement) => {
+    const fact =
+      "- Up to $200 per refund can be issued without approval [policies/refunds#Approval limits]";
+    expect(await check("researcher", `${statement}\n\n${fact}`)).toEqual({});
+    // The statement doesn't let an unsourced fact through with it.
+    expect(
+      await check("researcher", `${statement}\n\nFinance approves it.`),
+    ).toMatchObject({ decision: "block" });
   });
 
   test.each(["REVISE", "REVISE\nThe amount is wrong.", "**REVISE**: be exact"])(

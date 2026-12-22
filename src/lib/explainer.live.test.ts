@@ -24,7 +24,7 @@ test("the agents explain the $200 refund limit to the customer", async () => {
     }
   };
   const { approved, reply, trace, cost, turns } = await explain(
-    "Why was my refund only $200 when I paid $250?",
+    "Can support refund my $250 order right away, or does someone need to approve it?",
     {
       trace: ({ ms, agent, action }) => console.log(ms, agent, action),
       text: (text) => console.log(text),
@@ -41,8 +41,8 @@ test("the agents explain the $200 refund limit to the customer", async () => {
   expect(actions.indexOf("asks writer")).toBeLessThan(
     actions.lastIndexOf("asks editor"),
   );
+  // The question doesn't name the $200 limit, so it comes from the policy.
   expect(reply).toContain("200");
-  // The question names $200 too, so check for the rule itself.
   expect(reply).toMatch(/approv/i);
 
   // Only the researcher has tools of its own, and nothing left Haiku.

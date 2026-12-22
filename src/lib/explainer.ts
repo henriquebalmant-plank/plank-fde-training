@@ -325,9 +325,17 @@ function block(reason: string) {
 }
 
 /**
+ * "Not found: ...", or the same in the researcher's own words: "The documents
+ * do not say why ...". The verbs are about what the documents hold, so "The
+ * documents do not allow refunds" still counts as a fact.
+ */
+const NOT_FOUND =
+  /^[-*_\s]*(?:not found:|the (?:documents?|knowledge base) (?:(?:do|does) not|don['’]t|doesn['’]t) (?:say|state|mention|explain|specify|give|list|cover|hold|have|contain|include)\b|the (?:documents?|knowledge base) (?:have|has|hold|holds|contain|contains) no\b)/i;
+
+/**
  * The lines that state a fact but don't end with a [source]. Every line counts
- * as a fact except headings, rules, lead-ins that end with a colon and the
- * researcher's "Not found:" lines.
+ * as a fact except headings, rules, lead-ins that end with a colon and lines
+ * that open by saying what the documents lack, which have no source to name.
  */
 function unsourcedFacts(text: string): string[] {
   return text
@@ -338,7 +346,7 @@ function unsourcedFacts(text: string): string[] {
         /[\p{L}\p{N}]/u.test(line) &&
         !line.startsWith("#") &&
         !/:[*_]*$/.test(line) &&
-        !/^[-*\s]*not found:/i.test(line) &&
+        !NOT_FOUND.test(line) &&
         !/\[[^[\]]*[\p{L}\p{N}][^[\]]*\][.*_]*$/u.test(line),
     );
 }
