@@ -14,6 +14,7 @@
     "extract": "node --env-file-if-exists=.env.local --import tsx cli/extract.ts",
     "browse": "node --env-file-if-exists=.env.local --import tsx cli/browse.ts",
     "video": "node --env-file-if-exists=.env.local --import tsx cli/video.ts",
+    "extract:eval": "node --env-file-if-exists=.env.local --import tsx cli/extract-eval.ts",
     "lint": "eslint --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
