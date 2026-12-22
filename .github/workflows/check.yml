@@ -33,4 +33,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The video tests draw recordings with ffmpeg and read them back.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - run: pnpm run check

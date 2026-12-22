@@ -12,6 +12,7 @@
     "compare:retrieval": "node --env-file-if-exists=.env.local --import tsx cli/compare-retrieval.ts",
     "scrape": "node --env-file-if-exists=.env.local --import tsx cli/scrape.ts",
     "browse": "node --env-file-if-exists=.env.local --import tsx cli/browse.ts",
+    "video": "node --env-file-if-exists=.env.local --import tsx cli/video.ts",
     "lint": "eslint --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
