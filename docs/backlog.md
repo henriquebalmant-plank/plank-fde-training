@@ -88,6 +88,12 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-85  | Verify the research analyst and update the backlog      | XS   | 15  | Done    |
 | WB-86  | Make the explainer live test pass reliably              | S    | 15  | Done    |
 | WB-87  | Load the browser only when a run opens one              | XS   | 15  | Done    |
+| WB-88  | The call as a state machine                             | S    | 16  | Done    |
+| WB-89  | Answer a voice turn and file the request                | M    | 16  | Done    |
+| WB-90  | Talk to WorkBot on the voice page                       | L    | 16  | Done    |
+| WB-91  | Read a recording frame by frame                         | M    | 16  | Done    |
+| WB-92  | Attach a recording to a request                         | M    | 16  | Done    |
+| WB-93  | Verify voice and video and update the backlog           | XS   | 16  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -612,6 +618,42 @@ Raised in review of #68 to #72 (WB-40 to WB-44).
 
 Raised in the production check for WB-85: after WB-84, every request page on production stayed on "Loading request…".
 
+### WB-88: The call as a state machine
+
+- `next(voice, event)` in `src/lib/voice-model.ts` holds the call's states and rules, with no browser objects.
+- Words heard while WorkBot speaks return the call to listening; words heard while it is idle or thinking are ignored.
+- 3 offline tests cover a full turn, an interruption and ignored events.
+
+### WB-89: Answer a voice turn and file the request
+
+- `voiceTurn` asks the small model for the next line and files the caller's words through `intake` once it knows enough.
+- `POST /api/voice` takes `{ turns }`, with limits on the body, the number of turns and their length.
+- The live test files an open, high-priority request that names the printer.
+
+### WB-90: Talk to WorkBot on the voice page
+
+- `/voice` listens and speaks with the browser's own speech services, behind a `Listener` and a `Speaker`.
+- A cut-in stops WorkBot's line, and the call ends after the filing line with a card linking to the request.
+- Without speech services, or with the microphone refused, the same call works by typing.
+
+### WB-91: Read a recording frame by frame
+
+- `pnpm video <file> [--every n] [--ask "<question>"]` prints a timeline and an answer with its time.
+- Frames come from ffmpeg, one every 2 seconds, at most 90 and at most 1024 pixels wide. CI installs ffmpeg.
+- The live test reads 3 labelled scenes.
+
+### WB-92: Attach a recording to a request
+
+- The request page shows each recording's length and timeline, and answers questions from the stored frame notes.
+- Uploads go up to 50 MB and are offered only on your machine: Vercel stops request bodies at 4.5 MB and has no ffmpeg.
+- The video itself is not kept.
+
+### WB-93: Verify voice and video and update the backlog
+
+- On `main`, a typed call files a request, `pnpm video` answers a question, and a recording over 10 MB gets its timeline. Both live tests pass.
+- On production, `/voice` loads and a request page shows its Recordings section without the upload.
+- The backlog lists WB-88 to WB-93.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -625,6 +667,7 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - `/chat` and `POST /api/chat` require a signed-in user and are rate-limited: until then anyone can spend the Anthropic key, up to its spend limit, and write to `notes` through `save_note`.
 - `/dashboards` and `POST /api/generate` require a signed-in user and are rate-limited, because they spend the same key.
 - `POST /api/intake` requires a signed-in user and is rate-limited, because it creates requests and spends the Anthropic key.
+- `/voice` and `POST /api/voice` require a signed-in user and are rate-limited, for the same reasons.
 - The request page's Investigate button requires a signed-in user and is rate-limited, because each run spends the Anthropic key, up to $0.50.
 
 Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8, 9, 12 and 15; WorkBot has no sign-in yet.
