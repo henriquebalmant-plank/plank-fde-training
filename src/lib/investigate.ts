@@ -17,6 +17,7 @@ import {
 import { knowledgeTools, type KnowledgeOptions } from "./knowledge-tools";
 import { costOf, type Usage } from "./providers";
 import { tool, type Tool } from "./tool";
+import { browseSiteTool, type BrowserFactory } from "./tools/browse-site";
 import { readUrlTool, webSearchTool } from "./tools/web";
 
 export type Agent = "analyst" | "knowledge" | "web";
@@ -48,6 +49,8 @@ export type Models = {
 export type InvestigateOptions = {
   /** For find, ls, cat and grep; every section unless it names some. */
   knowledge: KnowledgeOptions;
+  /** For browse_site; Chrome, on public addresses only, by default. */
+  browser?: BrowserFactory;
   /** web_search is offered only when this is set. */
   braveKey?: string;
   /** For the Brave Search request, in tests. */
@@ -86,7 +89,7 @@ export async function investigate(
   models: Models,
   options: InvestigateOptions,
 ): Promise<Investigation> {
-  const { knowledge, braveKey, fetch, on } = options;
+  const { knowledge, browser, braveKey, fetch, on } = options;
   const limits = { ...ANALYST_LIMITS, ...options.limits };
   const end = performance.now() + limits.ms;
 
@@ -200,6 +203,11 @@ export async function investigate(
     [
       // read_url uses its own guarded connection, never options.fetch.
       readUrlTool(),
+      browseSiteTool({
+        model: models.specialist,
+        browser,
+        on: { spend: spend("web") },
+      }),
       ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
     ],
   );
@@ -286,7 +294,7 @@ Work in this order:
     search
       ? "Read the page the question names with read_url. If it names none, or the page doesn't help, find another with web_search and read that."
       : "Read the page the question names with read_url. You have no web search: if it names none, say so instead of guessing an address."
-  }
+  } Use browse_site only when the answer needs clicking, typing or JavaScript, or when read_url gives no useful text.
 2. Save each fact that helps answer the question with save_finding, one fact per call, with the page's URL as its source. Skip facts already listed under "Known so far".
 3. Answer in a few sentences of plain text, with the URL behind each fact. Say what you could not find.
 

@@ -7,6 +7,7 @@ import {
   type Entry,
   type InvestigateOptions,
 } from "./investigate";
+import type { BrowserFactory } from "./tools/browse-site";
 
 type Reply = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 
@@ -222,6 +223,51 @@ describe("investigate", () => {
         ],
       },
     ]);
+  });
+
+  test("the web specialist browses a site, and its bill counts the browser's calls", async () => {
+    const closed = vi.fn(async () => {});
+    const act = async () => {};
+    const browser = vi.fn<BrowserFactory>(async () => ({
+      goto: act,
+      screenshot: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      click: act,
+      type: act,
+      press: act,
+      scroll: act,
+      wait: act,
+      url: () => "https://example.com/",
+      close: closed,
+    }));
+    const { result, specialist } = await run(
+      [askWeb, write],
+      [
+        call("browse_site", { url: "https://example.com", task: "Read it." }),
+        // The browser agent's one step, on the same small model.
+        answer(
+          JSON.stringify({ type: "done", why: "Read", result: "A demo." }),
+        ),
+        answer("It is a demo (https://example.com)."),
+      ],
+      { browser },
+    );
+    expect(offered(specialist)).toEqual([
+      "browse_site",
+      "read_url",
+      "save_finding",
+    ]);
+    expect(browser).toHaveBeenCalledExactlyOnceWith("https://example.com");
+    expect(closed).toHaveBeenCalledOnce();
+    expect(result.log[0]).toMatchObject({
+      agent: "web",
+      name: "browse_site",
+      result: "A demo.",
+    });
+    expect(result.cost).toEqual({
+      analyst: dollars(2),
+      knowledge: 0,
+      web: dollars(3),
+    });
   });
 
   test("web_search needs a Brave key, and uses the given fetch", async () => {
