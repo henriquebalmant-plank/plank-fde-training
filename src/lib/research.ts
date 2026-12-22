@@ -12,7 +12,8 @@ import { z } from "zod";
 
 import type { PolicySource } from "./policy-files";
 import type { Completion, Provider, Usage } from "./providers";
-import { readPage, searchWeb, untrusted } from "./tools/web";
+import { searchWeb, untrusted } from "./tools/web";
+import { readPage } from "./web";
 
 export type { PolicySource } from "./policy-files";
 
