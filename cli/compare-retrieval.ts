@@ -1,6 +1,6 @@
 // Answers 10 questions twice, from the 5 best sections in a single call and
-// with the investigation agent, and prints both with their tokens. Run it with
-// `pnpm compare:retrieval`, which is:
+// with the research analyst, and prints both with their tokens and dollars.
+// Run it with `pnpm compare:retrieval`, which is:
 //   node --env-file-if-exists=.env.local --import tsx cli/compare-retrieval.ts
 // The marks are kept by hand in docs/retrieval-comparison.md.
 //
@@ -12,7 +12,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { voyage } from "../src/lib/embeddings";
 import { investigate } from "../src/lib/investigate";
 import { indexKnowledge } from "../src/lib/knowledge";
-import { priceOf, type Usage } from "../src/lib/providers";
+import { costOf, type Usage } from "../src/lib/providers";
 import { topFive } from "../src/lib/top-five";
 import { query } from "./db";
 import { QUESTIONS } from "./retrieval-questions";
@@ -41,15 +41,13 @@ function add(total: Usage, usage: Usage) {
   total.outputTokens += usage.outputTokens;
 }
 
-function format({ inputTokens, outputTokens }: Usage): string {
-  const price = priceOf(MODEL)!;
-  const dollars =
-    (inputTokens * price.inputPrice + outputTokens * price.outputPrice) /
-    1_000_000;
-  const [input, output] = [inputTokens, outputTokens].map((n) =>
+const dollars = (usage: Usage) => `$${costOf(MODEL, usage).toFixed(4)}`;
+
+function format(usage: Usage): string {
+  const [input, output] = [usage.inputTokens, usage.outputTokens].map((n) =>
     n.toLocaleString("en-US"),
   );
-  return `${input} tokens in, ${output} out, $${dollars.toFixed(4)}`;
+  return `${input} tokens in, ${output} out, ${dollars(usage)}`;
 }
 
 function print(name: string, { answer, usage, note }: Run) {
@@ -104,7 +102,10 @@ async function main() {
     console.log(`\n=== ${i + 1}. ${question}`);
     console.log(`Expected: ${expected}\nSources: ${sources.join(", ")}`);
     print("Top 5", top);
-    print("Agent", agent);
+    print("Analyst", agent);
+    console.log(
+      `\nCost: top 5 ${dollars(top.usage)}, analyst ${dollars(agent.usage)}`,
+    );
     add(totals.top, top.usage);
     add(totals.agent, agent.usage);
     failed += Number(top.failed) + Number(agent.failed);
@@ -114,10 +115,10 @@ async function main() {
     inputTokens + outputTokens;
   console.log(`\n=== Totals on ${MODEL}`);
   console.log(`Top 5: ${format(totals.top)}`);
-  console.log(`Agent: ${format(totals.agent)}`);
+  console.log(`Analyst: ${format(totals.agent)}`);
   if (sum(totals.top) > 0) {
     const ratio = sum(totals.agent) / sum(totals.top);
-    console.log(`The agent used ${ratio.toFixed(1)} times the tokens.`);
+    console.log(`The analyst used ${ratio.toFixed(1)} times the tokens.`);
   }
   if (failed > 0) {
     console.log(`${failed} runs failed.`);
