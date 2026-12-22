@@ -75,6 +75,12 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-71  | Move the agents to the knowledge tools                  | M    | 13  | Done    |
 | WB-72  | Compare top-5 retrieval with the agent                  | M    | 13  | Done    |
 | WB-73  | Verify agentic retrieval and update the backlog         | XS   | 13  | Done    |
+| WB-74  | Add the scraping and browser packages                   | XS   | 14  | Done    |
+| WB-76  | Extract records with a schema                           | M    | 14  | Done    |
+| WB-77  | Try the scraper on real pages                           | S    | 14  | Done    |
+| WB-78  | A browser kept in bounds                                | M    | 14  | Done    |
+| WB-79  | The screenshot loop                                     | M    | 14  | Done    |
+| WB-80  | Verify scraping and browser use and update the backlog  | XS   | 14  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -519,6 +525,40 @@ Raised in review of #68 to #72 (WB-40 to WB-44).
 
 - The web chat, the terminal and both agents answer from the knowledge base on `main`, and production is healthy.
 - The backlog lists WB-66 to WB-73.
+
+### WB-74: Add the scraping and browser packages
+
+- `cheerio` and `playwright-core` are dependencies; nothing else changed.
+
+### WB-76: Extract records with a schema
+
+- `fetchPage` in `src/lib/web.ts` keeps `readPage`'s guards and returns the HTML and the final address.
+- `nextLink` finds `rel="next"` and the link texts next, more, older, > and », resolved against the page.
+- `scrape` sends each page as text cut to 12,000 characters, validates the records with Zod and follows next links up to `pages`.
+- `pnpm scrape <url>` prints 1 record for a supplier page and 1 per supplier on a listing, with null for what a page doesn't state.
+- Offline tests cover each link shape, several pages and a 404.
+
+### WB-77: Try the scraper on real pages
+
+- The live test finds more than 30 Hacker News stories across 2 pages.
+- A single supplier, a listing and a page drawn with JavaScript were tried; the JavaScript page gives no record, because its HTML states none.
+
+### WB-78: A browser kept in bounds
+
+- `chromeBrowser` drives the installed Chrome at 1024 by 768, with service workers blocked and dialogs dismissed.
+- Every request passes `bounds(start)`, which allows only the start site and public addresses.
+- Offline tests cover a portal address, a private address and a local file; the live test shows a request to 127.0.0.1 blocked.
+
+### WB-79: The screenshot loop
+
+- `browse` sends one screenshot per step and runs one action, each with a reason; it ends on done, give_up or "Stopped after N steps".
+- `pnpm browse` on `src/lib/fixtures/legacy-portal.html` reports "Paid on 2026-09-10 by ACH, reference FS-88213."
+- Offline tests cover a run to done, a give_up and the step limit; the live test passes.
+
+### WB-80: Verify scraping and browser use and update the backlog
+
+- `pnpm scrape` and `pnpm browse` work on `main`, and the 3 live tests pass.
+- The backlog lists WB-74 and WB-76 to WB-80.
 
 ### WB-21: Require sign-in for the admin console
 
