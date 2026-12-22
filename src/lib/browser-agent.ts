@@ -7,7 +7,6 @@ import {
   Output,
   type LanguageModel,
 } from "ai";
-import { chromium } from "playwright-core";
 import { z } from "zod";
 import { boundedProxy } from "./browser-proxy";
 import type { Usage } from "./providers";
@@ -72,6 +71,10 @@ export function bounds(start: string): (request: string) => boolean {
  * each host name resolves to.
  */
 export async function chromeBrowser(start: string): Promise<Browser> {
+  // Loaded here, not at the top: every page whose actions reach this module
+  // would load playwright-core with it, and on Vercel that keeps the request
+  // page from rendering (WB-87).
+  const { chromium } = await import("playwright-core");
   const allowed = bounds(start);
   const proxy = await boundedProxy(start, allowed);
   const chrome = await chromium
