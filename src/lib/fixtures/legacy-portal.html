@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- An old-style invoice portal for the browser agent (src/lib/browser-agent.ts). No network. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Vendor Payment Inquiry</title>
+    <style>
+      body {
+        margin: 0;
+        background: #d4d0c8;
+        font:
+          14px Verdana,
+          sans-serif;
+      }
+      h1 {
+        margin: 0;
+        padding: 10px 16px;
+        background: #003366;
+        color: #fff;
+        font-size: 18px;
+      }
+      table {
+        margin: 24px 16px;
+        border: 2px groove #fff;
+      }
+      td {
+        padding: 10px;
+      }
+      #result {
+        width: 560px;
+        height: 60px;
+        background: #fff;
+        border: 2px inset #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Vendor Payment Inquiry System v2.3</h1>
+    <form id="lookup">
+      <table>
+        <tr>
+          <td><label for="invoice">Invoice number:</label></td>
+          <td>
+            <input id="invoice" size="24" autocomplete="off" />
+            <button type="submit">Look up</button>
+          </td>
+        </tr>
+        <tr>
+          <td>Payment status:</td>
+          <td id="result">Enter an invoice number.</td>
+        </tr>
+      </table>
+    </form>
+    <script>
+      var STATUS = {
+        "INV-4410": "Scheduled for 2026-10-01 by check.",
+        "INV-4411": "Paid on 2026-09-10 by ACH, reference FS-88213.",
+        "INV-4412": "On hold: purchase order number missing.",
+      };
+      document.getElementById("lookup").onsubmit = function () {
+        var number = document.getElementById("invoice").value;
+        document.getElementById("result").textContent =
+          STATUS[number.trim().toUpperCase()] || "No record found.";
+        return false;
+      };
+    </script>
+  </body>
+</html>
