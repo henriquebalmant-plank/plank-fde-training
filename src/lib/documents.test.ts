@@ -1,7 +1,8 @@
+import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, test } from "vitest";
 
 import { schemas, type Document } from "./document-model";
-import { toRequest } from "./documents";
+import { classify, toRequest } from "./documents";
 import { NewRequestSchema } from "./request-model";
 
 type Data<T extends Document["type"]> = Extract<Document, { type: T }>["data"];
@@ -200,5 +201,52 @@ describe("schemas", () => {
     expect(result.error?.issues).toMatchObject([
       { path: ["date"], message: expect.stringContaining("YYYY-MM-DD") },
     ]);
+  });
+});
+
+describe("classify", () => {
+  /** A model that names this kind. */
+  const naming = (type: string) =>
+    new MockLanguageModelV4({
+      doGenerate: {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              data: { type },
+              confidence: [{ field: "type", score: 0.9 }],
+            }),
+          },
+        ],
+        finishReason: { unified: "stop", raw: undefined },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 },
+        },
+        warnings: [],
+      },
+    });
+  const source = { kind: "text", text: "We are hiring" } as const;
+
+  test.each(Object.keys(schemas))("returns %s", async (kind) => {
+    expect(await classify(source, naming(kind))).toBe(kind);
+  });
+
+  test("sends the document and asks for one of the 4 kinds", async () => {
+    const model = naming("job");
+    await classify(source, model);
+    const [{ prompt, responseFormat }] = model.doGenerateCalls;
+    expect(prompt[1].content).toMatchObject([
+      { type: "text", text: "We are hiring" },
+    ]);
+    expect(JSON.stringify(responseFormat)).toContain(
+      JSON.stringify(Object.keys(schemas)),
+    );
+  });
+
+  test("throws on a kind it doesn't know", async () => {
+    await expect(classify(source, naming("poem"))).rejects.toThrow(
+      "did not match schema",
+    );
   });
 });
