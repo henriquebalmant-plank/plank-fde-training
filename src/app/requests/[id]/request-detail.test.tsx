@@ -9,6 +9,8 @@ import { RequestDetail } from "./request-detail";
 vi.mock("./actions", () => ({
   setStatus: vi.fn(),
   investigateRequest: vi.fn(),
+  attachRecording: vi.fn(),
+  askAboutRecording: vi.fn(),
 }));
 
 const request: WorkRequest = {
@@ -80,7 +82,50 @@ describe("RequestDetail", () => {
     expect(section).toContain("policies/equipment#Laptops");
     expect(section).toContain("Investigate</button>");
   });
+
+  const recording = {
+    id: "1",
+    requestId: request.id,
+    name: "station-4-printer.mp4",
+    seconds: 42.3,
+    scenes: [{ at: 0, text: "A printer" }],
+    summary: "0:00-0:12: A label printer.\n0:12-0:42: Blank labels.",
+    createdAt: new Date("2026-12-22T15:00:00.000Z"),
+  };
+
+  test("shows each recording's length, date, timeline and question box", () => {
+    const html = renderToStaticMarkup(
+      <RequestDetail request={request} recordings={[recording]} />,
+    );
+
+    const section = recordingsSection(html);
+    expect(section).toContain("station-4-printer.mp4");
+    expect(section).toContain("0:42 · Read");
+    expect(section).toContain("Dec 22, 2026");
+    expect(section).toMatch(
+      /0:00–0:12[\s\S]*A label printer\.[\s\S]*0:12–0:42[\s\S]*Blank labels\./,
+    );
+    expect(section).toContain("Ask about this recording");
+    expect(section).not.toContain("Attach a recording");
+  });
+
+  test("offers the upload only when the server can read one", () => {
+    const html = renderToStaticMarkup(
+      <RequestDetail request={request} canAttach />,
+    );
+
+    const section = recordingsSection(html);
+    expect(section).toContain("No recordings yet.");
+    expect(section).toContain("Attach a recording</button>");
+    expect(section).toContain('accept="video/*"');
+  });
 });
+
+function recordingsSection(html: string): string | undefined {
+  return html.match(
+    /<section aria-label="Recordings"[^>]*>[\s\S]*?<\/section>/,
+  )?.[0];
+}
 
 function researchSection(html: string): string | undefined {
   return html.match(

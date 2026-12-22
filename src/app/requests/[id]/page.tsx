@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 
 import { buttonVariants } from "@/components/ui/button";
 import { Track } from "@/lib/analytics";
+import { config } from "@/lib/config";
+import { listRecordings } from "@/lib/recordings";
 import { latestReport } from "@/lib/reports";
 import { getRequest } from "@/lib/requests";
 
@@ -15,7 +17,7 @@ export const metadata: Metadata = {
   description: "A work request filed in WorkBot.",
 };
 
-/** Seconds the page's actions may take: an investigation runs for minutes. */
+/** Seconds the page's actions may take: some run for minutes. */
 export const maxDuration = 300;
 
 // The back link is in the static shell. The id and the request are read per
@@ -44,14 +46,21 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 }
 
 async function RequestContent({ id }: { id: string }) {
-  const [request, report] = await Promise.all([
+  const [request, report, recordings] = await Promise.all([
     getRequest(id),
     latestReport(id),
+    listRecordings(id),
   ]);
   if (!request) notFound();
   return (
     <>
-      <RequestDetail request={request} report={report} />
+      <RequestDetail
+        request={request}
+        report={report}
+        recordings={recordings}
+        // Vercel has no ffmpeg and stops request bodies at 4.5 MB.
+        canAttach={config.environment === "local"}
+      />
       <Suspense fallback={null}>
         <Track
           event="request_viewed"

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { InvestigateButton } from "./investigate-button";
+import { PendingButton } from "./pending-button";
 
 // Static rendering never submits a form, so the test sets the status itself.
 const { useFormStatus } = vi.hoisted(() => ({ useFormStatus: vi.fn() }));
@@ -14,11 +14,13 @@ beforeEach(() => {
   useFormStatus.mockReset();
 });
 
-describe("InvestigateButton", () => {
+describe("PendingButton", () => {
   test("submits its form when nothing is running", () => {
     useFormStatus.mockReturnValue({ pending: false });
 
-    const html = renderToStaticMarkup(<InvestigateButton />);
+    const html = renderToStaticMarkup(
+      <PendingButton busy="Investigating…">Investigate</PendingButton>,
+    );
 
     expect(html).toContain('type="submit"');
     expect(html).toContain("Investigate</button>");
@@ -29,7 +31,9 @@ describe("InvestigateButton", () => {
   test("is disabled with a spinner while the action runs", () => {
     useFormStatus.mockReturnValue({ pending: true });
 
-    const html = renderToStaticMarkup(<InvestigateButton />);
+    const html = renderToStaticMarkup(
+      <PendingButton busy="Investigating…">Investigate</PendingButton>,
+    );
 
     expect(html).toContain('disabled=""');
     expect(html).toContain("<svg");

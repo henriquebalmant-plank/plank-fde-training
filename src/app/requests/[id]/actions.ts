@@ -1,5 +1,9 @@
 "use server";
 
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { refresh } from "next/cache";
 import { notFound } from "next/navigation";
 
@@ -10,12 +14,22 @@ import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { voyage } from "@/lib/embeddings";
 import { investigate } from "@/lib/investigate";
+import { MAX_QUESTION, type RecordingAnswer } from "@/lib/recording-model";
+import { getRecording, saveRecording } from "@/lib/recordings";
 import { saveReport } from "@/lib/reports";
 import { getRequest, updateRequestStatus } from "@/lib/requests";
+import {
+  askRecording,
+  describeFrames,
+  duration,
+  extractFrames,
+  summarize,
+} from "@/lib/video";
 
-// Public by design until sign-in exists (WB-21): anyone can change a status
-// or start an investigation, which spends on the provider's key. The agents'
-// step, dollar and time limits bound what one investigation can cost.
+// Public by design until sign-in exists (WB-21): anyone can change a status,
+// start an investigation or ask about a recording, which spends on the
+// provider's key. The agents' step, dollar and time limits bound what one
+// investigation can cost, and MAX_QUESTION bounds a question.
 
 /** Sets a request's status, then reruns the page so it shows the new one. */
 export async function setStatus(id: string, status: string): Promise<void> {
@@ -58,4 +72,66 @@ export async function investigateRequest(id: string): Promise<void> {
   await track("request_investigated", { requestId: request.id, dollars });
 
   refresh();
+}
+
+/**
+ * Reads an uploaded video frame by frame, files the notes on the request, then
+ * reruns the page so it shows the timeline. The video itself is not kept.
+ */
+export async function attachRecording(
+  id: string,
+  formData: FormData,
+): Promise<void> {
+  // The page only offers the upload on your machine, so this means a forged
+  // request: Vercel has no ffmpeg and stops request bodies at 4.5 MB.
+  if (config.environment !== "local") return;
+  const request = await getRequest(id);
+  if (!request) notFound();
+  const file = formData.get("recording");
+  if (!(file instanceof File) || file.size === 0) return;
+  if (!file.type.startsWith("video/")) return;
+
+  const directory = await mkdtemp(join(tmpdir(), "workbot-recording-"));
+  try {
+    // Never the uploaded name, which could point outside the directory.
+    const path = join(directory, "recording");
+    await writeFile(path, Buffer.from(await file.arrayBuffer()));
+
+    const model = chatModel("small");
+    const seconds = await duration(path);
+    const scenes = await describeFrames(await extractFrames(path), model);
+    const summary = await summarize(scenes, model);
+    await saveRecording(request.id, {
+      name: file.name,
+      seconds,
+      scenes,
+      summary,
+    });
+    await track("recording_attached", { requestId: request.id, seconds });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+
+  refresh();
+}
+
+/** Answers a question from a recording's stored notes, for useActionState. */
+export async function askAboutRecording(
+  recordingId: string,
+  state: RecordingAnswer | undefined,
+  formData: FormData,
+): Promise<RecordingAnswer | undefined> {
+  const value = formData.get("question");
+  const question = typeof value === "string" ? value.trim() : "";
+  // The form enforces both limits, so this means a forged request.
+  if (question === "" || question.length > MAX_QUESTION) return state;
+  const recording = await getRecording(recordingId);
+  if (!recording) notFound();
+
+  const answer = await askRecording(
+    recording.scenes,
+    question,
+    chatModel("small"),
+  );
+  return { question, answer };
 }

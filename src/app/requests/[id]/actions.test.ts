@@ -1,9 +1,20 @@
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { dirname } from "node:path";
+
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { MAX_QUESTION } from "@/lib/recording-model";
+import { listRecordings, saveRecording } from "@/lib/recordings";
 import { latestReport } from "@/lib/reports";
 import { createRequest, listRequests } from "@/lib/requests";
 
-import { investigateRequest, setStatus } from "./actions";
+import {
+  askAboutRecording,
+  attachRecording,
+  investigateRequest,
+  setStatus,
+} from "./actions";
 import { query } from "@/lib/db";
 
 // Keep the rest of next/cache (requests.ts uses io) and mock only refresh.
@@ -27,6 +38,19 @@ vi.mock("@/lib/investigate", () => ({ investigate }));
 vi.mock("@/lib/chat", () => ({
   chatModel: (size = "default") => `${size} model`,
 }));
+// video.ts has its own tests, which need ffmpeg.
+const video = vi.hoisted(() => ({
+  extractFrames: vi.fn(),
+  duration: vi.fn(),
+  describeFrames: vi.fn(),
+  summarize: vi.fn(),
+  askRecording: vi.fn(),
+}));
+vi.mock("@/lib/video", () => video);
+const { config } = vi.hoisted(() => ({
+  config: { environment: "local", databaseUrl: "memory://" },
+}));
+vi.mock("@/lib/config", () => ({ config }));
 
 async function storedRequestId(): Promise<string> {
   const result = await createRequest({
@@ -45,6 +69,8 @@ beforeEach(async () => {
   notFound.mockClear();
   track.mockClear();
   investigate.mockReset();
+  for (const mock of Object.values(video)) mock.mockReset();
+  config.environment = "local";
 });
 
 describe("setStatus", () => {
@@ -135,5 +161,147 @@ describe("investigateRequest", () => {
     );
 
     expect(investigate).not.toHaveBeenCalled();
+  });
+});
+
+const scenes = [
+  { at: 0, text: "A printer" },
+  { at: 2, text: "An open lid" },
+];
+
+describe("attachRecording", () => {
+  const summary = "0:00-0:04: A printer.";
+  const clip = () =>
+    new File(["video bytes"], "../../station-4.mp4", { type: "video/mp4" });
+
+  function upload(file?: File | string): FormData {
+    const formData = new FormData();
+    if (file !== undefined) formData.set("recording", file);
+    return formData;
+  }
+
+  test("reads the file, files the timeline and removes the file", async () => {
+    const id = await storedRequestId();
+    let path = "";
+    video.duration.mockImplementation(async (file: string) => {
+      path = file;
+      expect(await readFile(file, "utf8")).toBe("video bytes");
+      return 4.2;
+    });
+    video.extractFrames.mockResolvedValue(["frame"]);
+    video.describeFrames.mockResolvedValue(scenes);
+    video.summarize.mockResolvedValue(summary);
+
+    await attachRecording(id, upload(clip()));
+
+    expect(video.extractFrames).toHaveBeenCalledExactlyOnceWith(path);
+    expect(video.describeFrames).toHaveBeenCalledExactlyOnceWith(
+      ["frame"],
+      "small model",
+    );
+    expect(video.summarize).toHaveBeenCalledExactlyOnceWith(
+      scenes,
+      "small model",
+    );
+    expect(await listRecordings(id)).toMatchObject([
+      { name: "../../station-4.mp4", seconds: 4.2, scenes, summary },
+    ]);
+    expect(path).not.toContain("station-4");
+    expect(existsSync(dirname(path))).toBe(false);
+    expect(track).toHaveBeenCalledExactlyOnceWith("recording_attached", {
+      requestId: id,
+      seconds: 4.2,
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  test("removes the file and saves nothing when reading fails", async () => {
+    const id = await storedRequestId();
+    let path = "";
+    video.duration.mockImplementation(async (file: string) => {
+      path = file;
+      throw new Error("not a video");
+    });
+
+    await expect(attachRecording(id, upload(clip()))).rejects.toThrow(
+      "not a video",
+    );
+
+    expect(path).not.toBe("");
+    expect(existsSync(dirname(path))).toBe(false);
+    expect(await listRecordings(id)).toEqual([]);
+    expect(track).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["no file", undefined],
+    ["text", "clip.mp4"],
+    ["an empty file", new File([], "a.mp4", { type: "video/mp4" })],
+    ["another type", new File(["a"], "a.pdf", { type: "application/pdf" })],
+  ])("reads nothing when given %s", async (_, file) => {
+    await attachRecording(await storedRequestId(), upload(file));
+
+    expect(video.duration).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("reads nothing on Vercel", async () => {
+    config.environment = "production";
+
+    await attachRecording(await storedRequestId(), upload(clip()));
+
+    expect(video.duration).not.toHaveBeenCalled();
+  });
+
+  test("shows not found for an unknown id", async () => {
+    await expect(
+      attachRecording(crypto.randomUUID(), upload(clip())),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+
+    expect(video.duration).not.toHaveBeenCalled();
+  });
+});
+
+describe("askAboutRecording", () => {
+  function ask(question: string): FormData {
+    const formData = new FormData();
+    formData.set("question", question);
+    return formData;
+  }
+
+  test("answers from the stored scenes", async () => {
+    const { id } = await saveRecording(await storedRequestId(), {
+      name: "station-4.mp4",
+      seconds: 4,
+      scenes,
+      summary: "",
+    });
+    video.askRecording.mockResolvedValue("At 0:02.");
+
+    expect(
+      await askAboutRecording(id, undefined, ask(" When does it open? ")),
+    ).toEqual({ question: "When does it open?", answer: "At 0:02." });
+    expect(video.askRecording).toHaveBeenCalledExactlyOnceWith(
+      scenes,
+      "When does it open?",
+      "small model",
+    );
+  });
+
+  test.each([" ", "a".repeat(MAX_QUESTION + 1)])(
+    "keeps the last answer when the question is empty or too long",
+    async (question) => {
+      const last = { question: "Q", answer: "A" };
+
+      expect(await askAboutRecording("1", last, ask(question))).toBe(last);
+      expect(video.askRecording).not.toHaveBeenCalled();
+    },
+  );
+
+  test("shows not found for an unknown recording", async () => {
+    await expect(
+      askAboutRecording("999999", undefined, ask("When?")),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
