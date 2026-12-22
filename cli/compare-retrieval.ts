@@ -1,0 +1,138 @@
+// Answers 10 questions twice, from the 5 best sections in a single call and
+// with the investigation agent, and prints both with their tokens. Run it with
+// `pnpm compare:retrieval`, which is:
+//   node --env-file-if-exists=.env.local --import tsx cli/compare-retrieval.ts
+// The marks are kept by hand in docs/retrieval-comparison.md.
+//
+// It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
+// so it reads ANTHROPIC_API_KEY and VOYAGE_API_KEY itself, and DATABASE_URL
+// through cli/db.ts.
+import { createAnthropic } from "@ai-sdk/anthropic";
+
+import { voyage } from "../src/lib/embeddings";
+import { investigate } from "../src/lib/investigate";
+import { indexKnowledge } from "../src/lib/knowledge";
+import { priceOf, type Usage } from "../src/lib/providers";
+import { topFive } from "../src/lib/top-five";
+import { query } from "./db";
+import { QUESTIONS } from "./retrieval-questions";
+
+// One model for both, so the comparison measures retrieval, not model size.
+const MODEL = "claude-haiku-5-5";
+
+type Run = { answer: string; usage: Usage; note: string; failed: boolean };
+
+/** Runs one approach; a failure becomes its answer, so the rest go on. */
+async function attempt(
+  work: (usage: Usage) => Promise<{ answer: string; note: string }>,
+): Promise<Run> {
+  // Filled in as the work spends, so a failed run still counts its tokens.
+  const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+  try {
+    return { ...(await work(usage)), usage, failed: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { answer: `FAILED: ${message}`, note: "", usage, failed: true };
+  }
+}
+
+function add(total: Usage, usage: Usage) {
+  total.inputTokens += usage.inputTokens;
+  total.outputTokens += usage.outputTokens;
+}
+
+function format({ inputTokens, outputTokens }: Usage): string {
+  const price = priceOf(MODEL)!;
+  const dollars =
+    (inputTokens * price.inputPrice + outputTokens * price.outputPrice) /
+    1_000_000;
+  const [input, output] = [inputTokens, outputTokens].map((n) =>
+    n.toLocaleString("en-US"),
+  );
+  return `${input} tokens in, ${output} out, $${dollars.toFixed(4)}`;
+}
+
+function print(name: string, { answer, usage, note }: Run) {
+  console.log(`\n--- ${name}: ${format(usage)}`);
+  if (note) console.log(note);
+  console.log(`\n${answer}`);
+}
+
+async function main() {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("Add ANTHROPIC_API_KEY to .env.local.");
+  const model = createAnthropic({ apiKey })(MODEL);
+  const embedder = voyage(process.env.VOYAGE_API_KEY);
+  const knowledge = { db: query, embedder };
+
+  // Both approaches search the documents as they are now.
+  await indexKnowledge(query, embedder);
+
+  const compare = async (question: string) => {
+    const [top, agent] = await Promise.all([
+      attempt(async (usage) => {
+        const result = await topFive(question, { model, knowledge });
+        add(usage, result.usage);
+        return {
+          answer: result.answer,
+          note: `Shown: ${result.sections.join(", ") || "nothing"}`,
+        };
+      }),
+      attempt(async (usage) => {
+        const calls: string[] = [];
+        const { report, stopped } = await investigate(question, {
+          model,
+          knowledge,
+          on: {
+            spend: (_model, spent) => add(usage, spent),
+            tool: ({ name }) => calls.push(name),
+          },
+        });
+        const end = stopped === "answered" ? "" : ` (stopped: ${stopped})`;
+        return { answer: report, note: `Calls: ${calls.join(", ")}${end}` };
+      }),
+    ]);
+    return { top, agent };
+  };
+
+  // All at once, printed in order.
+  const runs = QUESTIONS.map(({ question }) => compare(question));
+  const totals = {
+    top: { inputTokens: 0, outputTokens: 0 },
+    agent: { inputTokens: 0, outputTokens: 0 },
+  };
+  let failed = 0;
+  for (const [i, { question, expected, sources }] of QUESTIONS.entries()) {
+    const { top, agent } = await runs[i];
+    console.log(`\n=== ${i + 1}. ${question}`);
+    console.log(`Expected: ${expected}\nSources: ${sources.join(", ")}`);
+    print("Top 5", top);
+    print("Agent", agent);
+    add(totals.top, top.usage);
+    add(totals.agent, agent.usage);
+    failed += Number(top.failed) + Number(agent.failed);
+  }
+
+  const sum = ({ inputTokens, outputTokens }: Usage) =>
+    inputTokens + outputTokens;
+  console.log(`\n=== Totals on ${MODEL}`);
+  console.log(`Top 5: ${format(totals.top)}`);
+  console.log(`Agent: ${format(totals.agent)}`);
+  if (sum(totals.top) > 0) {
+    const ratio = sum(totals.agent) / sum(totals.top);
+    console.log(`The agent used ${ratio.toFixed(1)} times the tokens.`);
+  }
+  if (failed > 0) {
+    console.log(`${failed} runs failed.`);
+    process.exitCode = 1;
+  }
+}
+
+main()
+  .catch((error: unknown) => {
+    console.error(
+      `Error: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exitCode = 1;
+  })
+  .finally(() => query.close());
