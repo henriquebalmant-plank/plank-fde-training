@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
     "/api/chat": ["./content/knowledge/*/*.md"],
     "/requests/*": ["./content/knowledge/*/*.md"],
   },
+  experimental: {
+    // Recordings are uploaded to a Server Action on the request page.
+    serverActions: { bodySizeLimit: "50mb" },
+    // Proxy runs on that page too, and cuts a body off at 10 MB by default.
+    proxyClientMaxBodySize: "50mb",
+  },
   turbopack: {
     rules: {
       "*.css": {

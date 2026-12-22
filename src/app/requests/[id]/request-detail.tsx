@@ -1,6 +1,10 @@
 import { Markdown } from "@/components/chat/markdown";
-import { InvestigateButton } from "@/components/investigate-button";
+import { PendingButton } from "@/components/pending-button";
+import { RecordingQuestion } from "@/components/recording-question";
+import { RecordingUpload } from "@/components/recording-upload";
 import { Badge } from "@/components/ui/badge";
+import { formatLength, parseTimeline } from "@/lib/recording-model";
+import type { Recording } from "@/lib/recordings";
 import type { Report } from "@/lib/reports";
 import {
   PRIORITY_LABELS,
@@ -10,7 +14,11 @@ import {
 } from "@/lib/request-model";
 
 import { PRIORITY_BADGE, STATUS_BADGE } from "../request-badges";
-import { investigateRequest } from "./actions";
+import {
+  askAboutRecording,
+  attachRecording,
+  investigateRequest,
+} from "./actions";
 import { StatusButtons } from "./status-buttons";
 
 // UTC so the date doesn't depend on the server's time zone.
@@ -31,9 +39,18 @@ type RequestDetailProps = {
   request: WorkRequest;
   /** The latest research report, when there is one. */
   report?: Report;
+  /** What WorkBot read in the recordings attached to it, newest first. */
+  recordings?: Recording[];
+  /** Whether this server can read an upload: only on your machine. */
+  canAttach?: boolean;
 };
 
-export function RequestDetail({ request, report }: RequestDetailProps) {
+export function RequestDetail({
+  request,
+  report,
+  recordings = [],
+  canAttach = false,
+}: RequestDetailProps) {
   return (
     <article className="flex flex-col gap-6">
       <header className="flex flex-col gap-3">
@@ -72,6 +89,12 @@ export function RequestDetail({ request, report }: RequestDetailProps) {
       </section>
 
       <Research requestId={request.id} report={report} />
+
+      <Recordings
+        requestId={request.id}
+        recordings={recordings}
+        canAttach={canAttach}
+      />
     </article>
   );
 }
@@ -102,8 +125,69 @@ function Research({
         <p className="mt-2 text-sm text-muted-foreground">No report yet.</p>
       )}
       <form action={investigateRequest.bind(null, requestId)} className="mt-4">
-        <InvestigateButton />
+        <PendingButton busy="Investigating…">Investigate</PendingButton>
       </form>
     </section>
+  );
+}
+
+function Recordings({
+  requestId,
+  recordings,
+  canAttach,
+}: {
+  requestId: string;
+  recordings: Recording[];
+  canAttach: boolean;
+}) {
+  return (
+    <section
+      aria-label="Recordings"
+      className="flex flex-col gap-5 border-t pt-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-sm font-medium text-muted-foreground">
+          Recordings
+        </h2>
+        {canAttach && (
+          <RecordingUpload attach={attachRecording.bind(null, requestId)} />
+        )}
+      </div>
+      {recordings.length === 0 && (
+        <p className="text-sm text-muted-foreground">No recordings yet.</p>
+      )}
+      {recordings.map((recording) => (
+        <RecordingCard key={recording.id} recording={recording} />
+      ))}
+    </section>
+  );
+}
+
+function RecordingCard({ recording }: { recording: Recording }) {
+  const { id, name, seconds, summary, createdAt } = recording;
+  return (
+    <article className="flex flex-col gap-4 rounded-[14px] border p-5 text-[15px]">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="text-base font-semibold wrap-anywhere">{name}</h3>
+        <p className="text-sm text-muted-foreground">
+          {formatLength(seconds)} · Read{" "}
+          <time dateTime={createdAt.toISOString()}>
+            {dateFormat.format(createdAt)}
+          </time>
+        </p>
+      </div>
+      <ol>
+        {parseTimeline(summary).map(({ span, text }, index) => (
+          <li
+            key={index}
+            className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 border-t py-2.5"
+          >
+            <span className="text-muted-foreground tabular-nums">{span}</span>
+            <span className="wrap-anywhere">{text}</span>
+          </li>
+        ))}
+      </ol>
+      <RecordingQuestion ask={askAboutRecording.bind(null, id)} />
+    </article>
   );
 }
