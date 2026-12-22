@@ -94,6 +94,13 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-91  | Read a recording frame by frame                         | M    | 16  | Done    |
 | WB-92  | Attach a recording to a request                         | M    | 16  | Done    |
 | WB-93  | Verify voice and video and update the backlog           | XS   | 16  | Done    |
+| WB-94  | Document schemas and request routing                    | S    | 17  | Done    |
+| WB-95  | Extract with validation, retry and confidence           | L    | 17  | Done    |
+| WB-96  | 18 sample documents with expected fields                | M    | 17  | Done    |
+| WB-97  | Measure extraction on 18 documents                      | M    | 17  | Done    |
+| WB-98  | File upload button and document fields                  | S    | 17  | Done    |
+| WB-99  | File a request from a document                          | L    | 17  | Done    |
+| WB-100 | Verify document intake and update the backlog           | XS   | 17  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -654,6 +661,45 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - On production, `/voice` loads and a request page shows its Recordings section without the upload.
 - The backlog lists WB-88 to WB-93.
 
+### WB-94: Document schemas and request routing
+
+- `src/lib/document-model.ts` holds the `Invoice`, `Email`, `Letter` and `JobPosting` schemas, with a description on every field.
+- `toRequest` sends invoices to finance and everything else to operations, because WorkBot has no support team. An email's urgency becomes the priority.
+- The title fits 120 characters and the details 2,000.
+
+### WB-95: Extract with validation, retry and confidence
+
+- `extract` reads text, a public URL, a PDF or an image, and returns the record, a confidence per field and the fields under 0.7.
+- A reply that doesn't match the schema goes back to the model with the reason, up to 3 attempts in all.
+- `pnpm extract <file or url> [--as invoice|email|letter|job]` prints the record; without `--as` it classifies first.
+
+### WB-96: 18 sample documents with expected fields
+
+- `content/eval/documents` holds 5 invoices, 5 emails, 5 job postings and 3 letters and forms, all made up.
+- `expected.json` gives each one's kind and fields, without those a careful reader could dispute.
+
+### WB-97: Measure extraction on 18 documents
+
+- `pnpm extract:eval` renders, classifies and extracts each document, then prints a table with the kinds and fields right.
+- The comparison has offline tests.
+
+### WB-98: File upload button and document fields
+
+- `FileUpload` replaces `RecordingUpload` and refuses a file over its size limit.
+- `DocumentFields` lists a record's fields, with a Check badge on each one to review.
+
+### WB-99: File a request from a document
+
+- `POST /api/documents` takes `{ text }`, `{ url }` or a file up to 4 MB, and answers with the request and the document.
+- "File it from a document" on the new-request page uploads a file and opens the request it filed, on production too.
+- The request page shows the record under Documents. The file itself is not kept.
+
+### WB-100: Verify document intake and update the backlog
+
+- On `main`, `pnpm extract` and `pnpm extract:eval` run, and the live test passes.
+- On production, `invoice-1` as a PDF lands on its finance request, and an older request page still loads.
+- The backlog lists WB-94 to WB-100.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -668,9 +714,10 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - `/dashboards` and `POST /api/generate` require a signed-in user and are rate-limited, because they spend the same key.
 - `POST /api/intake` requires a signed-in user and is rate-limited, because it creates requests and spends the Anthropic key.
 - `/voice` and `POST /api/voice` require a signed-in user and are rate-limited, for the same reasons.
+- `POST /api/documents` and the new-request page's document upload require a signed-in user and are rate-limited, because they create requests and spend the Anthropic key.
 - The request page's Investigate button requires a signed-in user and is rate-limited, because each run spends the Anthropic key, up to $0.50.
 
-Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8, 9, 12 and 15; WorkBot has no sign-in yet.
+Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8, 9, 12, 15 and 17; WorkBot has no sign-in yet.
 
 ### WB-32: Confirm read_url calls the user didn't ask for
 
