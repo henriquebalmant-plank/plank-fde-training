@@ -55,4 +55,14 @@ export const SCHEMA: readonly string[] = [
     embedding vector(1024),
     unique (path, heading)
   )`,
+  // Research reports filed on a request (src/lib/reports.ts). The identity id
+  // breaks ties when two reports share created_at.
+  `create table if not exists reports (
+    id bigint generated always as identity primary key,
+    request_id uuid not null references requests (id) on delete cascade,
+    report text not null,
+    findings jsonb not null,
+    dollars double precision not null,
+    created_at timestamptz not null default now()
+  )`,
 ];

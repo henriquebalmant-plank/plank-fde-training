@@ -143,6 +143,7 @@ describe("database MCP server", () => {
       "chunks",
       "memories",
       "notes",
+      "reports",
       "requests",
     ]);
   });
