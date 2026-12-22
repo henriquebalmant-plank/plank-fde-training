@@ -43,7 +43,7 @@ async function main() {
       values.start,
       model,
       browser,
-      { on: (step) => console.log(`${++count}. ${format(step)}`) },
+      { on: { step: (step) => console.log(`${++count}. ${format(step)}`) } },
     );
     console.log(`\n${status === "gave_up" ? "Gave up: " : ""}${result}`);
     if (status !== "done") process.exitCode = 1;

@@ -1,10 +1,16 @@
 // A browser an agent can drive, kept in bounds. The terminal loads it as plain
 // Node, so it imports neither `server-only` nor `@/lib/config`.
 import { isIP } from "node:net";
-import { generateText, Output, type LanguageModel } from "ai";
+import {
+  generateText,
+  NoObjectGeneratedError,
+  Output,
+  type LanguageModel,
+} from "ai";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 import { boundedProxy } from "./browser-proxy";
+import type { Usage } from "./providers";
 import { isBlockedAddress } from "./web";
 
 /** The page size in pixels. Fixed, because the model clicks by coordinates. */
@@ -198,12 +204,18 @@ export type BrowseResult = {
   /** The answer, the reason for giving up, or "Stopped after N steps". */
   result: string;
   steps: Step[];
+  /** Tokens over all model calls of this run. */
+  usage: Usage;
 };
 
 export type BrowseOptions = {
   maxSteps?: number;
-  /** Called after each action runs. */
-  on?: (step: Step) => void;
+  on?: {
+    /** After each action runs. */
+    step?(step: Step): void;
+    /** After every model call. */
+    spend?(model: string, usage: Usage): void;
+  };
 };
 
 const INSTRUCTIONS = [
@@ -267,7 +279,15 @@ export async function browse(
   const steps: Step[] = [];
   const record = (step: Step) => {
     steps.push(step);
-    on?.(step);
+    on?.step?.(step);
+  };
+  const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+  const spend = (tokens: Partial<Usage> = {}) => {
+    const { inputTokens = 0, outputTokens = 0 } = tokens;
+    usage.inputTokens += inputTokens;
+    usage.outputTokens += outputTokens;
+    const id = typeof model === "string" ? model : model.modelId;
+    on?.spend?.(id, { inputTokens, outputTokens });
   };
 
   const open: Step["action"] = {
@@ -281,7 +301,7 @@ export async function browse(
 
   for (let i = 0; i < maxSteps; i++) {
     const screenshot = await browser.screenshot();
-    const { output: action } = await generateText({
+    const reply = await generateText({
       model,
       output: Output.object({ schema: Action }),
       instructions: INSTRUCTIONS,
@@ -304,15 +324,22 @@ export async function browse(
         },
       ],
       maxOutputTokens: MAX_OUTPUT_TOKENS,
+    }).catch((error: unknown) => {
+      // An answer that isn't an action was still paid for.
+      if (NoObjectGeneratedError.isInstance(error)) spend(error.usage);
+      throw error;
     });
+    // Before reading the output, which throws when the reply has none.
+    spend(reply.usage);
+    const action = reply.output;
 
     if (action.type === "done") {
       record({ action });
-      return { status: "done", result: action.result, steps };
+      return { status: "done", result: action.result, steps, usage };
     }
     if (action.type === "give_up") {
       record({ action });
-      return { status: "gave_up", result: action.reason, steps };
+      return { status: "gave_up", result: action.reason, steps, usage };
     }
     const outcome = await run(action, browser);
     record(outcome ? { action, outcome } : { action });
@@ -321,5 +348,6 @@ export async function browse(
     status: "stopped",
     result: `Stopped after ${maxSteps} steps`,
     steps,
+    usage,
   };
 }

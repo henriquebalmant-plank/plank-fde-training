@@ -15,16 +15,17 @@ test("claude-haiku-5-5 looks up an invoice in the legacy portal", async () => {
   const start = new URL("./fixtures/legacy-portal.html", import.meta.url).href;
   const browser = await chromeBrowser(start);
   try {
-    const { status, result, steps } = await browse(
+    const { status, result, steps, usage } = await browse(
       "Find the payment status of invoice INV-4411 and report it word for word.",
       start,
       createAnthropic({ apiKey })("claude-haiku-5-5"),
       browser,
-      { on: (step) => console.log(step) },
+      { on: { step: (step) => console.log(step) } },
     );
-    console.log(`${status} after ${steps.length} steps: ${result}`);
+    console.log(`${status} after ${steps.length} steps: ${result}`, usage);
 
     expect(status).toBe("done");
+    expect(usage.inputTokens).toBeGreaterThan(0);
     expect(result).toContain("Paid on 2026-09-10 by ACH, reference FS-88213.");
   } finally {
     await browser.close();

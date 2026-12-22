@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { browse, type Browser, type Step } from "./browser-agent";
 
@@ -9,8 +9,8 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
 type Action = Step["action"];
 
-/** A model that answers with each action in turn, then repeats the last. */
-function scripted(...actions: Action[]) {
+/** A model that answers with each reply in turn, then repeats the last. */
+function scripted(...actions: (Action | "not an action")[]) {
   let call = 0;
   return new MockLanguageModelV4({
     doGenerate: async () => ({
@@ -82,16 +82,25 @@ describe("browse", () => {
   test("runs four steps to done", async () => {
     const { browser, log } = fakeBrowser();
     const seen: Step[] = [];
+    const spend = vi.fn();
     const result = await browse(
       GOAL,
       START,
       scripted(click, typing, lookUp, done),
       browser,
-      { on: (step) => seen.push(step) },
+      { on: { step: (step) => seen.push(step), spend } },
     );
 
     const steps = [click, typing, lookUp, done].map((action) => ({ action }));
-    expect(result).toEqual({ status: "done", result: "Paid.", steps });
+    expect(result).toEqual({
+      status: "done",
+      result: "Paid.",
+      steps,
+      usage: { inputTokens: 4, outputTokens: 4 },
+    });
+    expect(spend.mock.calls).toEqual(
+      Array(4).fill(["mock-model-id", { inputTokens: 1, outputTokens: 1 }]),
+    );
     expect(seen).toEqual(steps);
     expect(log).toEqual([
       `goto ${START}`,
@@ -131,6 +140,20 @@ describe("browse", () => {
       status: "gave_up",
       result: "The portal needs a sign-in",
       steps: [{ action: giveUp }],
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+  });
+
+  test("reports the tokens of a reply that isn't an action", async () => {
+    const spend = vi.fn();
+    await expect(
+      browse(GOAL, START, scripted("not an action"), fakeBrowser().browser, {
+        on: { spend },
+      }),
+    ).rejects.toThrow(/No object generated/);
+    expect(spend).toHaveBeenCalledExactlyOnceWith("mock-model-id", {
+      inputTokens: 1,
+      outputTokens: 1,
     });
   });
 

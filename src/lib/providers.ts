@@ -167,6 +167,17 @@ export function priceOf(modelId: string): Model | undefined {
   return [...ANTHROPIC_MODELS, ...OPENAI_MODELS].find((m) => m.id === modelId);
 }
 
+/** Dollars for these tokens at the model's listed price; 0 when it has none. */
+export function costOf(modelId: string, usage: Usage): number {
+  const price = priceOf(modelId);
+  if (!price) return 0;
+  return (
+    (usage.inputTokens * price.inputPrice +
+      usage.outputTokens * price.outputPrice) /
+    1_000_000
+  );
+}
+
 export function anthropic(options: ProviderOptions = {}): Provider {
   const client = lazy(
     () =>
