@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import { PendingButton } from "@/components/pending-button";
+import { cn } from "cn";
 
 type FileUploadProps = {
   /** Reads the file in the form's `name` field. */
@@ -30,7 +31,10 @@ export function tooLargeMessage(bytes: number, maxBytes: number): string {
   return `That file is ${size} MB. Choose one up to ${limit} MB.`;
 }
 
-/** Opens the file picker; choosing a file submits the form. */
+/**
+ * Opens the file picker; choosing a file submits the form. The form has no box
+ * of its own: put it in a wrapping flex row, where the message gets its own line.
+ */
 export function FileUpload({
   action,
   name,
@@ -43,7 +47,7 @@ export function FileUpload({
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
   return (
-    <form action={action}>
+    <form action={action} className="contents">
       <input
         ref={input}
         type="file"
@@ -71,12 +75,20 @@ export function FileUpload({
         type="button"
         busy={busy}
         variant={variant}
-        className="h-11 rounded-[10px] px-4.5 text-[15px]"
+        className={cn(
+          "h-11 rounded-[10px] px-4.5 text-[15px]",
+          variant === "outline" &&
+            "border-[#a1a1a1] disabled:border-transparent disabled:bg-[#6b6b6b] disabled:text-white disabled:opacity-100",
+        )}
         onClick={() => input.current?.click()}
       >
         {label}
       </PendingButton>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="basis-full text-sm text-[#b42318]">
+          {error}
+        </p>
+      )}
     </form>
   );
 }
