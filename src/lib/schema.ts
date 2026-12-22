@@ -65,4 +65,16 @@ export const SCHEMA: readonly string[] = [
     dollars double precision not null,
     created_at timestamptz not null default now()
   )`,
+  // Recordings read frame by frame (src/lib/recordings.ts). Only the notes are
+  // kept, not the video. scenes holds what each frame shows and summary
+  // the timeline written from them.
+  `create table if not exists recordings (
+    id bigint generated always as identity primary key,
+    request_id uuid not null references requests (id) on delete cascade,
+    name text not null,
+    seconds double precision not null,
+    scenes jsonb not null,
+    summary text not null,
+    created_at timestamptz not null default now()
+  )`,
 ];
