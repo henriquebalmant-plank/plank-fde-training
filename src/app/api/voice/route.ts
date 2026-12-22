@@ -7,7 +7,8 @@ import { z } from "zod";
 import { track } from "@/lib/analytics";
 import { chatModel } from "@/lib/chat";
 import { readBody } from "@/lib/read-body";
-import { voiceTurn, type Turn, type VoiceReply } from "@/lib/voice";
+import { voiceTurn, type VoiceReply } from "@/lib/voice";
+import type { Turn } from "@/lib/voice-model";
 
 import { PostRequestSchema, type ErrorResponse } from "./types";
 

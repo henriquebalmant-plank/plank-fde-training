@@ -247,6 +247,7 @@ describe("VoiceLine", () => {
   test("takes typed lines without a microphone, until the call ends", () => {
     expect(view(NO_CALL, true)).toContain("Type instead.");
     expect(view(NO_CALL, true)).toContain('aria-label="Your reply"');
+    expect(view(NO_CALL, true)).toContain('maxLength="2000"');
     expect(view(NO_CALL, true)).not.toContain("Start the call");
     expect(view(nextCall(FILED, { type: "spoken" }), true)).not.toContain(
       "<form",

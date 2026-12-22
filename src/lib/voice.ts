@@ -5,13 +5,11 @@ import { z } from "zod";
 
 import { intake } from "@/lib/intake";
 import { TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
+import type { Turn } from "@/lib/voice-model";
 
 // WorkBot's side of a voice call: it asks what it still needs to know, then
 // files the caller's words as a work request. Calls are personal, so never log
 // one.
-
-/** One line of the call so far. */
-export type Turn = { who: "caller" | "workbot"; text: string };
 
 /** `request` is set when `done`: the call is over and the request is filed. */
 export type VoiceReply = { say: string; done: boolean; request?: WorkRequest };

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, test } from "vitest";
 
 import { query } from "@/lib/db";
 import { listRequests } from "@/lib/requests";
-import { voiceTurn, type Turn } from "@/lib/voice";
+import { voiceTurn } from "@/lib/voice";
+import type { Turn } from "@/lib/voice-model";
 
 const QUESTION = "Which printer is it?";
 
