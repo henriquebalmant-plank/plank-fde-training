@@ -681,10 +681,16 @@ describe("openai tool loop", () => {
 });
 
 describe("openaiTool", () => {
-  test("every registered tool is strict, with no extra properties", async () => {
-    const { createTools } = await import("./tools");
-    for (const t of createTools({ query: async () => [], braveKey: "k" })) {
+  test("every tool whose fields are all required is strict, with no extra properties", async () => {
+    const { employeeTools } = await import("./tools");
+    const tools = employeeTools({ db: async () => [], braveKey: "k" });
+    // ls and grep have a default, so their path is optional.
+    for (const t of tools) {
       const param = openaiTool(t);
+      if (t.name === "ls" || t.name === "grep") {
+        expect(param.strict).toBe(false);
+        continue;
+      }
       expect(param.strict).toBe(true);
       expect(param.parameters).toMatchObject({ additionalProperties: false });
       const props = Object.keys(

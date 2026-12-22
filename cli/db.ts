@@ -1,5 +1,5 @@
 // The query function for the terminal scripts: the chat (cli/chat.ts), which
-// passes it to createTools for save_note, and cli/index-knowledge.ts.
+// passes it to employeeTools for find and save_note, and cli/index-knowledge.ts.
 // src/lib/db.ts can't load here: it imports server-only and config.ts, which
 // only work inside Next.js. So this reads DATABASE_URL itself, like
 // mcp/database.ts, and opens the same databases as src/lib/db.ts: postgres.js

@@ -4,8 +4,8 @@
 // --temperature <n>, --max-tokens <n>. Type /help in the chat for commands.
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY and BRAVE_SEARCH_KEY itself,
-// and DATABASE_URL through cli/db.ts.
+// so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY, BRAVE_SEARCH_KEY and
+// VOYAGE_API_KEY itself, and DATABASE_URL through cli/db.ts.
 import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 
@@ -19,12 +19,13 @@ import {
   type Provider,
   type ToolCall,
 } from "../src/lib/providers";
+import { voyage } from "../src/lib/embeddings";
 import { investigate, type InvestigateOptions } from "../src/lib/investigate";
 import { policySource } from "../src/lib/policy-files";
 import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
-import { createTools } from "../src/lib/tools";
+import { employeeTools } from "../src/lib/tools";
 import { query } from "./db";
 
 const EFFORTS: Effort[] = ["low", "medium", "high"];
@@ -91,7 +92,11 @@ function parseFlags(): Session {
     maxTokens,
     temperature,
     effort,
-    tools: createTools({ query, braveKey: process.env.BRAVE_SEARCH_KEY }),
+    tools: employeeTools({
+      db: query,
+      embedder: voyage(process.env.VOYAGE_API_KEY),
+      braveKey: process.env.BRAVE_SEARCH_KEY,
+    }),
   });
 }
 

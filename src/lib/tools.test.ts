@@ -1,42 +1,67 @@
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { inputSchema, tool } from "./tool";
-import { MAX_RESULT_CHARS, createTools, runTool, type Query } from "./tools";
+import { SECTIONS } from "./knowledge";
+import { tool } from "./tool";
+import {
+  MAX_RESULT_CHARS,
+  customerTools,
+  employeeTools,
+  runTool,
+  type Query,
+} from "./tools";
 
-const query: Query = async () => [];
+const db: Query = async () => [];
 
-describe("createTools", () => {
+const names = (tools: { name: string }[]) => tools.map((t) => t.name);
+
+describe("employeeTools", () => {
   test("registers web_search only with a Brave key", () => {
-    expect(createTools({ query }).map((t) => t.name)).toEqual([
+    const always = [
       "calculator",
+      "find",
+      "ls",
+      "cat",
+      "grep",
       "read_url",
       "save_note",
-    ]);
-    expect(createTools({ query, braveKey: "key" }).map((t) => t.name)).toEqual([
-      "calculator",
-      "read_url",
-      "save_note",
+    ];
+    expect(names(employeeTools({ db }))).toEqual(always);
+    expect(names(employeeTools({ db, braveKey: "key" }))).toEqual([
+      ...always,
       "web_search",
     ]);
   });
 
-  test("registers the calculator first", () => {
-    const tools = createTools({ query });
-    expect(tools[0].name).toBe("calculator");
-    expect(inputSchema(tools[0])).toMatchObject({
-      type: "object",
-      required: ["expression"],
-    });
+  test("sees every section", async () => {
+    const { result } = await runTool(employeeTools({ db }), "ls", {});
+    expect(result.split("\n")).toEqual(SECTIONS.map((name) => `${name}/`));
   });
 
   test("gives every tool a unique snake_case name and a description", () => {
-    const tools = createTools({ query, braveKey: "key" });
-    const names = tools.map((t) => t.name);
-    expect(new Set(names).size).toBe(names.length);
+    const tools = employeeTools({ db, braveKey: "key" });
+    expect(new Set(names(tools)).size).toBe(tools.length);
     for (const t of tools) {
       expect(t.name).toMatch(/^[a-z][a-z0-9_]*$/);
       expect(t.description.length).toBeGreaterThan(20);
     }
+  });
+});
+
+describe("customerTools", () => {
+  test("has no notes and no web search", () => {
+    expect(names(customerTools({ db }))).toEqual([
+      "calculator",
+      "find",
+      "ls",
+      "cat",
+      "grep",
+      "read_url",
+    ]);
+  });
+
+  test("sees only what a customer may read", async () => {
+    const { result } = await runTool(customerTools({ db }), "ls", {});
+    expect(result).toBe("faq/\npolicies/");
   });
 });
 

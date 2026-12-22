@@ -1,7 +1,8 @@
 // Public by design until sign-in exists (WB-21): anyone can chat, which spends
-// on the provider's key, and save notes. The body, output and step limits
-// bound what one request can cost. Facts about a person are kept under the
-// visitor cookie, so only the same browser reads them back.
+// on the provider's key. The body, output and step limits bound what one
+// request can cost, and customerTools reads only what a customer may see.
+// Facts about a person are kept under the visitor cookie, so only the same
+// browser reads them back.
 
 import {
   convertToModelMessages,
@@ -11,6 +12,7 @@ import {
   streamText,
   toUIMessageStream,
   TypeValidationError,
+  type ToolSet,
   type UIMessage,
 } from "ai";
 import { after } from "next/server";
@@ -20,6 +22,7 @@ import { chatModel, chatTools } from "@/lib/chat";
 import { config } from "@/lib/config";
 import { compact } from "@/lib/context";
 import { query } from "@/lib/db";
+import { voyage } from "@/lib/embeddings";
 import {
   extractMemories,
   listMemories,
@@ -30,7 +33,7 @@ import {
 import { MAX_ROUNDS } from "@/lib/providers";
 import { readBody } from "@/lib/read-body";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
-import { createTools } from "@/lib/tools";
+import { customerTools } from "@/lib/tools";
 import { visitorId } from "@/lib/visitor";
 
 import { PostRequestSchema, type ErrorResponse } from "./types";
@@ -77,10 +80,10 @@ export async function POST(request: Request) {
   }
 
   const tools = chatTools(
-    createTools({ query, braveKey: config.braveSearchKey }),
+    customerTools({ db: query, embedder: voyage(config.voyageApiKey) }),
   );
   const validated = await safeValidateUIMessages({
-    messages: envelope.data.messages,
+    messages: dropUnfinished(envelope.data.messages, tools),
     tools,
   });
   if (!validated.success) return badRequest(describe(validated.error));
@@ -188,6 +191,35 @@ function textOf(message: UIMessage | undefined): string {
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n")
     .trim();
+}
+
+const UnfinishedCall = z.looseObject({
+  type: z.string().startsWith("tool-"),
+  state: z.enum(["input-streaming", "input-available"]),
+});
+
+/**
+ * Leaves out calls that were stopped before they finished, of tools this chat
+ * doesn't have. A conversation saved in the browser can hold one, such as
+ * save_note, and the SDK would refuse the whole conversation for it. Finished
+ * calls stay: the SDK tells the model that their output is gone.
+ */
+function dropUnfinished(messages: unknown[], tools: ToolSet): unknown[] {
+  const keep = (part: unknown) => {
+    const call = UnfinishedCall.safeParse(part);
+    if (!call.success) return true;
+    return Object.hasOwn(tools, call.data.type.slice("tool-".length));
+  };
+  return messages.map((message) => {
+    const parsed = z
+      .looseObject({
+        role: z.literal("assistant"),
+        parts: z.array(z.unknown()),
+      })
+      .safeParse(message);
+    if (!parsed.success) return message;
+    return { ...parsed.data, parts: parsed.data.parts.filter(keep) };
+  });
 }
 
 /**

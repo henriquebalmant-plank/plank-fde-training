@@ -1,7 +1,12 @@
 // The tool registry: what the model may call, with a description and an input
 // schema beside the code that runs it. It imports neither `server-only` nor
 // `@/lib/config`, because the terminal chat (cli/chat.ts) loads it outside
-// Next.js; its dependencies come in through `createTools`' options.
+// Next.js; its dependencies come in through the two tool sets' options.
+import {
+  customerSections,
+  knowledgeTools,
+  type KnowledgeOptions,
+} from "./knowledge-tools";
 import { InvalidInputError, type Tool } from "./tool";
 import { calculator } from "./tools/calculator";
 import { saveNoteTool } from "./tools/notes";
@@ -15,25 +20,44 @@ export type Query = <
   params?: unknown[],
 ) => Promise<T[]>;
 
-export type ToolOptions = {
-  /** For save_note. */
-  query: Query;
+/** `db` is for the knowledge base's index and for save_note. */
+export type EmployeeOptions = Omit<KnowledgeOptions, "sections"> & {
   /** web_search is registered only when this is set. */
   braveKey?: string;
   /** For tests. */
   fetch?: typeof fetch;
 };
 
-/** calculator, read_url, save_note, and web_search when braveKey is set. */
-export function createTools(options: ToolOptions): Tool[] {
-  const { braveKey, fetch, query } = options;
+/**
+ * For staff (the terminal): the whole knowledge base, calculator, read_url,
+ * save_note, and web_search when braveKey is set.
+ */
+export function employeeTools(options: EmployeeOptions): Tool[] {
+  const { braveKey, fetch, db, embedder } = options;
   return [
+    // First: listed after the knowledge tools, Haiku often skips it.
     calculator,
+    ...knowledgeTools({ db, embedder }),
     // read_url always uses its own guarded connection, never options.fetch:
     // a plain fetch would skip the DNS-rebinding check.
     readUrlTool(),
-    saveNoteTool(query),
+    saveNoteTool(db),
     ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
+  ];
+}
+
+/**
+ * For the web chat, which anyone can open: only the sections a customer may
+ * read, calculator and read_url. No notes and no web search.
+ */
+export function customerTools(
+  options: Omit<KnowledgeOptions, "sections">,
+): Tool[] {
+  const { db, embedder } = options;
+  return [
+    calculator,
+    ...knowledgeTools({ db, embedder, sections: customerSections }),
+    readUrlTool(),
   ];
 }
 
