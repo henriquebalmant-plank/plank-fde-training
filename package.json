@@ -11,6 +11,7 @@
     "knowledge:index": "node --env-file-if-exists=.env.local --import tsx cli/index-knowledge.ts",
     "compare:retrieval": "node --env-file-if-exists=.env.local --import tsx cli/compare-retrieval.ts",
     "scrape": "node --env-file-if-exists=.env.local --import tsx cli/scrape.ts",
+    "extract": "node --env-file-if-exists=.env.local --import tsx cli/extract.ts",
     "browse": "node --env-file-if-exists=.env.local --import tsx cli/browse.ts",
     "video": "node --env-file-if-exists=.env.local --import tsx cli/video.ts",
     "lint": "eslint --max-warnings 0",

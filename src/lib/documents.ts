@@ -1,7 +1,11 @@
 // Files documents as work requests. Loaded by terminal scripts as plain Node,
 // so it imports neither `server-only` nor `@/lib/config`; what needs the
 // database is in documents-store.ts.
-import type { Document } from "./document-model";
+import type { LanguageModel } from "ai";
+import { z } from "zod";
+
+import type { Document, DocumentType } from "./document-model";
+import { extract, type Source } from "./extract";
 import { NewRequestSchema, type NewRequest } from "./request-model";
 
 /** NewRequestSchema's limits. The full record stays on the document. */
@@ -168,4 +172,35 @@ export function toRequest(document: Document): NewRequest {
     title: shorten(title, TITLE_CHARS),
     details: shorten(details.join("\n"), DETAILS_CHARS),
   });
+}
+
+const KINDS = [
+  "invoice",
+  "email",
+  "letter",
+  "job",
+] as const satisfies readonly DocumentType[];
+
+/** One field, so the first pass over a document stays cheap. */
+const Kind = z.object({
+  type: z
+    .enum(KINDS)
+    .describe(
+      [
+        "The kind of document:",
+        "- invoice: an invoice, bill or receipt, which charges for goods or services.",
+        "- email: an email message, with its sender and subject. It is an email whatever it is about.",
+        "- letter: a letter, a filled-in form, or any document that fits none of the others.",
+        "- job: a job posting, which describes an open position.",
+      ].join("\n"),
+    ),
+});
+
+/** Which of the 4 kinds a document is, so its schema can be picked. */
+export async function classify(
+  source: Source,
+  model: LanguageModel,
+): Promise<DocumentType> {
+  const { data } = await extract(source, Kind, model);
+  return data.type;
 }
