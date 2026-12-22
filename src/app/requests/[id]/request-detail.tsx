@@ -1,7 +1,7 @@
 import { Markdown } from "@/components/chat/markdown";
+import { FileUpload } from "@/components/file-upload";
 import { PendingButton } from "@/components/pending-button";
 import { RecordingQuestion } from "@/components/recording-question";
-import { RecordingUpload } from "@/components/recording-upload";
 import { Badge } from "@/components/ui/badge";
 import { formatLength, parseTimeline } from "@/lib/recording-model";
 import type { Recording } from "@/lib/recordings";
@@ -150,7 +150,13 @@ function Recordings({
           Recordings
         </h2>
         {canAttach && (
-          <RecordingUpload attach={attachRecording.bind(null, requestId)} />
+          <FileUpload
+            action={attachRecording.bind(null, requestId)}
+            name="recording"
+            accept="video/*"
+            label="Attach a recording"
+            busy="Reading the recording…"
+          />
         )}
       </div>
       {recordings.length === 0 && (
