@@ -4,39 +4,40 @@ import { expect, test } from "vitest";
 import { query } from "./db";
 import { investigate } from "./investigate";
 
-// Runs the investigation agent on the real Anthropic API with
-// claude-haiku-5-5, without the web tools. The limits cap a run near $0.10.
-test("the agent reports the $200 refund limit from the refunds policy", async () => {
+// Runs the analyst and its knowledge specialist on the real Anthropic API,
+// all on claude-haiku-5-5. The limits cap the analyst near $0.10 and each
+// specialist call at $0.20; a run costs about a cent.
+test("the analyst reports the $200 refund limit from the refunds policy", async () => {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error(
       "Add ANTHROPIC_API_KEY to .env.local to run pnpm test:live",
     );
   }
-  const tools: string[] = [];
-  const { report, findings, stopped } = await investigate(
+  const model = createAnthropic({ apiKey })("claude-haiku-5-5");
+  const { report, findings, stopped, log, cost, total } = await investigate(
     "Can a support agent approve a $250 refund alone?",
+    { analyst: model, specialist: model },
     {
-      model: createAnthropic({ apiKey })("claude-haiku-5-5"),
       knowledge: { db: query },
       limits: { steps: 10, dollars: 0.1, ms: 150_000 },
       on: {
-        thought: (text) => console.log(text),
-        tool: ({ name, input }) => {
-          tools.push(name);
-          console.log(name, JSON.stringify(input));
-        },
+        log: ({ at, ...entry }) =>
+          console.log(at.toISOString(), JSON.stringify(entry).slice(0, 300)),
       },
     },
   );
-  console.log(report, findings);
+  console.log(report, findings, cost, total);
 
+  const calls = log.flatMap((e) =>
+    e.kind === "tool" ? [`${e.agent} ${e.name}`] : [],
+  );
   expect(stopped).toBe("answered");
-  expect(tools[0]).toBe("find");
-  expect(tools).toContain("cat");
-  expect(findings.length).toBeGreaterThanOrEqual(1);
+  expect(calls[0]).toBe("knowledge find");
+  expect(calls).toContain("analyst ask_knowledge_base");
   expect(
     findings.some(({ source }) => source.startsWith("policies/refunds#")),
   ).toBe(true);
   expect(report).toContain("$200");
+  expect(report).toContain("policies/refunds#");
 });

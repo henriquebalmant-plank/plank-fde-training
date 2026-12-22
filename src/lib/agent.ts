@@ -41,8 +41,11 @@ export type AgentOptions = {
   system: string;
   task: string;
   tools: Tool[];
-  /** Offered with the others; a successful run of it ends the agent. */
-  done: Tool;
+  /**
+   * Offered with the others; a successful run of it ends the agent. Without
+   * one, the agent ends when it answers in text.
+   */
+  done?: Tool;
   limits?: Partial<Limits>;
   on?: AgentEvents;
 };
@@ -56,10 +59,12 @@ export type AgentResult = {
   text?: string;
   /** Model calls made. */
   steps: number;
+  /** What those calls cost. A tool's own spending isn't in it. */
+  dollars: number;
 };
 
 /**
- * Works on `task` until the `done` tool succeeds, the model answers in text,
+ * Works on `task` until the `done` tool, if any, succeeds, the model answers in text,
  * or a limit is reached. A failed tool call goes back to the model as an error
  * it can recover from; a failed model call throws. So does a model without a
  * listed price, before the first call: its dollar limit couldn't be kept.
@@ -73,18 +78,24 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
       `No price is listed for ${model.modelId}, so its dollar limit can't be kept.`,
     );
   }
-  const tools = [...options.tools, done];
+  const tools = done ? [...options.tools, done] : options.tools;
   const toolSet = declare(tools);
   const messages: ModelMessage[] = [{ role: "user", content: task }];
   let steps = 0;
   let spent = 0;
+  const end = (stopped: Stopped, text?: string): AgentResult => ({
+    stopped,
+    text,
+    steps,
+    dollars: spent,
+  });
 
   const deadline = startDeadline(limits.ms);
   try {
     while (true) {
-      if (steps >= limits.steps) return { stopped: "steps", steps };
-      if (spent >= limits.dollars) return { stopped: "dollars", steps };
-      if (deadline.passed()) return { stopped: "time", steps };
+      if (steps >= limits.steps) return end("steps");
+      if (spent >= limits.dollars) return end("dollars");
+      if (deadline.passed()) return end("time");
 
       steps++;
       const reply = await deadline.race(
@@ -96,7 +107,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
           abortSignal: deadline.signal,
         }),
       );
-      if (reply === LATE) return { stopped: "time", steps };
+      if (reply === LATE) return end("time");
 
       const usage: Usage = {
         inputTokens: reply.usage.inputTokens ?? 0,
@@ -108,7 +119,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
         1_000_000;
       on?.spend?.(model.modelId, usage);
       if (reply.toolCalls.length === 0) {
-        return { stopped: "answered", text: reply.text, steps };
+        return end("answered", reply.text);
       }
       if (reply.text.trim()) on?.thought?.(reply.text);
 
@@ -134,13 +145,13 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
           toolName,
           output: { type: failed ? "error-text" : "text", value: result },
         });
-        if (toolName === done.name && !failed) answer = result;
+        if (toolName === done?.name && !failed) answer = result;
       }
       // Checked before `late`: an answer already given is kept.
       if (answer !== undefined) {
-        return { stopped: "answered", text: answer, steps };
+        return end("answered", answer);
       }
-      if (late) return { stopped: "time", steps };
+      if (late) return end("time");
 
       messages.push(
         // Not the SDK's tool message: it already answers the calls the SDK

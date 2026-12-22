@@ -1,9 +1,13 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "./db";
-import { investigate, type InvestigateOptions } from "./investigate";
-import type { ToolCall } from "./providers";
+import {
+  investigate,
+  type Entry,
+  type InvestigateOptions,
+} from "./investigate";
+import type { BrowserFactory } from "./tools/browse-site";
 
 type Reply = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 
@@ -13,11 +17,15 @@ const usage: Reply["usage"] = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
   outputTokens: { total: 5, text: 5, reasoning: 0 },
 };
+/** What one reply costs on Haiku: 10 x $0.10 + 5 x $0.50 per million. */
+const REPLY = 0.0000035;
+const dollars = (replies: number) =>
+  expect.closeTo(replies * REPLY, 10) as number;
 
-/** A reply that writes one sentence, then calls one tool. */
-const call = (toolName: string, input: unknown): Reply => ({
+/** A reply that calls one tool, after a thought when there is one. */
+const call = (toolName: string, input: unknown, thought?: string): Reply => ({
   content: [
-    { type: "text", text: `Calling ${toolName}.` },
+    ...(thought ? [{ type: "text" as const, text: thought }] : []),
     {
       type: "tool-call",
       toolCallId: `call-${toolName}`,
@@ -50,24 +58,61 @@ function scripted(...replies: Reply[]) {
   });
 }
 
-/** Runs the question on scripted replies; returns the calls and the model. */
+/** A model that never answers, until its call is aborted. */
+const stuck = () =>
+  new MockLanguageModelV4({
+    modelId: "claude-haiku-5-5",
+    doGenerate: ({ abortSignal }) =>
+      new Promise((_resolve, reject) => {
+        abortSignal?.addEventListener("abort", () =>
+          reject(new Error("aborted")),
+        );
+      }),
+  });
+
+/** Runs the question on these models, scripted when given as replies. */
 async function run(
-  replies: Reply[],
+  analyst: Reply[],
+  specialist: Reply[] | MockLanguageModelV4 = [],
   options: Partial<InvestigateOptions> = {},
 ) {
-  const model = scripted(...replies);
-  const calls: ToolCall[] = [];
-  const result = await investigate(question, {
-    model,
+  const models = {
+    analyst: scripted(...analyst),
+    specialist: Array.isArray(specialist)
+      ? scripted(...specialist)
+      : specialist,
+  };
+  const result = await investigate(question, models, {
     knowledge: { db: query },
-    on: { tool: (c) => calls.push(c) },
     ...options,
   });
-  return { result, calls, model };
+  return { result, ...models };
 }
 
 const offered = (model: MockLanguageModelV4) =>
-  model.doGenerateCalls[0].tools?.map((t) => t.name);
+  model.doGenerateCalls[0].tools?.map((t) => t.name).sort();
+
+/** The system prompt and the task of a model's nth request, as JSON. */
+const sent = (model: MockLanguageModelV4, n = 0) =>
+  JSON.stringify(model.doGenerateCalls[n].prompt);
+
+/** A log entry in short: its agent, then what it did. */
+function brief(entry: Entry): string {
+  switch (entry.kind) {
+    case "thought":
+      return `${entry.agent}: ${entry.text}`;
+    case "tool":
+      return `${entry.agent} > ${entry.name}${entry.failed ? " (failed)" : ""}`;
+    case "done":
+      return `${entry.agent} done: ${entry.outcome}, ${entry.steps} steps`;
+  }
+}
+
+/** The results of the analyst's calls. */
+const results = (log: Entry[]) =>
+  log.flatMap((e) =>
+    e.kind === "tool" && e.agent === "analyst" ? [e.result] : [],
+  );
 
 const limit = {
   fact: "Up to $200 per refund without approval",
@@ -76,111 +121,160 @@ const limit = {
 const report =
   "No. Above $200, a support lead approves the refund (policies/refunds#Approval limits).";
 
+const askKnowledge = call("ask_knowledge_base", { question });
+const askWeb = call("ask_web", {
+  question: "What does https://example.com say?",
+});
+const save = call("save_finding", limit);
+const write = call("write_report", { report });
+
 describe("investigate", () => {
-  test("searches, reads, saves a finding and returns the report", async () => {
-    const { result, calls } = await run([
-      call("find", { query: question }),
-      call("cat", { path: "policies/refunds#Approval limits" }),
-      call("save_finding", limit),
-      call("write_report", { report }),
-    ]);
-
-    expect(result).toEqual({ report, findings: [limit], stopped: "answered" });
-    expect(calls.map((c) => [c.name, c.failed])).toEqual([
-      ["find", false],
-      ["cat", false],
-      ["save_finding", false],
-      ["write_report", false],
-    ]);
-    expect(calls[0].result).toContain("policies/refunds#Approval limits");
-    expect(calls[1].result).toContain("Above $200, a support lead approves");
-  });
-
-  test("returns the saved findings when a limit cuts the run off", async () => {
+  test("delegates to the knowledge specialist and reports its source", async () => {
+    const logged: Entry[] = [];
+    const spend = vi.fn();
     const { result } = await run(
       [
-        call("cat", { path: "policies/refunds#Approval limits" }),
-        call("save_finding", limit),
-        call("write_report", { report }),
+        call("ask_knowledge_base", { question }, "I'll ask the documents."),
+        write,
       ],
-      { limits: { steps: 2 } },
+      [
+        call("find", { query: "refund approval limit" }),
+        save,
+        answer("No: up to $200 (policies/refunds#Approval limits)."),
+      ],
+      { on: { log: (entry) => logged.push(entry), spend } },
     );
 
-    expect(result).toEqual({
-      stopped: "steps",
+    expect(result).toMatchObject({
+      report,
       findings: [limit],
-      report:
-        "The investigation stopped (steps) before a report was written.\n\n" +
-        "Findings so far:\n" +
-        "- Up to $200 per refund without approval (policies/refunds#Approval limits)",
+      stopped: "answered",
     });
+    expect(result.report).toContain(result.findings[0].source);
+    // The course's order: a call is logged once its result is in.
+    expect(result.log.map(brief)).toEqual([
+      "analyst: I'll ask the documents.",
+      "knowledge > find",
+      "knowledge > save_finding",
+      "knowledge: No: up to $200 (policies/refunds#Approval limits).",
+      "knowledge done: answered, 3 steps",
+      "analyst > ask_knowledge_base",
+      "analyst > write_report",
+      "analyst done: answered, 2 steps",
+    ]);
+    expect(logged).toEqual(result.log);
+    expect(result.log[1]).toMatchObject({
+      at: expect.any(Date),
+      input: { query: "refund approval limit" },
+      result: expect.stringContaining("policies/refunds#Approval limits"),
+    });
+    expect(result.cost).toEqual({
+      analyst: dollars(2),
+      knowledge: dollars(3),
+      web: 0,
+    });
+    expect(result.total).toEqual(dollars(5));
+    expect(result.log[4]).toMatchObject({ dollars: dollars(3) });
+    expect(spend).toHaveBeenCalledTimes(5);
   });
 
-  test("names the cost limit when that is what stopped the run", async () => {
-    const { result } = await run([call("save_finding", limit)], {
-      limits: { dollars: 0.000001 },
-    });
-    expect(result).toMatchObject({ stopped: "dollars", findings: [limit] });
-    expect(result.report).toContain("stopped (dollars) before a report");
-    expect(result.report).toContain(limit.fact);
+  test("gives each agent its own prompt and tools", async () => {
+    const { analyst, specialist } = await run(
+      [askKnowledge, askWeb, write],
+      [answer("$200."), answer("Nothing.")],
+    );
+    expect(offered(analyst)).toEqual([
+      "ask_knowledge_base",
+      "ask_web",
+      "save_finding",
+      "write_report",
+    ]);
+    expect(sent(analyst)).toContain("You are the research analyst");
+    expect(offered(specialist)).toEqual([
+      "cat",
+      "find",
+      "grep",
+      "ls",
+      "save_finding",
+    ]);
+    expect(sent(specialist, 0)).toContain("You are the knowledge specialist");
+    expect(sent(specialist, 1)).toContain("You are the web specialist");
   });
 
-  test("says so when a cut-off run saved nothing", async () => {
-    const { result } = await run(
-      [call("cat", { path: "policies/refunds#Approval limits" })],
+  test("tells the next specialist what is known so far", async () => {
+    const { specialist } = await run(
+      [askKnowledge, askWeb, write],
+      [save, answer("$200."), answer("Nothing new.")],
+    );
+    expect(specialist.doGenerateCalls[0].prompt.at(-1)).toMatchObject({
+      role: "user",
+      content: [{ text: question }],
+    });
+    // Only the findings are shared, not the first specialist's messages.
+    expect(specialist.doGenerateCalls[2].prompt.slice(1)).toMatchObject([
       {
-        limits: { steps: 1 },
+        role: "user",
+        content: [
+          {
+            text:
+              "What does https://example.com say?\n\nKnown so far:\n" +
+              "- Up to $200 per refund without approval (policies/refunds#Approval limits)",
+          },
+        ],
       },
-    );
-    expect(result.findings).toEqual([]);
-    expect(result.report).toBe(
-      "The investigation stopped (steps) before a report was written.\n\nNo findings were saved.",
-    );
-  });
-
-  test("continues after a wrong path", async () => {
-    const { result, calls } = await run([
-      call("cat", { path: "policies/returns" }),
-      call("write_report", { report }),
     ]);
-    expect(calls[0].failed).toBe(true);
-    expect(calls[0].result).toContain(
-      'There is no document at "policies/returns"',
-    );
-    expect(result).toMatchObject({ report, stopped: "answered" });
   });
 
-  test("sees every section", async () => {
-    const { calls } = await run([
-      call("ls", {}),
-      call("write_report", { report }),
+  test("the web specialist browses a site, and its bill counts the browser's calls", async () => {
+    const closed = vi.fn(async () => {});
+    const act = async () => {};
+    const browser = vi.fn<BrowserFactory>(async () => ({
+      goto: act,
+      screenshot: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      click: act,
+      type: act,
+      press: act,
+      scroll: act,
+      wait: act,
+      url: () => "https://example.com/",
+      close: closed,
+    }));
+    const { result, specialist } = await run(
+      [askWeb, write],
+      [
+        call("browse_site", { url: "https://example.com", task: "Read it." }),
+        // The browser agent's one step, on the same small model.
+        answer(
+          JSON.stringify({ type: "done", why: "Read", result: "A demo." }),
+        ),
+        answer("It is a demo (https://example.com)."),
+      ],
+      { browser },
+    );
+    expect(offered(specialist)).toEqual([
+      "browse_site",
+      "read_url",
+      "save_finding",
     ]);
-    expect(calls[0].result).toBe("policies/\nmanuals/\nit/\nfaq/\npeople/");
+    expect(browser).toHaveBeenCalledExactlyOnceWith("https://example.com");
+    expect(closed).toHaveBeenCalledOnce();
+    expect(result.log[0]).toMatchObject({
+      agent: "web",
+      name: "browse_site",
+      result: "A demo.",
+    });
+    expect(result.cost).toEqual({
+      analyst: dollars(2),
+      knowledge: 0,
+      web: dollars(3),
+    });
   });
 
-  test("takes a plain text answer as the report", async () => {
-    const { result } = await run([call("save_finding", limit), answer(report)]);
-    expect(result).toEqual({ report, findings: [limit], stopped: "answered" });
-  });
+  test("web_search needs a Brave key, and uses the given fetch", async () => {
+    const without = await run([askWeb, write], [answer("Nothing.")]);
+    expect(offered(without.specialist)).not.toContain("web_search");
+    expect(sent(without.specialist)).toContain("You have no web search");
 
-  test("keeps the findings when the model ends with an empty answer", async () => {
-    const { result } = await run([call("save_finding", limit), answer("")]);
-    expect(result.report).toContain("(answered) before a report was written");
-    expect(result.report).toContain(limit.fact);
-  });
-
-  test("offers the web tools only with a Brave key", async () => {
-    const own = ["find", "ls", "cat", "grep", "save_finding", "write_report"];
-    const without = await run([answer(report)]);
-    expect(offered(without.model)?.sort()).toEqual([...own].sort());
-
-    const withKey = await run([answer(report)], { braveKey: "test-key" });
-    expect(offered(withKey.model)?.sort()).toEqual(
-      [...own, "web_search", "read_url"].sort(),
-    );
-  });
-
-  test("searches the web with the key and the given fetch", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       Response.json({
         web: {
@@ -194,25 +288,153 @@ describe("investigate", () => {
         },
       }),
     );
-    const { calls } = await run(
-      [
-        call("web_search", { query: "refund law" }),
-        call("write_report", { report }),
-      ],
+    const { result, specialist } = await run(
+      [askWeb, write],
+      [call("web_search", { query: "refund law" }), answer("Rules.")],
       { braveKey: "test-key", fetch },
     );
+    expect(offered(specialist)).toContain("web_search");
     expect(fetch).toHaveBeenCalledOnce();
-    expect(calls[0].failed).toBe(false);
-    expect(calls[0].result).toContain("https://example.com/law");
+    expect(result.log[0]).toMatchObject({
+      agent: "web",
+      name: "web_search",
+      failed: false,
+      result: expect.stringContaining("https://example.com/law"),
+    });
+  });
+
+  test("a specialist at its step limit says so and keeps its findings", async () => {
+    const { result } = await run(
+      [askKnowledge, write],
+      [save, ...Array.from({ length: 8 }, () => call("ls", {}))],
+    );
+    expect(result.log.map(brief)).toContain("knowledge done: steps, 8 steps");
+    expect(results(result.log)[0]).toBe(
+      "The knowledge specialist stopped at its limit (steps) before it answered.\n" +
+        "It saved:\n- Up to $200 per refund without approval (policies/refunds#Approval limits)",
+    );
+    expect(result).toMatchObject({ report, findings: [limit] });
+  });
+
+  test("a specialist without an answer says so", async () => {
+    const { result } = await run([askKnowledge, write], [answer(" ")]);
+    expect(results(result.log)[0]).toBe(
+      "The knowledge specialist ended without an answer.",
+    );
+  });
+
+  test("goes on when a specialist's model call fails, and bills what it used", async () => {
+    // The script ends after one reply, so the second call throws.
+    const { result } = await run([askKnowledge, write], [save]);
+    expect(results(result.log)[0]).toBe(
+      "ask_knowledge_base failed: The script has no more replies",
+    );
+    expect(result).toMatchObject({ report, findings: [limit] });
+    expect(result.cost.knowledge).toEqual(dollars(1));
+  });
+
+  test("fails when the analyst's model call fails", async () => {
+    await expect(run([])).rejects.toThrow("The script has no more replies");
+  });
+
+  test("a wrong path goes back to the specialist as an error", async () => {
+    const { result } = await run(
+      [askKnowledge, write],
+      [call("cat", { path: "policies/returns" }), answer("Not found.")],
+    );
+    expect(result.log[0]).toMatchObject({
+      name: "cat",
+      failed: true,
+      result: expect.stringContaining(
+        'There is no document at "policies/returns"',
+      ),
+    });
+    expect(result.stopped).toBe("answered");
+  });
+
+  test("takes a plain text answer as the report", async () => {
+    const { result } = await run([save, answer(report)]);
+    expect(result).toMatchObject({
+      report,
+      findings: [limit],
+      stopped: "answered",
+    });
+  });
+
+  test("keeps the findings when the analyst ends with an empty answer", async () => {
+    const { result } = await run([save, answer("")]);
+    expect(result.report).toContain("(answered) before a report was written");
+    expect(result.report).toContain(limit.fact);
+  });
+
+  test("returns the findings when a limit cuts the analyst off", async () => {
+    const { result } = await run(
+      [askKnowledge, write],
+      [save, answer("$200.")],
+      { limits: { steps: 1 } },
+    );
+    expect(result.stopped).toBe("steps");
+    expect(result.report).toBe(
+      "The investigation stopped (steps) before a report was written.\n\n" +
+        "Findings so far:\n" +
+        "- Up to $200 per refund without approval (policies/refunds#Approval limits)",
+    );
+  });
+
+  test("says so when a cut-off run saved nothing", async () => {
+    const { result } = await run([askKnowledge], [answer("Nothing.")], {
+      limits: { dollars: 0.000001 },
+    });
+    expect(result.stopped).toBe("dollars");
+    expect(result.report).toContain("No findings were saved.");
   });
 
   test("keeps each run's findings apart", async () => {
     const other = { fact: "Book economy", source: "policies/travel#Booking" };
     const [first, second] = await Promise.all([
-      run([call("save_finding", limit), call("write_report", { report })]),
-      run([call("save_finding", other), call("write_report", { report })]),
+      run([save, write]),
+      run([call("save_finding", other), write]),
     ]);
     expect(first.result.findings).toEqual([limit]);
     expect(second.result.findings).toEqual([other]);
+  });
+});
+
+describe("the time limits", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  test("a specialist out of time fails, and the analyst goes on", async () => {
+    const running = run([askKnowledge, write], stuck());
+    await vi.advanceTimersByTimeAsync(90_000);
+    const { result } = await running;
+
+    expect(result.log.map(brief)).toEqual([
+      "knowledge done: time, 1 steps",
+      "analyst > ask_knowledge_base (failed)",
+      "analyst > write_report",
+      "analyst done: answered, 2 steps",
+    ]);
+    expect(results(result.log)[0]).toBe(
+      "ask_knowledge_base failed: The knowledge specialist stopped at its limit (time) before it answered.",
+    );
+    expect(result).toMatchObject({ report, stopped: "answered" });
+  });
+
+  test("the analyst's time also ends the specialist at work", async () => {
+    const specialist = stuck();
+    const running = run([askKnowledge, write], specialist, {
+      limits: { ms: 1000 },
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    const { result } = await running;
+
+    expect(result.stopped).toBe("time");
+    expect(specialist.doGenerateCalls[0].abortSignal?.aborted).toBe(true);
+    // The specialist's end is in the log although the analyst stopped waiting.
+    const briefs = result.log.map(brief);
+    expect(briefs[0]).toBe("knowledge done: time, 1 steps");
+    expect(briefs.at(-1)).toMatch(/^analyst done: time/);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

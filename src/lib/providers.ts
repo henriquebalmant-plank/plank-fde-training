@@ -382,3 +382,11 @@ function parseJson(text: string): unknown {
     return text;
   }
 }
+
+/** The model with the lowest input and output prices added together. */
+export function cheapest(models: Model[]): Model {
+  const price = (model: Model) => model.inputPrice + model.outputPrice;
+  return models.reduce((best, model) =>
+    price(model) < price(best) ? model : best,
+  );
+}

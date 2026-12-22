@@ -45,6 +45,11 @@ function scripted(...replies: Reply[]) {
   });
 }
 
+/** What one reply costs: 10 x $0.10 + 5 x $0.50 per million tokens. */
+const REPLY = 0.0000035;
+/** The dollars of a run of n replies. */
+const dollars = (n: number) => expect.closeTo(n * REPLY, 10) as number;
+
 const double = tool({
   name: "double",
   description: "Doubles a number, e.g. 21 gives 42.",
@@ -106,6 +111,7 @@ describe("runAgent", () => {
       stopped: "answered",
       text: "Report: 42",
       steps: 2,
+      dollars: dollars(2),
     });
 
     const [first] = model.doGenerateCalls;
@@ -170,7 +176,11 @@ describe("runAgent", () => {
       reply(call("b", "double", { n: 4 })),
       reply(call("c", "finish", { report: "8" })),
     );
-    expect(await run(model)).toMatchObject({ stopped: "answered", steps: 3 });
+    expect(await run(model)).toMatchObject({
+      stopped: "answered",
+      steps: 3,
+      dollars: dollars(3),
+    });
     expect(resultsSent(model, 1)).toMatchObject([
       {
         toolCallId: "a",
@@ -234,6 +244,7 @@ describe("runAgent", () => {
       stopped: "answered",
       text: "Report: 42",
       steps: 2,
+      dollars: dollars(2),
     });
     expect(resultsSent(model, 1)).toMatchObject([
       { toolCallId: "a", output: { type: "error-text" } },
@@ -261,6 +272,7 @@ describe("runAgent", () => {
       stopped: "answered",
       text: "It is 42.",
       steps: 1,
+      dollars: dollars(1),
     });
   });
 
@@ -289,7 +301,7 @@ describe("runAgent", () => {
       limits: { steps: 2 },
       on: { tool: (made) => calls.push(made) },
     });
-    expect(result).toEqual({ stopped: "steps", steps: 2 });
+    expect(result).toEqual({ stopped: "steps", steps: 2, dollars: dollars(2) });
     expect(model.doGenerateCalls).toHaveLength(2);
     expect(calls).toHaveLength(2);
   });
@@ -300,12 +312,15 @@ describe("runAgent", () => {
         reply(call(`call-${i}`, "double", { n: i })),
       ),
     );
-    expect(await run(model)).toEqual({ stopped: "steps", steps: 15 });
+    expect(await run(model)).toEqual({
+      stopped: "steps",
+      steps: 15,
+      dollars: dollars(15),
+    });
     expect(DEFAULT_LIMITS).toEqual({ steps: 15, dollars: 0.5, ms: 120_000 });
   });
 });
 
-// A reply costs 10 x $0.10 + 5 x $0.50 per million tokens: $0.0000035.
 describe("the dollar limit", () => {
   const again = reply(call("a", "double", { n: 1 }));
 
@@ -316,7 +331,11 @@ describe("the dollar limit", () => {
       limits: { dollars: 0.000005 },
       on: { tool: (made) => calls.push(made) },
     });
-    expect(result).toEqual({ stopped: "dollars", steps: 2 });
+    expect(result).toEqual({
+      stopped: "dollars",
+      steps: 2,
+      dollars: dollars(2),
+    });
     expect(model.doGenerateCalls).toHaveLength(2);
     expect(calls).toHaveLength(2);
   });
@@ -327,6 +346,7 @@ describe("the dollar limit", () => {
       stopped: "answered",
       text: "Report: 42",
       steps: 1,
+      dollars: dollars(1),
     });
   });
 
@@ -384,7 +404,7 @@ describe("the time limit", () => {
     });
     expect(
       await runOut(model, { on: { tool: (made) => calls.push(made) } }),
-    ).toEqual({ stopped: "time", steps: 2 });
+    ).toEqual({ stopped: "time", steps: 2, dollars: dollars(1) });
     expect(model.doGenerateCalls[1].abortSignal?.aborted).toBe(true);
     expect(calls).toMatchObject([{ name: "double", result: "42" }]);
   });
@@ -402,7 +422,7 @@ describe("the time limit", () => {
       tools: [double, slow],
       on: { tool: ({ name }) => calls.push(name) },
     });
-    expect(result).toEqual({ stopped: "time", steps: 1 });
+    expect(result).toEqual({ stopped: "time", steps: 1, dollars: dollars(1) });
     expect(calls).toEqual(["double"]);
   });
 
@@ -414,6 +434,7 @@ describe("the time limit", () => {
       stopped: "answered",
       text: "Report: 42",
       steps: 1,
+      dollars: dollars(1),
     });
   });
 
@@ -422,6 +443,7 @@ describe("the time limit", () => {
     expect(await run(model, { limits: { ms: 0 } })).toEqual({
       stopped: "time",
       steps: 0,
+      dollars: dollars(0),
     });
     expect(model.doGenerateCalls).toHaveLength(0);
   });

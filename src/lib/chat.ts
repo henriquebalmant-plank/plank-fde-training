@@ -5,7 +5,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { tool, type LanguageModel, type ToolSet } from "ai";
 
 import { config } from "@/lib/config";
-import { anthropic, openai, type Model } from "@/lib/providers";
+import { anthropic, cheapest, openai, type Model } from "@/lib/providers";
 import type { Tool } from "@/lib/tool";
 import { runTool } from "@/lib/tools";
 
@@ -28,14 +28,6 @@ export function chatModel(size: "large" | "small" = "large"): LanguageModel {
   }
   const create = createAnthropic({ apiKey: config.anthropicApiKey });
   return create(pick(anthropic().models));
-}
-
-/** The model with the lowest input and output prices added together. */
-function cheapest(models: Model[]): Model {
-  const price = (model: Model) => model.inputPrice + model.outputPrice;
-  return models.reduce((best, model) =>
-    price(model) < price(best) ? model : best,
-  );
 }
 
 /** The registry's tools in the AI SDK's shape, keyed by tool name. */
