@@ -81,6 +81,13 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-78  | A browser kept in bounds                                | M    | 14  | Done    |
 | WB-79  | The screenshot loop                                     | M    | 14  | Done    |
 | WB-80  | Verify scraping and browser use and update the backlog  | XS   | 14  | Done    |
+| WB-81  | Delegate to a knowledge specialist and a web specialist | L    | 15  | Done    |
+| WB-82  | Fall back to page text when the browser fails           | M    | 15  | Done    |
+| WB-83  | Log every step and price each agent                     | M    | 15  | Done    |
+| WB-84  | File the research report on the request                 | M    | 15  | Done    |
+| WB-85  | Verify the research analyst and update the backlog      | XS   | 15  | Done    |
+| WB-86  | Make the explainer live test pass reliably              | S    | 15  | Done    |
+| WB-87  | Load the browser only when a run opens one              | XS   | 15  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -560,6 +567,51 @@ Raised in review of #68 to #72 (WB-40 to WB-44).
 - `pnpm scrape` and `pnpm browse` work on `main`, and the 3 live tests pass.
 - The backlog lists WB-74 and WB-76 to WB-80.
 
+### WB-81: Delegate to a knowledge specialist and a web specialist
+
+- The analyst, knowledge and web agents each have a system prompt; the analyst asks the knowledge base first, the web only for gaps or a named site, and ends with `write_report`.
+- All three agents share one findings list through `save_finding`.
+- `specialist()` runs `runAgent` on the small model with 8 steps, $0.20 and 90 s; the analyst has 15 steps, $0.50 and 300 s.
+- `investigate(question, { analyst, specialist }, { on, limits, browser })` returns the report, findings, log and cost by agent and total.
+- A scripted analyst and specialist give a report that cites the finding's source, with the log in the course's order.
+
+### WB-82: Fall back to page text when the browser fails
+
+- `browse_site` runs `browse` for at most 8 steps, retries once on a thrown error and closes the browser in a `finally`.
+- When `browse` doesn't finish, the result starts with "The browser could not finish (gave_up: …). The page's text instead:".
+- `browse` reports tokens through `on.spend`; `costOf` prices them, and every attempt is billed to the web agent.
+
+### WB-83: Log every step and price each agent
+
+- The log holds typed thought, tool and done entries, each with its agent and time.
+- `/investigate` prints one line per entry and ends with the cost of each agent and the total.
+- `pnpm compare:retrieval` ends each row with 2 dollar figures.
+- 4 end-to-end analyst tests: delegation with sources, text fallback, retry with its bill, cut off by limits.
+
+### WB-84: File the research report on the request
+
+- A `reports` table keeps each report on its request, deleted with it.
+- The request page shows the latest report's date, findings count, cost and text, with an Investigate button that stays disabled until the report appears.
+- Investigating again replaces the report shown; `request_investigated` is sent with the dollars.
+
+### WB-85: Verify the research analyst and update the backlog
+
+- On production, Investigate filed a sourced report (5 findings, $0.0091), the button stayed disabled for the 36-second run, and a second run replaced the report.
+- The backlog lists WB-81 to WB-87.
+
+### WB-86: Make the explainer live test pass reliably
+
+- The live test asks a question whose answer is the approval limit in `policies/refunds#Approval limits`.
+- A researcher's "not found" statement doesn't block the run, with an offline test for it.
+- The live test passes 5 runs in a row on `claude-haiku-5-5`.
+
+### WB-87: Load the browser only when a run opens one
+
+- `chromeBrowser` loads `playwright-core` when it opens a browser, so no page loads it at startup.
+- Production request pages show the request, its Research section and the Investigate button again.
+
+Raised in the production check for WB-85: after WB-84, every request page on production stayed on "Loading request…".
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -573,8 +625,9 @@ Raised in review of #68 to #72 (WB-40 to WB-44).
 - `/chat` and `POST /api/chat` require a signed-in user and are rate-limited: until then anyone can spend the Anthropic key, up to its spend limit, and write to `notes` through `save_note`.
 - `/dashboards` and `POST /api/generate` require a signed-in user and are rate-limited, because they spend the same key.
 - `POST /api/intake` requires a signed-in user and is rate-limited, because it creates requests and spends the Anthropic key.
+- The request page's Investigate button requires a signed-in user and is rate-limited, because each run spends the Anthropic key, up to $0.50.
 
-Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8, 9 and 12; WorkBot has no sign-in yet.
+Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8, 9, 12 and 15; WorkBot has no sign-in yet.
 
 ### WB-32: Confirm read_url calls the user didn't ask for
 
