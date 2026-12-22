@@ -4,7 +4,7 @@ import { io } from "next/cache";
 import { z } from "zod";
 
 import { query } from "@/lib/db";
-import type { Finding } from "@/lib/investigate";
+import type { Investigation } from "@/lib/investigate";
 
 // Research reports, filed on the request they investigate. Every run adds a
 // row; the request page shows the latest one.
@@ -27,7 +27,7 @@ const COLUMNS = `id::text as id, request_id as "requestId", report, findings,
 /** Files a finished investigation on its request. */
 export async function saveReport(
   requestId: string,
-  investigation: { report: string; findings: Finding[]; total: number },
+  investigation: Pick<Investigation, "report" | "findings" | "total">,
 ): Promise<Report> {
   const { report, findings, total } = investigation;
   // Through text: given a jsonb parameter, postgres.js would encode the

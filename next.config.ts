@@ -4,10 +4,12 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  // The chat's knowledge tools read these files at run time. Listed here so
-  // the deployed function has them whatever the build traces on its own.
+  // The knowledge tools of the chat and of a request's investigation read
+  // these files at run time. Listed here so the deployed functions have them
+  // whatever the build traces on its own.
   outputFileTracingIncludes: {
     "/api/chat": ["./content/knowledge/*/*.md"],
+    "/requests/*": ["./content/knowledge/*/*.md"],
   },
   turbopack: {
     rules: {

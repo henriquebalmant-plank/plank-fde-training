@@ -5,8 +5,11 @@ import type { WorkRequest } from "@/lib/request-model";
 
 import { RequestDetail } from "./request-detail";
 
-// The status buttons only bind the action; nothing here runs it.
-vi.mock("./actions", () => ({ setStatus: vi.fn() }));
+// The buttons only bind the actions; nothing here runs them.
+vi.mock("./actions", () => ({
+  setStatus: vi.fn(),
+  investigateRequest: vi.fn(),
+}));
 
 const request: WorkRequest = {
   id: "6f1c1a52-4c1e-4f7e-9d4a-2b8e1c3d5f60",
@@ -44,4 +47,43 @@ describe("RequestDetail", () => {
     );
     expect(section).not.toContain("Mark as In progress");
   });
+
+  test("offers to investigate when there is no report", () => {
+    const html = renderToStaticMarkup(<RequestDetail request={request} />);
+
+    const section = researchSection(html);
+    expect(section).toContain("No report yet.");
+    expect(section).toContain("Investigate</button>");
+  });
+
+  test("shows the report as Markdown with its date, findings and cost", () => {
+    const html = renderToStaticMarkup(
+      <RequestDetail
+        request={request}
+        report={{
+          id: "1",
+          requestId: request.id,
+          report: "**Yes**, up to $2,000 (policies/equipment#Laptops).",
+          findings: [
+            { fact: "Up to $2,000", source: "policies/equipment#Laptops" },
+          ],
+          dollars: 0.0425,
+          createdAt: new Date("2026-12-22T15:00:00.000Z"),
+        }}
+      />,
+    );
+
+    const section = researchSection(html);
+    expect(section).toContain("Dec 22, 2026");
+    expect(section).toContain("1 finding · $0.0425");
+    expect(section).toContain("<strong>Yes</strong>");
+    expect(section).toContain("policies/equipment#Laptops");
+    expect(section).toContain("Investigate</button>");
+  });
 });
+
+function researchSection(html: string): string | undefined {
+  return html.match(
+    /<section aria-label="Research"[^>]*>[\s\S]*?<\/section>/,
+  )?.[0];
+}
