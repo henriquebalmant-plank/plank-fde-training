@@ -14,6 +14,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 
 import {
   anthropic,
+  cheapest,
   openai,
   type Effort,
   type Provider,
@@ -21,7 +22,7 @@ import {
 } from "../src/lib/providers";
 import type { KnowledgeOptions } from "../src/lib/knowledge-tools";
 import { voyage } from "../src/lib/embeddings";
-import { investigate, type InvestigateOptions } from "../src/lib/investigate";
+import { investigate, type Entry, type Models } from "../src/lib/investigate";
 import { policySource } from "../src/lib/policy-files";
 import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
@@ -37,8 +38,9 @@ const HELP = `Commands:
   /model <model>             switch model on the current provider
   /research <question>       answer from the policies (and the web, with
                              BRAVE_SEARCH_KEY), citing sources
-  /investigate <question>    let an agent look into it: it shows each step,
-                             then reports with sources
+  /investigate <question>    let an analyst look into it with a knowledge and
+                             a web specialist: it shows each step, then
+                             reports with sources
   /system [text]             show the system prompt, or replace it
   /cost                      tokens and dollars so far
   /help                      this list
@@ -170,18 +172,34 @@ async function runResearch(
   );
 }
 
-/** The session's current model for the AI SDK, which the agent loop runs on. */
-function agentModel(session: Session): InvestigateOptions["model"] {
-  if (session.provider.name === "openai") {
-    const create = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
-    return create(session.model);
+/**
+ * The models of /investigate, for the AI SDK, which the agent loop runs on:
+ * the session's for the analyst, its provider's cheapest for the specialists.
+ */
+function agentModels(session: Session): Models {
+  const small = cheapest(session.provider.models).id;
+  const create: (id: string) => Models["analyst"] =
+    session.provider.name === "openai"
+      ? createOpenAI({ apiKey: process.env.OPENAI_API_KEY })
+      : createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  return { analyst: create(session.model), specialist: create(small) };
+}
+
+/** An entry of the investigation's log as one or more dimmed lines. */
+function formatEntry(entry: Entry): string {
+  const { agent } = entry;
+  switch (entry.kind) {
+    case "thought":
+      return dim(`${agent}: ${entry.text}`);
+    case "tool":
+      return `${dim(`${agent}: `)}${formatCall(entry)}`;
+    case "done":
+      return dim(`${agent}: ended (${entry.outcome})`);
   }
-  const create = createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  return create(session.model);
 }
 
 /**
- * Runs the investigation agent on the current model. Each model call goes
+ * Runs the investigation's analyst on the current model. Each model call goes
  * into /cost as it returns, so a run that fails halfway still counts. The
  * question and report enter the history, also when a limit ended the run: the
  * report then says so and lists the findings.
@@ -192,13 +210,11 @@ async function runInvestigation(
   out: ReturnType<typeof output>,
 ): Promise<void> {
   if (!question) throw new Error("Usage: /investigate <question>");
-  const { report } = await investigate(question, {
-    model: agentModel(session),
+  const { report } = await investigate(question, agentModels(session), {
     knowledge,
     braveKey: process.env.BRAVE_SEARCH_KEY,
     on: {
-      thought: (text) => out.line(dim(text)),
-      tool: (call) => out.line(formatCall(call)),
+      log: (entry) => out.line(formatEntry(entry)),
       spend: (model, usage) => session.record(model, usage),
     },
   });

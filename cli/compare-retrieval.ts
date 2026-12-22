@@ -79,15 +79,12 @@ async function main() {
         };
       }),
       attempt(async (usage) => {
-        const calls: string[] = [];
-        const { report, stopped } = await investigate(question, {
-          model,
-          knowledge,
-          on: {
-            spend: (_model, spent) => add(usage, spent),
-            tool: ({ name }) => calls.push(name),
-          },
-        });
+        const { report, stopped, log } = await investigate(
+          question,
+          { analyst: model, specialist: model },
+          { knowledge, on: { spend: (_model, spent) => add(usage, spent) } },
+        );
+        const calls = log.flatMap((e) => (e.kind === "tool" ? [e.name] : []));
         const end = stopped === "answered" ? "" : ` (stopped: ${stopped})`;
         return { answer: report, note: `Calls: ${calls.join(", ")}${end}` };
       }),
