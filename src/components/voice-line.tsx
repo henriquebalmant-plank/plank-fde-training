@@ -53,6 +53,9 @@ type Recognition = {
 
 const LANG = "en-US";
 
+/** Longest turn /api/voice takes, in characters. */
+const MAX_TURN_LENGTH = 2000;
+
 /** Errors that restarting can't fix, unlike a stretch of silence. */
 const FATAL = new Set([
   "not-allowed",
@@ -507,6 +510,7 @@ function TypedLine({
         aria-label="Your reply"
         placeholder="Type your reply"
         autoComplete="off"
+        maxLength={MAX_TURN_LENGTH}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-base outline-none placeholder:text-muted-foreground"

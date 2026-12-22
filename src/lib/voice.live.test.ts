@@ -1,7 +1,8 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { expect, test } from "vitest";
 
-import { voiceTurn, type Turn, type VoiceReply } from "./voice";
+import { voiceTurn, type VoiceReply } from "./voice";
+import type { Turn } from "./voice-model";
 
 // Calls the real Anthropic API two to four times with claude-haiku-5-5: well
 // under $0.01. The caller is made up, so the call can be printed.
