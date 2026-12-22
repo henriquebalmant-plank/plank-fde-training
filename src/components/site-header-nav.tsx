@@ -8,7 +8,9 @@ import { buttonVariants } from "@/components/ui/button";
 
 const items = [
   { href: "/chat", label: "Chat" },
-  // Hidden on phones, where six links don't fit; the landing page links to it.
+  // Hidden on phones, where seven links don't fit; the landing page links to
+  // both.
+  { href: "/voice", label: "Voice", className: "max-sm:hidden" },
   { href: "/dashboards", label: "Dashboards", className: "max-sm:hidden" },
   { href: "/requests", label: "Requests" },
   { href: "/policies", label: "Policies" },

@@ -27,6 +27,12 @@ export default function Home() {
             Chat
           </Link>
           <Link
+            href="/voice"
+            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+          >
+            Voice
+          </Link>
+          <Link
             href="/dashboards"
             className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
           >
