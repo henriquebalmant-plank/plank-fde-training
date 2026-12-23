@@ -17,7 +17,9 @@ const { redirect } = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ redirect }));
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track }));
-vi.mock("@/lib/chat", () => ({ chatModel: vi.fn(() => "the small model") }));
+vi.mock("@/lib/models", () => ({
+  modelFor: (task: string) => `${task} model`,
+}));
 const request = vi.hoisted(() => ({
   visitor: undefined as string | undefined,
 }));
@@ -124,7 +126,7 @@ describe("submitDocument", () => {
         mediaType: "application/pdf",
       },
       "invoice-1.pdf",
-      "the small model",
+      "extract model",
     );
     // The file's name stays out of analytics.
     expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {

@@ -49,45 +49,42 @@ describe("config.posthog", () => {
   });
 });
 
-describe("config.chat", () => {
-  const unset = {
-    CHAT_PROVIDER: "",
-    CHAT_MODEL: "",
-    ANTHROPIC_API_KEY: "",
-    OPENAI_API_KEY: "",
-    BRAVE_SEARCH_KEY: "",
-    VOYAGE_API_KEY: "",
+describe("the model keys and ROUTES", () => {
+  const KEYS = {
+    ANTHROPIC_API_KEY: "a",
+    OPENAI_API_KEY: "o",
+    BRAVE_SEARCH_KEY: "b",
+    VOYAGE_API_KEY: "v",
   };
 
-  test("defaults to Anthropic, with every key optional", async () => {
-    const config = await loadConfig(unset);
-    expect(config.chat).toEqual({ provider: "anthropic", model: undefined });
+  test("are all optional", async () => {
+    const config = await loadConfig({
+      ROUTES: "",
+      ANTHROPIC_API_KEY: "",
+      OPENAI_API_KEY: "",
+      BRAVE_SEARCH_KEY: "",
+      VOYAGE_API_KEY: "",
+    });
+    expect(config.routes).toEqual({});
     expect(config.anthropicApiKey).toBeUndefined();
     expect(config.openaiApiKey).toBeUndefined();
     expect(config.braveSearchKey).toBeUndefined();
     expect(config.voyageApiKey).toBeUndefined();
   });
 
-  test("takes a provider, a model and the keys", async () => {
-    const config = await loadConfig({
-      CHAT_PROVIDER: "openai",
-      CHAT_MODEL: "some-model",
-      ANTHROPIC_API_KEY: "a",
-      OPENAI_API_KEY: "o",
-      BRAVE_SEARCH_KEY: "b",
-      VOYAGE_API_KEY: "v",
-    });
-    expect(config.chat).toEqual({ provider: "openai", model: "some-model" });
+  test("are read when set", async () => {
+    const config = await loadConfig({ ...KEYS, ROUTES: "chat=openai/large" });
+    expect(config.routes).toEqual({ chat: "openai/large" });
     expect(config.anthropicApiKey).toBe("a");
     expect(config.openaiApiKey).toBe("o");
     expect(config.braveSearchKey).toBe("b");
     expect(config.voyageApiKey).toBe("v");
   });
 
-  test("refuses an unknown provider", async () => {
+  test("refuse a wrong route", async () => {
     await expect(
-      loadConfig({ ...unset, CHAT_PROVIDER: "gemini" }),
-    ).rejects.toThrow('Invalid CHAT_PROVIDER "gemini"');
+      loadConfig({ ROUTES: "chat=anthropic/medium" }),
+    ).rejects.toThrow('Invalid ROUTES pair "chat=anthropic/medium"');
   });
 });
 

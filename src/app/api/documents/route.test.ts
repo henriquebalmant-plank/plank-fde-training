@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
-import { chatModel } from "@/lib/chat";
 import { fromUpload, ingest } from "@/lib/documents-store";
 import { modelCall, takeTraces } from "@/lib/fixtures/traces";
+import { modelFor } from "@/lib/models";
 import type { WorkRequest } from "@/lib/request-model";
 
 import { maxDuration, POST } from "./route";
@@ -14,7 +14,7 @@ vi.mock("@/lib/documents-store", async (original) => ({
   ...(await original<typeof import("@/lib/documents-store")>()),
   ingest: vi.fn(),
 }));
-vi.mock("@/lib/chat", () => ({ chatModel: vi.fn(() => "the small model") }));
+vi.mock("@/lib/models", () => ({ modelFor: vi.fn(() => "the small model") }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const MB = 1024 * 1024;
@@ -110,7 +110,7 @@ describe("POST /api/documents", () => {
       "Pasted text",
       "the small model",
     );
-    expect(chatModel).toHaveBeenCalledWith("small");
+    expect(modelFor).toHaveBeenCalledWith("extract");
     // Ids, enum values and numbers only: nothing the document says.
     expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
       requestId: request.id,

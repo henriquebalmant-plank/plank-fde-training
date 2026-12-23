@@ -5,10 +5,10 @@
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
-import { chatModel } from "@/lib/chat";
 import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 import { fromUpload, ingest } from "@/lib/documents-store";
 import type { Source } from "@/lib/extract";
+import { modelFor } from "@/lib/models";
 import { readBody, readBytes } from "@/lib/read-body";
 import { withTrace } from "@/lib/tracing";
 import { isPublic } from "@/lib/web";
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 
   const { request: created, document } = await withTrace(
     { tenant: "api", name: "documents" },
-    () => ingest(input.source, input.name, chatModel("small")),
+    () => ingest(input.source, input.name, modelFor("extract")),
   );
   await track("request_submitted", {
     requestId: created.id,
