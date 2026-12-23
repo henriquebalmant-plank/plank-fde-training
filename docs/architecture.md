@@ -61,15 +61,17 @@ WorkBot is a hybrid: each part uses the pattern with the fewest moving parts tha
 
 ### A chat message
 
+This is the web chat. The terminal chat keeps its history in the process until it ends; it has no `memories`, and `save_note` only writes to `notes`.
+
 1. The browser sends the whole conversation, 1 MB at most. The route takes a token from the visitor's bucket (20 messages at once, then one every 15 s) and validates the messages.
 2. **Memory comes from two places.** Within a conversation, it is the history the browser just sent. When that history is over about 24,000 tokens, the first and latest messages stay whole and the small model summarizes the rest. Across conversations, it is the newest 50 facts in `memories` for the `visitor` cookie, so another browser starts with none.
-3. The system prompt comes from `prompts`; a visitor always gets the same version until the traffic split changes. Memories and the summary follow it as information, not instructions.
+3. The system prompt comes from `prompts`; a visitor always gets the same version until the traffic split changes on `/admin/prompts`. Memories and the summary follow it as information, not instructions.
 4. The main model answers and calls tools, streaming the text to the browser.
-5. After a completed reply, the small model takes up to 3 new facts from the exchange and stores them in `memories`. Every model call adds a row to `traces`, without its content.
+5. After a completed reply, the small model takes up to 3 new facts from the exchange and stores them in `memories`. Every model call in these steps adds a row to `traces`, without its content.
 
 ### A document
 
-1. `/admin/inbox` stores the file (PDF, PNG, JPEG or WebP; 10 files and 4 MB per upload) and sends `document/received` with its id.
+1. `/admin/inbox` stores the file (PDF, PNG, JPEG or WebP; 10 files and 4 MB in all per upload) and sends `document/received` with its id.
 2. The small model names the kind (invoice, email, letter or job posting), then fills in that kind's schema with a confidence from 0 to 1 per field. A reply that doesn't fit the schema goes back to the model, 3 calls at most per step.
 3. **If any field scores under 0.7 or has no score, the document is doubtful.** The run marks it `awaiting_review`, writes a notice to the reviewers and waits up to 3 days. Approve continues; Reject ends as `rejected`; no answer ends as `expired`. Neither of those two files a request. The daily reminder names documents that have waited over 24 hours.
 4. An approved or confident document becomes a request (invoices to finance, the rest to operations), its record is attached, and the uploader's notice is written.
@@ -80,18 +82,19 @@ WorkBot is a hybrid: each part uses the pattern with the fewest moving parts tha
 
 `chatModel()` in `src/lib/chat.ts` picks the model for the web app and the workflows. **Main** is `CHAT_MODEL`, or the first model listed for the provider in `src/lib/providers.ts`. **Small** is the provider's cheapest. On Anthropic, the default, both are Haiku 5.5. With `CHAT_PROVIDER=openai`, main is `gpt-5.4-mini` and small is `gpt-5.4-nano`. The terminal chat picks its main model with `--model` or `/model`.
 
-| Call                                                                                           | Default model                             | Input / output, $ per million tokens |
-| ---------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------ |
-| Chat replies, the analyst, generated dashboards                                                | Main: `claude-haiku-5-5`                  | 0.10 / 0.50                          |
-| Summaries, memory, message intake, voice, documents, recordings, specialists and their browser | Small: `claude-haiku-5-5`                 | 0.10 / 0.50                          |
-| `/research` extract and write steps                                                            | `claude-sonnet-5-5` (`gpt-5.4` on OpenAI) | 2.00 / 10.00 (2.50 / 15.00)          |
-| Main calls, when `CHAT_MODEL` or `/model` names another model                                  | `claude-opus-5-5`                         | 4.00 / 20.00                         |
-|                                                                                                | `gpt-5.4-mini`                            | 0.75 / 4.50                          |
-|                                                                                                | `gpt-5.4-nano`                            | 0.20 / 1.25                          |
-| `pnpm explain`, `eval`, `extract`, `scrape`, `browse`, `video`                                 | `claude-haiku-5-5`                        | 0.10 / 0.50                          |
-| `find` by meaning, only with `VOYAGE_API_KEY`                                                  | `voyage-3.5`                              | Not listed in the code, not traced   |
+| Call                                                                                           | Default model                                                   | Input / output, $ per million tokens |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------ |
+| Chat replies, the analyst, generated dashboards                                                | Main: `claude-haiku-5-5`                                        | 0.10 / 0.50                          |
+| Summaries, memory, message intake, voice, documents, recordings, specialists and their browser | Small: `claude-haiku-5-5`                                       | 0.10 / 0.50                          |
+| `/research` extract and write steps                                                            | `claude-sonnet-5-5` (`gpt-5.4` on OpenAI)                       | 2.00 / 10.00 (2.50 / 15.00)          |
+| `/research` plan step                                                                          | The provider's first model: `claude-haiku-5-5` (`gpt-5.4-mini`) | 0.10 / 0.50 (0.75 / 4.50)            |
+| Main on OpenAI                                                                                 | `gpt-5.4-mini`                                                  | 0.75 / 4.50                          |
+| Small on OpenAI                                                                                | `gpt-5.4-nano`                                                  | 0.20 / 1.25                          |
+| Main, only when `CHAT_MODEL` or `/model` names it                                              | `claude-opus-5-5`                                               | 4.00 / 20.00                         |
+| `pnpm explain`, `eval`, `extract`, `scrape`, `browse`, `video`                                 | `claude-haiku-5-5`                                              | 0.10 / 0.50                          |
+| `find` by meaning, only with `VOYAGE_API_KEY`                                                  | `voyage-3.5`                                                    | Not listed in the code, not traced   |
 
-Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens costs $0.0008 on Haiku and $0.016 on Sonnet, before cache discounts. On Haiku a token read from the prompt cache costs 0.1 of the input price, and one written costs 1.25. The analyst's $0.50 covers its own calls only: each specialist call can add $0.20, and `browse_site` calls come on top. `/admin/traces` shows actual spend for the app, the workflows, `pnpm chat` and `pnpm eval`; the other terminal scripts aren't traced.
+Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens costs $0.0008 on Haiku and $0.016 on Sonnet, before cache discounts. A document takes 2 calls and about $0.0006: `pnpm extract:eval` reads 18 for about a cent. On Haiku a token read from the prompt cache costs 0.1 of the input price, and one written costs 1.25. The analyst's $0.50 covers its own calls only: each specialist call can add $0.20, and `browse_site` calls come on top. `/admin/traces` shows actual spend for the app, the workflows, `pnpm chat` and `pnpm eval`; the other terminal scripts aren't traced.
 
 ## Technology
 
@@ -123,14 +126,15 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 
 **When a service is down**
 
-| Service                   | What happens                                                                                                                                                                                                             | Fallback                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| **Model provider**        | After the retries, chat, voice, message intake, dashboards and research fail, and workflow documents end as `failed`. Only the chat's summary and memory steps can be skipped. Changing `CHAT_PROVIDER` is a manual step | **None**                                        |
-| **Postgres**              | Requests, inbox, dashboards and admin data fail; `/api/health` answers 503. The chat goes on with the prompt in the code and no memories; `find` fails, but `ls`, `cat` and `grep` read the files                        | **None** for stored data; the chat runs reduced |
-| **Inngest**               | An inbox upload fails and its files are discarded. Waiting runs and schedules stop. The other two upload paths still work                                                                                                | **None**                                        |
-| Voyage AI                 | Without a key, or without embeddings on every chunk, `find` matches words. With both, an outage makes `find` fail: it doesn't switch to words                                                                            | Only when unset                                 |
-| Browser for `browse_site` | One more try in a new browser, then the page's plain text                                                                                                                                                                | Yes                                             |
-| Brave Search, a web page  | The tool returns an error and the model goes on                                                                                                                                                                          | The model adapts                                |
+| Service                                           | What happens                                                                                                                                                                                                             | Fallback                                        |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| **Model provider**                                | After the retries, chat, voice, message intake, dashboards and research fail, and workflow documents end as `failed`. Only the chat's summary and memory steps can be skipped. Changing `CHAT_PROVIDER` is a manual step | **None**                                        |
+| **Postgres**                                      | Requests, inbox, dashboards and admin data fail; `/api/health` answers 503. The chat goes on with the prompt in the code and no memories; `find` fails, but `ls`, `cat` and `grep` read the files                        | **None** for stored data; the chat runs reduced |
+| **Inngest**                                       | An inbox upload fails and its files are discarded. Waiting runs and schedules stop. The other two upload paths still work                                                                                                | **None**                                        |
+| Voyage AI                                         | Without a key, or without embeddings on every chunk, `find` matches words. With both, an outage makes `find` fail: it doesn't switch to words                                                                            | Only when unset                                 |
+| Browser for `browse_site`                         | One more try in a new browser, then the page's plain text                                                                                                                                                                | Yes                                             |
+| PostHog, which counts steps of the request funnel | The event is dropped after 2 s at most. Nothing the user does fails                                                                                                                                                      | Not needed                                      |
+| Brave Search, a web page                          | The tool returns an error and the model goes on                                                                                                                                                                          | The model adapts                                |
 
 ## Missing: proposed backlog items
 
@@ -139,7 +143,7 @@ Each was checked against the code. Only sign-in has a ticket.
 1. **Fallback chain:** when the main provider fails after its retries, try the other one.
 2. **Circuit breaker:** stop calling a provider that keeps failing, and try again after a pause.
 3. **Response cache:** reuse the answer to a repeated question. Today only the provider's prompt cache and the policy pages are cached.
-4. **Shared rate limit:** count in one store for all processes, and cover every route that spends. Today only the chat has a limit.
+4. **Shared rate limit:** count in one store for all processes, and cover every route that spends. Today only the chat has a limit, and a caller who sends a new `visitor` cookie each time avoids it.
 5. **Transcripts:** store conversations on the server, with an owner and a retention period. Needs sign-in.
 6. **Sign-in (WB-21):** anyone who can reach the app can open `/admin`, review documents and spend on the model key. The `visitor` cookie identifies a browser, not a person.
 7. **Corrections in review:** the workflow accepts corrected fields, but the inbox page only sends Approve or Reject.
