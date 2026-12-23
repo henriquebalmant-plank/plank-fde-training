@@ -57,6 +57,20 @@ describe("AdminNav", () => {
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
 
+  test("links to the traces after the inbox and marks only them", () => {
+    pathname.current = "/admin/traces";
+    const html = renderToStaticMarkup(<AdminNav />);
+
+    const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
+
+    expect(links.map(([, href]) => href).slice(1, 3)).toEqual([
+      "/admin/inbox",
+      "/admin/traces",
+    ]);
+    expect(links[2][0]).toContain('aria-current="page"');
+    expect(html.match(/aria-current/g)).toHaveLength(1);
+  });
+
   test("marks nothing as current on a page outside the nav", () => {
     pathname.current = "/admin/unknown";
     const html = renderToStaticMarkup(<AdminNav />);
