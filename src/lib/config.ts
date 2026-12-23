@@ -114,6 +114,19 @@ function optional(value: string | undefined): string | undefined {
   return value === "" ? undefined : value;
 }
 
+const DEFAULT_ALERT_DAILY_DOLLARS = 5;
+
+function dailyDollars(value: string | undefined): number {
+  if (value === undefined || value === "") return DEFAULT_ALERT_DAILY_DOLLARS;
+  const dollars = Number(value);
+  if (!Number.isFinite(dollars) || dollars <= 0) {
+    throw new Error(
+      `Invalid ALERT_DAILY_DOLLARS "${value}": expected a positive number, or unset for ${DEFAULT_ALERT_DAILY_DOLLARS}.`,
+    );
+  }
+  return dollars;
+}
+
 const environment = parseEnvironment(process.env.VERCEL_ENV);
 
 export const config = {
@@ -146,4 +159,6 @@ export const config = {
     eventKey: optional(process.env.INNGEST_EVENT_KEY),
     signingKey: optional(process.env.INNGEST_SIGNING_KEY),
   },
+  /** A day's model spend above this many dollars alerts ops (src/inngest/watch.ts). */
+  alertDailyDollars: dailyDollars(process.env.ALERT_DAILY_DOLLARS),
 } as const;
