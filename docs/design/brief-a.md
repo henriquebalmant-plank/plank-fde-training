@@ -102,14 +102,14 @@ A refund runs only when all of these hold:
 - The amount, computed from the order lines, is no more than what was paid less what was already refunded.
 - It is within the approval limit and the daily total. A person can approve above either one. The first two checks run again after an approval, and nobody can skip them here.
 
-Returns and address changes get their own rules in the same file. An action without a rule goes to a person.
+Returns and address changes get their own rules in the same file. An action without a rule goes to a person. Address changes aren't a kind of ticket yet: week 1 measures their share, and until they have a bar a person sends those replies.
 
 The confidence is the resolver's own score, from 0 to 1. A model's score means nothing until it is checked against results, so a bar opens per kind only after:
 
 - a mean judge score of at least 0.9 on 50 golden cases of that kind, and
 - 300 drafts above the bar, checked by people, with none wrong. No errors in 300 gives 95% confidence that the error rate is under 1%.
 
-One wrong draft means a higher bar and 300 new drafts. If a later audit finds 1% or more wrong, the kind's bar goes back to `null` the same day.
+One wrong draft means a higher bar and 300 new drafts. Once a kind is open, support agents audit 20 of its sent replies a day (A), about 20 minutes. If 3 of the latest 300 checked are wrong, which is 1%, the kind's bar goes back to `null` the same day.
 
 ### Data, and why it lives there
 
@@ -169,13 +169,13 @@ Buy what every shop needs. Build what makes this shop's support its own.
 
 The goal is 80% of replies automated with quality held. The pain is felt by support agents, who answer the same few questions all day, and by customers, who wait behind them.
 
-| Feature                                                                             | Impact                           | Effort | Lands  | Automated by then (A) |
-| ----------------------------------------------------------------------------------- | -------------------------------- | ------ | ------ | --------------------- |
-| **1. Triage.** Names each ticket's kind and routes it                               | Medium: no sorting by hand       | Low    | Week 1 | 0%                    |
-| **2. Drafts with sources.** A reply ready to edit in the help desk                  | High: agents edit, not write     | Medium | Week 2 | 0%                    |
-| **3. Automatic replies.** One kind at a time, order status first                    | High: the 80% comes from here    | Medium | Week 3 | 31.5%                 |
-| **4. Refunds and returns.** Small ones run by the rules, the rest wait for a person | High: opens kinds with an action | High   | Week 6 | 72%                   |
-| **5. Nightly learning.** Edits become golden cases, gaps reach the article owner    | Medium: keeps quality up         | Medium | Week 8 | 72%, then toward 80%  |
+| Feature                                                                             | Impact                           | Effort | Lands         | Automated by then (A) |
+| ----------------------------------------------------------------------------------- | -------------------------------- | ------ | ------------- | --------------------- |
+| **1. Triage.** Names each ticket's kind and routes it                               | Medium: no sorting by hand       | Low    | Week 1        | 0%                    |
+| **2. Drafts with sources.** A reply ready to edit in the help desk                  | High: agents edit, not write     | Medium | Week 2        | 0%                    |
+| **3. Automatic replies.** One kind at a time, order status first                    | High: the 80% comes from here    | Medium | Week 3        | 31.5%                 |
+| **4. Refunds and returns.** Small ones run by the rules, the rest wait for a person | High: opens kinds with an action | High   | Weeks 5 and 6 | 72%                   |
+| **5. Nightly learning.** Edits become golden cases, gaps reach the article owner    | Medium: keeps quality up         | Medium | Week 8        | 72%, then toward 80%  |
 
 **The MVP is features 1 to 3, in 3 weeks.** By the end of week 3, order status answers itself if it has earned its bar: about 3,150 replies a day. Until feature 5 lands, the team picks golden cases and runs the judge by hand.
 
@@ -192,10 +192,11 @@ The goal is 80% of replies automated with quality held. The pain is felt by supp
 
 **The client provides:**
 
-- Before week 1: API access to the help desk, order system and catalog, and an export of past tickets with replies.
+- Before week 1: API access to the help desk, order system and catalog, an export of past tickets with replies, and privacy terms that cover the model provider.
 - In week 1: an owner for the knowledge base, and a support lead who can decide.
-- From week 2: 300 drafts checked per kind, about 5 hours at a minute each (A).
-- Before week 6: the refund rules and limits in writing, and a way to issue refunds through the order system.
+- From week 2: 300 drafts checked per kind, about 5 hours at a minute each (A), and again after a wrong one. Then 20 sent replies a day per open kind.
+- Before week 5: the return and refund rules and limits in writing.
+- Before week 6: a way to issue refunds through the order system.
 
 ## 3. Pitch
 
@@ -229,7 +230,7 @@ The goal is 80% of replies automated with quality held. The pain is felt by supp
 
 ### 6. The ask (4:30 to 5:00, 30 seconds)
 
-> I need 4 things from you. Access to your help desk, order system and catalog. One support lead who can decide. An owner for your knowledge base. And your refund rules in writing before week 6. If we have the access by Monday, you see your real ticket mix by Friday. Can we start on Monday?
+> I need 5 things from you. Access to your help desk, order system and catalog, with your past tickets. One support lead who can decide. An owner for your knowledge base. About 5 hours from your agents to check drafts for each kind. And your return and refund rules in writing before week 5. If we have access by Monday, you see your ticket mix by Friday. Can we start?
 
 ### Questions to expect
 
@@ -237,7 +238,7 @@ The goal is 80% of replies automated with quality held. The pain is felt by supp
 Nobody has scored the replies yet. Each kind needs 300 checked drafts with none wrong before it sends.
 
 **What if it gives a customer a wrong answer?**
-The ticket is still in your help desk, with the draft, the sources and the score, so your team can correct it. If a kind reaches 1% wrong, it stops the same day.
+The ticket and the reply are still in your help desk, so your team can correct it. We keep the sources and the score behind every reply. If a kind reaches 1% wrong in the audit, it stops the same day.
 
 **Can someone trick it into a refund?**
 They can trick the model, but the model can't move money. Code checks the owner, the window, the amount and the limit. The worst case in a day is the daily total you set.
@@ -246,7 +247,7 @@ They can trick the model, but the model can't move money. Code checks the owner,
 Hard tickets drive it. Each extra 10% of hard tickets adds about $52 a day. At $250 the model calls stop.
 
 **What if the AI provider goes down?**
-Common tickets move to the larger model. That costs about 2 cents a ticket, so the daily budget still applies. If both models are down, tickets wait for your team in the help desk.
+Common tickets move to the larger model. That costs about 2 cents a ticket instead of a tenth of a cent. An outage of a few hours fits the budget. A whole day would cost more than $250, so the model calls would stop first and the rest would go to your team. If both models are down, tickets wait for your team in the help desk.
 
 **Does this replace my support team?**
 It replaces the repeated answers. You still need people for complaints, approvals, checks and everything under the bar. How you use the hours is your decision.
@@ -272,11 +273,11 @@ Prices per million tokens, from `src/lib/providers.ts`: small is $0.10 in and $0
 | 2,000 hard tickets, 4 large calls of 3,000 in and 500 out        | 88.00         |
 | **Answering tickets**, $0.0096 each                              | **96.40**     |
 | Triage of the 2,000 hard tickets, 1 small call each              | 0.70          |
-| Actor on 1,000 tickets, 2 small calls each                       | 0.70          |
+| Actor on 2,500 refunds and returns, 2 small calls each           | 1.75          |
 | Judge on 1,000 drafts, 1 large call each of 3,000 in and 500 out | 11.00         |
-| Retries, 5% of the lines above                                   | 5.44          |
-| Cache writes, 25% more on input, if every input token is written | 15.65         |
-| **Expected total, with cache writes at their highest**           | **129.89**    |
+| Retries, 5% of the lines above                                   | 5.49          |
+| Cache writes, 25% more on all input, retries included            | 15.80         |
+| **Expected total, with cache writes at their highest**           | **131.15**    |
 
 A common ticket costs $0.00105 and a hard one $0.044. The hard tickets are 91% of the $96.40, so their share is the number to watch: each extra 10% adds about $52 a day, and the $250 budget holds until about 43% are hard.
 
