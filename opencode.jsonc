@@ -1,0 +1,64 @@
+// OpenCode's copy of the shared policy; AGENTS.md says where the others are.
+// Written for OpenCode 1.19. Version 2 renames some of these keys.
+{
+  "$schema": "https://opencode.ai/config.json",
+  // OpenCode finds the root AGENTS.md by itself, but not the nested ones.
+  "instructions": [
+    "site/AGENTS.md",
+    "src/app/api/AGENTS.md",
+    "content/knowledge/AGENTS.md",
+    "brain/README.md",
+  ],
+  // The last rule that matches wins.
+  "permission": {
+    "edit": "allow",
+    "bash": {
+      "*": "ask",
+      "rm -rf *": "deny",
+    },
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+    },
+  },
+  "mcp": {
+    "linear": {
+      "type": "remote",
+      "url": "https://mcp.linear.app/mcp",
+    },
+    "github": {
+      "type": "remote",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "oauth": false,
+      "headers": {
+        "Authorization": "Bearer {env:GITHUB_MCP_PAT}",
+      },
+    },
+    "figma": {
+      "type": "remote",
+      "url": "https://mcp.figma.com/mcp",
+    },
+    "database": {
+      "type": "local",
+      "command": [
+        "node",
+        "--env-file-if-exists=.env.local",
+        "--import",
+        "tsx",
+        "mcp/database.ts",
+      ],
+    },
+    "posthog": {
+      "type": "local",
+      "command": [
+        "node",
+        "--env-file-if-exists=.env.local",
+        "--import",
+        "tsx",
+        "mcp/posthog.ts",
+      ],
+    },
+  },
+}
