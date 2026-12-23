@@ -40,13 +40,17 @@ export async function expectedDocuments(): Promise<[string, Expected][]> {
   return Object.entries(JSON.parse(text) as Record<string, Expected>);
 }
 
-/** Runs fn with a page of the installed Chrome, and closes Chrome after it. */
+/**
+ * Runs fn with a page of the installed Chrome, and closes Chrome after it. The
+ * page's context can open more pages of the same size.
+ */
 export async function withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
   const chrome = await chromium.launch({ channel: "chrome" });
   try {
-    return await fn(
-      await chrome.newPage({ viewport: { width: 820, height: 600 } }),
-    );
+    const context = await chrome.newContext({
+      viewport: { width: 820, height: 600 },
+    });
+    return await fn(await context.newPage());
   } finally {
     await chrome.close();
   }
