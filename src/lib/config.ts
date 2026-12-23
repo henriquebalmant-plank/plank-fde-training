@@ -1,5 +1,7 @@
 import "server-only";
 
+import { parseRoutes } from "@/lib/routing";
+
 // The only module that reads process.env (see AGENTS.md). Each variable is
 // read by its literal name and validated when this module first loads. A bad
 // value throws. Pages prerendered at build time (such as /admin/settings) load
@@ -8,8 +10,8 @@ import "server-only";
 // Vercel sets VERCEL_ENV and VERCEL_GIT_COMMIT_SHA on every build and
 // deployment; DATABASE_URL comes from the Neon integration there and from
 // .env.local on your machine. Unset values fall back as described below.
-// The PostHog, chat and Inngest variables are optional everywhere: CI builds
-// without any key, and a chat request without its provider's key fails when it
+// The PostHog, model and Inngest variables are optional everywhere: CI builds
+// without any key, and a model call without its provider's key fails when it
 // is sent.
 
 // The values Vercel sets. "local" is only the fallback when VERCEL_ENV is
@@ -95,23 +97,23 @@ function parseDatabaseUrl(
   );
 }
 
-const CHAT_PROVIDERS = ["anthropic", "openai"] as const;
-
-export type ChatProvider = (typeof CHAT_PROVIDERS)[number];
-
-function parseChatProvider(value: string | undefined): ChatProvider {
-  if (value === undefined || value === "") return "anthropic";
-  if ((CHAT_PROVIDERS as readonly string[]).includes(value)) {
-    return value as ChatProvider;
-  }
-  throw new Error(
-    `Invalid CHAT_PROVIDER "${value}": expected one of ${CHAT_PROVIDERS.join(", ")}, or unset for anthropic.`,
-  );
-}
-
 /** An empty value, such as a bare NAME= line, counts as unset. */
 function optional(value: string | undefined): string | undefined {
   return value === "" ? undefined : value;
+}
+
+/** The rehearsed outage. On Vercel it would take the chat down for everyone. */
+function parseOutage(
+  value: string | undefined,
+  environment: Environment,
+): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (environment === "production" || environment === "preview") {
+    throw new Error(
+      `OUTAGE can't be set on Vercel (${environment}): it makes model calls fail on purpose.`,
+    );
+  }
+  return value;
 }
 
 const DEFAULT_ALERT_DAILY_DOLLARS = 5;
@@ -142,12 +144,10 @@ export const config = {
     /** PostHog ingestion host, without a trailing slash. */
     host: posthogHost(process.env.POSTHOG_HOST),
   },
-  /** The web chat (src/lib/chat.ts). */
-  chat: {
-    provider: parseChatProvider(process.env.CHAT_PROVIDER),
-    /** Model id; undefined means the provider's default model. */
-    model: optional(process.env.CHAT_MODEL),
-  },
+  /** ROUTES: the first route of some tasks (src/lib/routing.ts). */
+  routes: parseRoutes(process.env.ROUTES),
+  /** OUTAGE: a provider or model id whose calls all fail (src/lib/fallback.ts). */
+  outage: parseOutage(process.env.OUTAGE, environment),
   anthropicApiKey: optional(process.env.ANTHROPIC_API_KEY),
   openaiApiKey: optional(process.env.OPENAI_API_KEY),
   /** Registers the web_search tool when set. */

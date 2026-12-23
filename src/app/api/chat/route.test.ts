@@ -1,11 +1,12 @@
-import { simulateReadableStream, type UIMessageChunk } from "ai";
+import { APICallError, simulateReadableStream, type UIMessageChunk } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
+import { chain, outage } from "@/lib/fallback";
 import { takeTraces } from "@/lib/fixtures/traces";
 import * as memory from "@/lib/memory";
+import { modelFor } from "@/lib/models";
 import * as prompts from "@/lib/prompts";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { traced } from "@/lib/tracing";
@@ -13,9 +14,9 @@ import { traced } from "@/lib/tracing";
 import { maxDuration, POST } from "./route";
 import { ErrorResponseSchema } from "./types";
 
-vi.mock("@/lib/chat", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chat")>()),
-  chatModel: vi.fn(),
+vi.mock("@/lib/models", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/models")>()),
+  modelFor: vi.fn(),
 }));
 
 // The visitor cookie, and what after() was given to run: outside Next.js there
@@ -77,8 +78,26 @@ function calls(toolName: string, input: object) {
 /** Makes the route use a fake model that gives these replies in order. */
 function reply(...steps: StreamResult[]) {
   const model = new MockLanguageModelV4({ doStream: steps });
-  vi.mocked(chatModel).mockImplementation(() => traced(model, query));
+  vi.mocked(modelFor).mockImplementation(() => traced(model, query));
   return model;
+}
+
+const SENTENCE =
+  "WorkBot cannot reach its model right now. Try again in a minute.";
+
+/** A model whose provider is down, as its adapter reports it. */
+function down(modelId: string) {
+  const fail = async () => {
+    throw new APICallError({
+      message: "secret detail",
+      url: "http://localhost",
+      requestBodyValues: {},
+      statusCode: 503,
+      // The SDK tries the chain 3 times: without a wait between them here.
+      responseHeaders: { "retry-after-ms": "0" },
+    });
+  };
+  return new MockLanguageModelV4({ modelId, doGenerate: fail, doStream: fail });
 }
 
 const user = (text: string) => ({
@@ -112,7 +131,7 @@ async function errorOf(response: Response, status: number) {
 beforeEach(() => {
   // Every test starts with full rate-limit buckets (src/lib/rate-limit.ts).
   delete (globalThis as { __workbotBuckets?: unknown }).__workbotBuckets;
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(modelFor).mockReset();
   request.visitor = undefined;
   request.after = [];
 });
@@ -148,6 +167,7 @@ describe("POST /api/chat streams", () => {
       "finish-step",
       "finish",
     ]);
+    expect(vi.mocked(modelFor).mock.calls).toEqual([["summarize"], ["chat"]]);
     expect(parts).toContainEqual(
       expect.objectContaining({ type: "text-delta", delta: "Hello" }),
     );
@@ -203,9 +223,9 @@ describe("POST /api/chat streams", () => {
     );
   });
 
-  test("a masked provider error, logged on the server", async () => {
+  test("one sentence for a provider error, logged on the server", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(modelFor).mockReturnValue(
       new MockLanguageModelV4({
         doStream: async () => {
           throw new Error("secret detail");
@@ -217,10 +237,44 @@ describe("POST /api/chat streams", () => {
     );
     expect(parts).toContainEqual({
       type: "error",
-      errorText: "An error occurred.",
+      errorText: SENTENCE,
     });
     expect(JSON.stringify(parts)).not.toContain("secret detail");
     expect(log).toHaveBeenCalledWith("Chat stream failed:", "secret detail");
+  });
+
+  test("the reply of the next model when the first is down", async () => {
+    const haiku = new MockLanguageModelV4({ modelId: "claude-haiku-5-5" });
+    const sonnet = new MockLanguageModelV4({
+      modelId: "claude-sonnet-5-5",
+      doStream: async () => says("Hello"),
+    });
+    vi.mocked(modelFor).mockImplementation(() =>
+      chain(
+        [haiku, sonnet].map((model) =>
+          traced(outage(model, "anthropic", "claude-haiku-5-5"), query),
+        ),
+      ),
+    );
+    await query("delete from traces");
+    const parts = await chunks(
+      await post({ id: "c1", messages: [user("Hi")] }),
+    );
+
+    expect(parts).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "Hello" }),
+    );
+    expect(parts.map((part) => part.type)).not.toContain("error");
+    expect(
+      await query("select model, ok, error from traces order by id"),
+    ).toEqual([
+      {
+        model: "claude-haiku-5-5",
+        ok: false,
+        error: "Simulated outage of claude-haiku-5-5",
+      },
+      { model: "claude-sonnet-5-5", ok: true, error: null },
+    ]);
   });
 
   test("at most 8 steps", async () => {
@@ -441,8 +495,8 @@ describe("POST /api/chat remembers", () => {
         warnings: [],
       },
     });
-    vi.mocked(chatModel).mockImplementation((size) =>
-      traced(size === "small" ? small : large, query),
+    vi.mocked(modelFor).mockImplementation((task) =>
+      traced(task === "extract" ? small : large, query),
     );
     return { large, small };
   }
@@ -576,6 +630,18 @@ describe("POST /api/chat remembers", () => {
     expect(request.after).toEqual([]);
   });
 
+  test("nothing when every model is down, and sends the sentence", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const models = [down("claude-haiku-5-5"), down("claude-sonnet-5-5")];
+    vi.mocked(modelFor).mockImplementation(() => chain(models));
+    const parts = await chunks(await post(hello));
+
+    expect(parts).toContainEqual({ type: "error", errorText: SENTENCE });
+    expect(JSON.stringify(parts)).not.toContain("secret detail");
+    for (const model of models) expect(model.doStreamCalls).toHaveLength(3);
+    expect(request.after).toEqual([]);
+  });
+
   test("nothing from a reply that was stopped", async () => {
     const controller = new AbortController();
     const large = new MockLanguageModelV4({
@@ -591,7 +657,7 @@ describe("POST /api/chat remembers", () => {
         }),
       }),
     });
-    vi.mocked(chatModel).mockReturnValue(large);
+    vi.mocked(modelFor).mockReturnValue(large);
     const response = await post(hello, { signal: controller.signal });
     const reader = response
       .body!.pipeThrough(new TextDecoderStream())
@@ -644,8 +710,8 @@ describe("POST /api/chat fits a long conversation", () => {
   function models(summarize: Generate) {
     const large = new MockLanguageModelV4({ doStream: says("Hello") });
     const small = new MockLanguageModelV4({ doGenerate: summarize });
-    vi.mocked(chatModel).mockImplementation((size) =>
-      traced(size === "small" ? small : large, query),
+    vi.mocked(modelFor).mockImplementation((task) =>
+      traced(task === "summarize" ? small : large, query),
     );
     return { large, small };
   }
@@ -740,6 +806,7 @@ describe("POST /api/chat fits a long conversation", () => {
     const [system, ...sent] = large.doStreamCalls[0].prompt;
     expect(system.content).toBe(SYSTEM_PROMPT);
     expect(JSON.stringify(sent)).toContain("FIRST question");
+    expect(JSON.stringify(sent)).not.toContain("Earlier in this conversation");
     expect(JSON.stringify(log.mock.calls)).not.toContain("FIRST question");
   });
 });
@@ -752,7 +819,7 @@ describe("POST /api/chat limits the rate", () => {
   /** Sends 21 messages at once and returns the statuses in order. */
   async function burst(init?: RequestInit) {
     const model = new MockLanguageModelV4({ doStream: async () => says("Hi") });
-    vi.mocked(chatModel).mockReturnValue(model);
+    vi.mocked(modelFor).mockReturnValue(model);
     const responses = await Promise.all(
       Array.from({ length: 21 }, () => post(hello, init)),
     );
@@ -868,7 +935,7 @@ describe("POST /api/chat refuses", () => {
     ],
   ])("%s, naming the failure", async (_name, body, error) => {
     expect(await errorOf(await post(body), 400)).toContain(error);
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(modelFor).not.toHaveBeenCalled();
   });
 
   test("a body over 1 MB", async () => {

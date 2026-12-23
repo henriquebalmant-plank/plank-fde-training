@@ -3,8 +3,9 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 
 import cases from "../../content/eval/golden.json";
+import messages from "../../content/eval/intake.json";
 import { query } from "./db";
-import { answer, Golden, judge, stats } from "./eval";
+import { answer, Golden, IntakeCase, judge, stats, triageScore } from "./eval";
 
 type Generated = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 
@@ -60,6 +61,49 @@ describe("content/eval/golden.json", () => {
     for (const { id, mustNotContain } of parsed) {
       expect(mustNotContain, id).not.toEqual([]);
     }
+  });
+});
+
+describe("content/eval/intake.json", () => {
+  const parsed = z.array(IntakeCase).parse(messages);
+
+  test("has 4 messages for each of 3 teams and 3 priorities, each with its own id", () => {
+    const counts = (key: "team" | "priority") =>
+      parsed.reduce<Record<string, number>>((all, one) => {
+        all[one[key]] = (all[one[key]] ?? 0) + 1;
+        return all;
+      }, {});
+    expect(counts("team")).toEqual({
+      engineering: 4,
+      operations: 4,
+      finance: 4,
+    });
+    expect(counts("priority")).toEqual({ high: 4, medium: 4, low: 4 });
+    expect(new Set(parsed.map(({ id }) => id)).size).toBe(12);
+  });
+
+  test("refuses a field the schema doesn't name", () => {
+    expect(IntakeCase.safeParse({ ...parsed[0], priorty: "low" }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("triageScore", () => {
+  const expected: IntakeCase = {
+    id: "dock-scanner",
+    message: "A scanner is broken.",
+    team: "operations",
+    priority: "high",
+  };
+
+  test.each([
+    ["both right", "operations", "high", 1],
+    ["only the team right", "operations", "urgent", 0.5],
+    ["only the priority right", "engineering", "high", 0.5],
+    ["both wrong", "engineering", "low", 0],
+  ] as const)("%s", (_name, team, priority, score) => {
+    expect(triageScore(expected, { team, priority })).toBe(score);
   });
 });
 

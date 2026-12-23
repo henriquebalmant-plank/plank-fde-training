@@ -28,7 +28,7 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 
 ## D4: Haiku for everything by default
 
-- **Date:** 2026-12-21 (Day 8)
+- **Date:** 2026-12-21 (Day 8). **Superseded in part by D15**, 2026-12-23: dashboards and research moved to Sonnet, and `CHAT_MODEL` is gone. Haiku first still holds for the other tasks.
 - **Decided:** The main and small models are both Haiku 5.5, on production too. Only the `/research` command in the terminal uses Sonnet, for 2 of its steps.
 - **Why:** It costs a twentieth of Sonnet per token, and the course is self-funded.
 - **Cost:** Weaker answers on hard questions. `pnpm eval` measures them.
@@ -105,3 +105,11 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 - **Why:** An agent then behaves the same whichever CLI runs it, and the best one can be chosen per task.
 - **Cost:** Three configuration files to change together, in formats that move between versions.
 - **To reverse:** Deleting `.codex/`, `.opencode/`, `opencode.jsonc` and the test. Cheap.
+
+## D15: One routing table per task
+
+- **Date:** 2026-12-23 (Day 24)
+- **Decided:** Every AI SDK call names a task, and [routing.ts](../../src/lib/routing.ts) gives each task its models in order. The small model is first where the evals show no gap. Dashboards and research start on Sonnet. The next model answers when one can't be reached.
+- **Why:** [The measurements](../../docs/routing.md) put Haiku within 0.02 of Sonnet on chat, extraction and triage, for a sixteenth of the cost or less. One table makes a change of model one line, checked by the compiler.
+- **Cost:** Both models of every task are Anthropic's, so an outage of the provider still stops WorkBot. Dashboards and research cost 20 times as much per token as on Haiku, unless `ROUTES` moves them back.
+- **To reverse:** Setting `ROUTES` for a task, without a code change. Cheap. Removing the table means naming a model again at every call.

@@ -2,16 +2,16 @@ import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
-import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
 import { takeTraces } from "@/lib/fixtures/traces";
+import { modelFor } from "@/lib/models";
 import { listRequests } from "@/lib/requests";
 import { traced } from "@/lib/tracing";
 
 import { POST } from "./route";
 import { CreatedResponseSchema, ErrorResponseSchema } from "./types";
 
-vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
+vi.mock("@/lib/models", () => ({ modelFor: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const MESSAGE = "Hi team, the label printer at dock 3 is dead. Thanks, Sam";
@@ -36,7 +36,7 @@ function reply(answer: unknown = triaged) {
       warnings: [],
     },
   });
-  vi.mocked(chatModel).mockReturnValue(traced(model, query));
+  vi.mocked(modelFor).mockReturnValue(traced(model, query));
   return model;
 }
 
@@ -53,14 +53,14 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 /** Checks the status, and that no model ran and nothing was stored. */
 async function refused(response: Response, status: number) {
   expect(response.status).toBe(status);
-  expect(chatModel).not.toHaveBeenCalled();
+  expect(modelFor).not.toHaveBeenCalled();
   expect(track).not.toHaveBeenCalled();
   expect(await listRequests()).toEqual([]);
   return ErrorResponseSchema.parse(await response.json());
 }
 
 beforeEach(async () => {
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(modelFor).mockReset();
   vi.mocked(track).mockReset();
   await query("delete from requests");
 });
@@ -89,7 +89,7 @@ describe("POST /api/intake", () => {
       status: "open",
     });
     expect(await listRequests()).toEqual([request]);
-    expect(chatModel).toHaveBeenCalledExactlyOnceWith("small");
+    expect(modelFor).toHaveBeenCalledExactlyOnceWith("triage");
     // Ids and enum values only: nothing the person wrote.
     expect(track).toHaveBeenCalledExactlyOnceWith("request_submitted", {
       requestId: request.id,

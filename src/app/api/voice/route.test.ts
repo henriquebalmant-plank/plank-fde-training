@@ -4,16 +4,16 @@ import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
-import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
 import { takeTraces } from "@/lib/fixtures/traces";
+import { modelFor } from "@/lib/models";
 import { listRequests } from "@/lib/requests";
 import { traced } from "@/lib/tracing";
 
 import { POST } from "./route";
 import { ErrorResponseSchema, VoiceReplySchema } from "./types";
 
-vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
+vi.mock("@/lib/models", () => ({ modelFor: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const request = vi.hoisted(() => ({
@@ -50,7 +50,7 @@ function script(...answers: unknown[]) {
       warnings: [],
     }),
   });
-  vi.mocked(chatModel).mockReturnValue(traced(model, query));
+  vi.mocked(modelFor).mockReturnValue(traced(model, query));
 }
 
 function post(body: unknown, headers: Record<string, string> = {}) {
@@ -66,14 +66,14 @@ function post(body: unknown, headers: Record<string, string> = {}) {
 /** Checks the status, and that no model ran and nothing was stored. */
 async function refused(response: Response, status: number) {
   expect(response.status).toBe(status);
-  expect(chatModel).not.toHaveBeenCalled();
+  expect(modelFor).not.toHaveBeenCalled();
   expect(track).not.toHaveBeenCalled();
   expect(await listRequests()).toEqual([]);
   return ErrorResponseSchema.parse(await response.json());
 }
 
 beforeEach(async () => {
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(modelFor).mockReset();
   vi.mocked(track).mockReset();
   await query("delete from requests");
 });
@@ -105,7 +105,7 @@ describe("POST /api/voice", () => {
       say: "Is anyone blocked?",
       done: false,
     });
-    expect(chatModel).toHaveBeenCalledExactlyOnceWith("small");
+    expect(modelFor).toHaveBeenCalledExactlyOnceWith("triage");
     expect(track).not.toHaveBeenCalled();
     expect(await listRequests()).toEqual([]);
   });

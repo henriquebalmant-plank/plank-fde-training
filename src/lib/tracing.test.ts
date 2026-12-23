@@ -11,9 +11,12 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import { query } from "./db";
+import { SimulatedOutage } from "./fallback";
 import { costOf } from "./providers";
 import {
+  errorLabel,
   recordTrace,
+  spend,
   traced,
   traceSummary,
   withTrace,
@@ -366,21 +369,21 @@ test("withTrace merges over the outer context, and undefined clears a field", as
   ]);
 });
 
-describe("traceSummary", () => {
-  const trace = (changes: Partial<Trace>): Trace => ({
-    tenant: "ana",
-    name: "chat",
-    model: MODEL,
-    input: 100,
-    output: 10,
-    cached: 0,
-    dollars: 1,
-    ms: 100,
-    ok: true,
-    error: null,
-    ...changes,
-  });
+const trace = (changes: Partial<Trace>): Trace => ({
+  tenant: "ana",
+  name: "chat",
+  model: MODEL,
+  input: 100,
+  output: 10,
+  cached: 0,
+  dollars: 1,
+  ms: 100,
+  ok: true,
+  error: null,
+  ...changes,
+});
 
+describe("traceSummary", () => {
   test("adds up the calls", async () => {
     const one = "workbot/system@1";
     const two = "workbot/system@2";
@@ -456,4 +459,64 @@ describe("traceSummary", () => {
       latest: [],
     });
   });
+});
+
+describe("spend", () => {
+  const since = new Date(Date.now() - 60_000);
+  const context = { tenant: "routes", name: "triage" };
+
+  test("adds up only the calls of its tenant, name and prompt", async () => {
+    for (const changes of [
+      { ...context, ms: 100 },
+      { ...context, ms: 300, dollars: 2 },
+      { ...context, ms: null, dollars: 0, ok: false, error: "Error 500" },
+      { ...context, prompt: "workbot/system@1", dollars: 10 },
+      { ...context, name: "judge", dollars: 20 },
+      { ...context, tenant: "ana", dollars: 40 },
+    ]) {
+      await recordTrace(query, trace(changes));
+    }
+
+    expect(await spend(query, context, since)).toEqual({
+      calls: 3,
+      dollars: 3,
+      p95: expect.closeTo(290),
+    });
+    expect(
+      await spend(query, { ...context, prompt: "workbot/system@1" }, since),
+    ).toEqual({ calls: 1, dollars: 10, p95: 100 });
+  });
+
+  test("counts from the moment on, that moment included", async () => {
+    await recordTrace(query, trace({ ...context, dollars: 5 }));
+    await recordTrace(query, trace(context));
+    await query("update traces set at = $1 where dollars = 5", [
+      new Date(since.getTime() - 1),
+    ]);
+    await query("update traces set at = $1 where dollars = 1", [since]);
+
+    expect((await spend(query, context, since)).dollars).toBe(1);
+  });
+
+  test("is zeros without calls", async () => {
+    expect(await spend(query, context, since)).toEqual({
+      calls: 0,
+      dollars: 0,
+      p95: null,
+    });
+  });
+});
+
+test("only a rehearsed outage keeps its message", () => {
+  expect(errorLabel(new SimulatedOutage("anthropic"))).toBe(
+    "Simulated outage of anthropic",
+  );
+  // The same words in a real error's message could come from anyone.
+  const real = new APICallError({
+    message: `Simulated outage of ${SECRET}`,
+    url: "http://localhost",
+    requestBodyValues: {},
+    statusCode: 503,
+  });
+  expect(errorLabel(real)).toBe("AI_APICallError 503");
 });
