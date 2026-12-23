@@ -1,0 +1,87 @@
+// What happens when a model can't be reached: chain() hands the call to the
+// next model, and outage() makes a model fail on purpose to rehearse it. This
+// file imports neither `server-only` nor `@/lib/config`, because the terminal
+// scripts (cli/) load it as plain Node.
+import { APICallError, wrapLanguageModel, type LanguageModel } from "ai";
+
+type ConcreteModel = Exclude<LanguageModel, string>;
+
+/**
+ * One model that tries these in order. The next one gets the same call when a
+ * model is down, overloaded or rate limited. A bad request or key fails at
+ * once, since it would fail anywhere, and so does a call the caller gave up
+ * on. A stream moves on only before it starts: after that, part of the reply
+ * is already on the page. It goes by the first model's id.
+ */
+export function chain(models: readonly ConcreteModel[]): ConcreteModel {
+  // An empty middleware brings a model of an older version up to this one's.
+  const current = models.map((model) =>
+    wrapLanguageModel({ model, middleware: [] }),
+  );
+  return current.reduceRight((next, model) =>
+    wrapLanguageModel({
+      model,
+      middleware: {
+        specificationVersion: "v4",
+        async wrapGenerate({ doGenerate, params }) {
+          try {
+            return await doGenerate();
+          } catch (error) {
+            if (!transient(error, params.abortSignal)) throw error;
+            return next.doGenerate(params);
+          }
+        },
+        async wrapStream({ doStream, params }) {
+          try {
+            return await doStream();
+          } catch (error) {
+            if (!transient(error, params.abortSignal)) throw error;
+            return next.doStream(params);
+          }
+        },
+      },
+    }),
+  );
+}
+
+/** Whether another model could answer. The adapters mark 408, 429 and 5xx. */
+function transient(error: unknown, signal: AbortSignal | undefined): boolean {
+  if (signal?.aborted) return false;
+  return APICallError.isInstance(error) && error.isRetryable;
+}
+
+/** The failure of a rehearsed outage. Its message holds no content. */
+export class SimulatedOutage extends APICallError {
+  constructor(name: string) {
+    super({
+      message: `Simulated outage of ${name}`,
+      url: "",
+      requestBodyValues: {},
+      statusCode: 503,
+      isRetryable: true,
+    });
+  }
+}
+
+/**
+ * The model, failing every call with a 503 before the network when `name` is
+ * its provider or its id. Otherwise the model itself.
+ */
+export function outage(
+  model: ConcreteModel,
+  provider: string,
+  name: string | undefined,
+): ConcreteModel {
+  if (!name || (name !== provider && name !== model.modelId)) return model;
+  const fail = async (): Promise<never> => {
+    throw new SimulatedOutage(name);
+  };
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      specificationVersion: "v4",
+      wrapGenerate: fail,
+      wrapStream: fail,
+    },
+  });
+}
