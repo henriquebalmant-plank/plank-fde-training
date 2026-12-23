@@ -2,13 +2,11 @@ import "server-only";
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
-import { tool, type LanguageModel, type ToolSet } from "ai";
+import type { LanguageModel } from "ai";
 
 import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { anthropic, cheapest, openai, type Model } from "@/lib/providers";
-import type { Tool } from "@/lib/tool";
-import { runTool } from "@/lib/tools";
 import { traced } from "@/lib/tracing";
 
 // The web chat runs on the AI SDK, while the terminal keeps the loop in
@@ -33,24 +31,4 @@ export function chatModel(
   }
   const create = createAnthropic({ apiKey: config.anthropicApiKey });
   return traced(create(pick(anthropic().models)), query);
-}
-
-/** The registry's tools in the AI SDK's shape, keyed by tool name. */
-export function chatTools(tools: Tool[]): ToolSet {
-  return Object.fromEntries(
-    tools.map(({ name, description, input }) => [
-      name,
-      tool({
-        description,
-        inputSchema: input,
-        // Through runTool, which caps the result. Throwing on a failure makes
-        // the message part end in "output-error"; the model still reads why.
-        execute: async (args) => {
-          const { result, failed } = await runTool(tools, name, args);
-          if (failed) throw new Error(result);
-          return result;
-        },
-      }),
-    ]),
-  );
 }
