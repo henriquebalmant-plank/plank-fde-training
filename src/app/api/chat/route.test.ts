@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
+import { takeTraces } from "@/lib/fixtures/traces";
 import * as memory from "@/lib/memory";
 import * as prompts from "@/lib/prompts";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
+import { traced } from "@/lib/tracing";
 
 import { maxDuration, POST } from "./route";
 import { ErrorResponseSchema } from "./types";
@@ -75,7 +77,7 @@ function calls(toolName: string, input: object) {
 /** Makes the route use a fake model that gives these replies in order. */
 function reply(...steps: StreamResult[]) {
   const model = new MockLanguageModelV4({ doStream: steps });
-  vi.mocked(chatModel).mockReturnValue(model);
+  vi.mocked(chatModel).mockImplementation(() => traced(model, query));
   return model;
 }
 
@@ -438,7 +440,7 @@ describe("POST /api/chat remembers", () => {
       },
     });
     vi.mocked(chatModel).mockImplementation((size) =>
-      size === "small" ? small : large,
+      traced(size === "small" ? small : large, query),
     );
     return { large, small };
   }
@@ -451,6 +453,18 @@ describe("POST /api/chat remembers", () => {
   beforeEach(async () => {
     request.visitor = VISITOR;
     await query("delete from memories");
+  });
+
+  test("records the reply and the extraction under the visitor", async () => {
+    models(says("Will do."));
+    await takeTraces();
+    await chunks(await post(hello));
+    // As after() runs it: later, with no context around it.
+    await afterResponse();
+    expect(await takeTraces()).toEqual([
+      { tenant: VISITOR, name: "chat", prompt: "workbot/system@1" },
+      { tenant: VISITOR, name: "memory", prompt: null },
+    ]);
   });
 
   test("a fact, and uses it in the next conversation", async () => {
@@ -629,7 +643,7 @@ describe("POST /api/chat fits a long conversation", () => {
     const large = new MockLanguageModelV4({ doStream: says("Hello") });
     const small = new MockLanguageModelV4({ doGenerate: summarize });
     vi.mocked(chatModel).mockImplementation((size) =>
-      size === "small" ? small : large,
+      traced(size === "small" ? small : large, query),
     );
     return { large, small };
   }
@@ -657,6 +671,16 @@ describe("POST /api/chat fits a long conversation", () => {
       },
       { type: "text", text: `Read ${name}` },
     ],
+  });
+
+  test("records the summary and the reply, without a cookie as anonymous", async () => {
+    models(summarizes("They asked about pages."));
+    await takeTraces();
+    await chunks(await post(long));
+    expect(await takeTraces()).toEqual([
+      { tenant: "anonymous", name: "compact", prompt: null },
+      { tenant: "anonymous", name: "chat", prompt: "workbot/system@1" },
+    ]);
   });
 
   /** Over 256 KB and far over the budget. */

@@ -184,7 +184,7 @@ function stopped(signal: AbortSignal | undefined): boolean {
 }
 
 /** The error's name and HTTP status: a message can quote the prompt. */
-function errorLabel(error: unknown): string {
+export function errorLabel(error: unknown): string {
   const { name, statusCode, status } = (error ?? {}) as Record<string, unknown>;
   const label = typeof name === "string" && name ? name : "Error";
   const code = statusCode ?? status;
@@ -214,7 +214,10 @@ export async function recordTrace(db: Query, trace: Trace): Promise<void> {
       ],
     );
   } catch (error) {
-    console.error("A trace could not be recorded:", error);
+    // One line: in the terminal it lands in the middle of the chat. A refused
+    // connection has no message, only a code.
+    const { message, code } = (error ?? {}) as Record<string, unknown>;
+    console.error("A trace could not be recorded:", message || code || error);
   }
 }
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { track } from "@/lib/analytics";
 import { chatModel } from "@/lib/chat";
 import { fromUpload, ingest } from "@/lib/documents-store";
+import { modelCall, takeTraces } from "@/lib/fixtures/traces";
 import type { WorkRequest } from "@/lib/request-model";
 
 import { maxDuration, POST } from "./route";
@@ -83,6 +84,17 @@ beforeEach(() => {
 });
 
 describe("POST /api/documents", () => {
+  test("records its model calls under api", async () => {
+    vi.mocked(ingest).mockImplementation(async () => {
+      await modelCall();
+      return { request, document };
+    });
+    await postJson({ text: "Our order arrived damaged." });
+    expect(await takeTraces()).toEqual([
+      { tenant: "api", name: "documents", prompt: null },
+    ]);
+  });
+
   test("files text and answers with the request and the document", async () => {
     const response = await postJson({ text: "  Our order arrived damaged. " });
 

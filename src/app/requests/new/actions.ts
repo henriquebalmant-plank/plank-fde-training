@@ -8,6 +8,8 @@ import { chatModel } from "@/lib/chat";
 import { fromUpload, ingest } from "@/lib/documents-store";
 import type { NewRequestInput } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
+import { visitorId } from "@/lib/visitor";
 
 // Public by design until sign-in exists (WB-21): anyone can file a request,
 // and filing one from a document spends on the Anthropic key. The file's size
@@ -67,10 +69,10 @@ export async function submitDocument(formData: FormData): Promise<void> {
   // The page checks the size and offers only these types, so leave it as is.
   if ("refused" in upload) return;
 
-  const { request, document } = await ingest(
-    upload.source,
-    upload.name,
-    chatModel("small"),
+  const tenant = (await visitorId()) ?? "anonymous";
+  const { request, document } = await withTrace(
+    { tenant, name: "documents" },
+    () => ingest(upload.source, upload.name, chatModel("small")),
   );
   await track("request_submitted", {
     requestId: request.id,

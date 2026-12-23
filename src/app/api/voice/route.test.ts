@@ -6,13 +6,24 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { track } from "@/lib/analytics";
 import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
+import { takeTraces } from "@/lib/fixtures/traces";
 import { listRequests } from "@/lib/requests";
+import { traced } from "@/lib/tracing";
 
 import { POST } from "./route";
 import { ErrorResponseSchema, VoiceReplySchema } from "./types";
 
 vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+
+const request = vi.hoisted(() => ({
+  visitor: undefined as string | undefined,
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => request.visitor && { value: request.visitor },
+  }),
+}));
 
 const caller = (text: string) => ({ who: "caller", text });
 const workbot = (text: string) => ({ who: "workbot", text });
@@ -39,7 +50,7 @@ function script(...answers: unknown[]) {
       warnings: [],
     }),
   });
-  vi.mocked(chatModel).mockReturnValue(model);
+  vi.mocked(chatModel).mockReturnValue(traced(model, query));
 }
 
 function post(body: unknown, headers: Record<string, string> = {}) {
@@ -68,6 +79,23 @@ beforeEach(async () => {
 });
 
 describe("POST /api/voice", () => {
+  test.each([
+    [
+      "the visitor",
+      "0b8f6f0e-6f3b-4a0e-9a53-0d1c0f6f2a11",
+      "0b8f6f0e-6f3b-4a0e-9a53-0d1c0f6f2a11",
+    ],
+    ["anonymous without a cookie", undefined, "anonymous"],
+  ])("records its model calls under %s", async (_who, visitor, tenant) => {
+    request.visitor = visitor;
+    script({ say: "Is anyone blocked?", done: false });
+    await takeTraces();
+    await post({ turns: [REPORT] });
+    expect(await takeTraces()).toEqual([
+      { tenant, name: "voice", prompt: null },
+    ]);
+  });
+
   test("answers with a question and files nothing", async () => {
     script({ say: "Is anyone blocked?", done: false });
     const response = await post({ turns: [REPORT] });

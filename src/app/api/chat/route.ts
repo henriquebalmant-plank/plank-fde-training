@@ -36,6 +36,7 @@ import { promptOf, SYSTEM, type LivePrompt } from "@/lib/prompts";
 import { readBody } from "@/lib/read-body";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { customerTools } from "@/lib/tools";
+import { withTrace } from "@/lib/tracing";
 import { visitorId } from "@/lib/visitor";
 
 import { PostRequestSchema, type ErrorResponse } from "./types";
@@ -94,10 +95,13 @@ export async function POST(request: Request) {
 
   // Without the cookie there is nobody to remember: read and keep nothing.
   const visitor = await visitorId();
+  const tenant = visitor ?? "anonymous";
   const [prompt, memories, { messages, summary }] = await Promise.all([
-    readPrompt(visitor ?? "anonymous"),
+    readPrompt(tenant),
     visitor ? readMemories(visitor) : [],
-    compact(chatModel("small"), validated.data),
+    withTrace({ tenant, name: "compact" }, () =>
+      compact(chatModel("small"), validated.data),
+    ),
   ]);
   // The prompt is the same for every visitor on its version, so the provider
   // caches it, with the tools before it, for 5 minutes. What differs per
@@ -117,22 +121,26 @@ export async function POST(request: Request) {
   ];
   if (notes) instructions.push({ role: "system", content: notes });
 
-  const result = streamText({
-    model: chatModel(),
-    instructions,
-    // A reply stopped during a tool call leaves a call without a result,
-    // which the provider would reject.
-    messages: await convertToModelMessages(messages, {
-      tools,
-      ignoreIncompleteToolCalls: true,
-    }),
+  // A reply stopped during a tool call leaves a call without a result,
+  // which the provider would reject.
+  const modelMessages = await convertToModelMessages(messages, {
     tools,
-    stopWhen: isStepCount(MAX_ROUNDS),
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    // Stop in the browser closes the request, which ends the model call too.
-    abortSignal: request.signal,
-    onError: ({ error }) => logFailure("Chat stream", error),
+    ignoreIncompleteToolCalls: true,
   });
+  const context = { tenant, name: "chat", prompt: prompt.label };
+  const result = withTrace(context, () =>
+    streamText({
+      model: chatModel(),
+      instructions,
+      messages: modelMessages,
+      tools,
+      stopWhen: isStepCount(MAX_ROUNDS),
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      // Stop in the browser closes the request, which ends the model call too.
+      abortSignal: request.signal,
+      onError: ({ error }) => logFailure("Chat stream", error),
+    }),
+  );
 
   return createUIMessageStreamResponse({
     // Without an onError here, the SDK masks stream errors ("An error
@@ -149,7 +157,12 @@ export async function POST(request: Request) {
         const assistant = textOf(responseMessage);
         if (!user || !assistant) return;
         // After the response is sent, so the reply never waits for it.
-        after(() => keepMemories(visitor, { user, assistant }, memories));
+        // It has a context of its own: the request's may be gone by then.
+        after(() =>
+          withTrace({ tenant, name: "memory", prompt: undefined }, () =>
+            keepMemories(visitor, { user, assistant }, memories),
+          ),
+        );
       },
     }),
   });
