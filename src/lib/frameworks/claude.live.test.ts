@@ -11,6 +11,15 @@ import { MODEL } from "./researcher";
 test("the Claude Agent SDK writes a sourced report on refunds", async () => {
   const messages: SDKMessage[] = [];
   const run: Run = async function* (params) {
+    const stop = params.options!.hooks!.Stop![0];
+    const [askForReport] = stop.hooks;
+    stop.hooks = [
+      async (...args) => {
+        const answer = await askForReport(...args);
+        console.log("stop hook", answer);
+        return answer;
+      },
+    ];
     for await (const message of query(params)) {
       messages.push(message);
       // Logged here, so a run that fails still shows its last words and cost.

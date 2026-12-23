@@ -139,6 +139,47 @@ describe("runClaude", () => {
     expect(onTool.mock.calls).toEqual(calls);
   });
 
+  test("asks once for a missing report, and lets a finished run stop", async () => {
+    const stop = async (made: Call[]) => {
+      const answers: unknown[] = [];
+      const { run } = scripted(made);
+      const stopping: Run = async function* (params) {
+        yield* run(params);
+        const hook = params.options!.hooks!.Stop![0].hooks[0];
+        for (const stop_hook_active of [false, true]) {
+          answers.push(
+            await hook(
+              {
+                hook_event_name: "Stop",
+                session_id: "session",
+                transcript_path: "",
+                cwd: "",
+                stop_hook_active,
+              },
+              undefined,
+              { signal: new AbortController().signal },
+            ),
+          );
+        }
+        yield success as unknown as SDKMessage;
+      };
+      const result = runClaude(question, options, stopping);
+      await result.catch(() => {});
+      return { answers, result };
+    };
+
+    const missing = await stop(calls.slice(0, 1));
+    expect(missing.answers).toEqual([
+      { decision: "block", reason: expect.stringContaining("write_report") },
+      {},
+    ]);
+    await expect(missing.result).rejects.toThrow("without a report");
+
+    const finished = await stop(calls);
+    expect(finished.answers).toEqual([{}, {}]);
+    expect(await finished.result).toMatchObject({ report, toolCalls: 2 });
+  });
+
   test("starts each run's count and notebook from nothing", async () => {
     const { run } = scripted(calls, success);
     await runClaude(question, options, run);
