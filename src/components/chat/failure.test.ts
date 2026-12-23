@@ -32,6 +32,12 @@ test("a readable message for a 429 that isn't the route's", async () => {
   expect(failureText(error)).toMatch(/^Too many messages/);
 });
 
+test("the route's sentence when no model can be reached", () => {
+  const sentence =
+    "WorkBot cannot reach its model right now. Try again in a minute.";
+  expect(failureText(new Error(sentence))).toBe(sentence);
+});
+
 test("the usual message for any other failure", async () => {
   const error = await errorFrom(
     Response.json({ error: "Invalid id" }, { status: 400 }),

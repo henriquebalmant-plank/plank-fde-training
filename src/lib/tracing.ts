@@ -1,12 +1,13 @@
 // Tracing: one row in `traces` for every model call, with who it was for, its
 // tokens, dollars and time. A trace never holds content: no prompt, reply or
-// error message. This file imports neither `server-only` nor `@/lib/config`
-// and uses relative imports, because the terminal scripts (cli/) load it as
-// plain Node.
+// provider's error message. This file imports neither `server-only` nor
+// `@/lib/config` and uses relative imports, because the terminal scripts (cli/)
+// load it as plain Node.
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { wrapLanguageModel, type LanguageModel } from "ai";
 
+import { SimulatedOutage } from "./fallback";
 import { costOf } from "./providers";
 import type { Query } from "./tools";
 
@@ -31,7 +32,7 @@ export type Trace = TraceContext & {
   /** Null when nobody timed the call. */
   ms: number | null;
   ok: boolean;
-  /** The error's name and HTTP status, never its message. */
+  /** The error's name and HTTP status; a rehearsed outage's message. */
   error: string | null;
 };
 
@@ -183,8 +184,12 @@ function stopped(signal: AbortSignal | undefined): boolean {
   return !(reason instanceof Error && reason.name === "TimeoutError");
 }
 
-/** The error's name and HTTP status: a message can quote the prompt. */
+/**
+ * The error's name and HTTP status: a message can quote the prompt. Only a
+ * rehearsed outage keeps its message, which is ours and names the model.
+ */
 export function errorLabel(error: unknown): string {
+  if (error instanceof SimulatedOutage) return error.message;
   const { name, statusCode, status } = (error ?? {}) as Record<string, unknown>;
   const label = typeof name === "string" && name ? name : "Error";
   const code = statusCode ?? status;

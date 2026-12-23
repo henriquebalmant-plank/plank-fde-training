@@ -3,7 +3,12 @@ import { afterEach, expect, test, vi } from "vitest";
 import { modelFor, settings } from "./models";
 
 function stub(env: Record<string, string>) {
-  const unset = { ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "", ROUTES: "" };
+  const unset = {
+    ANTHROPIC_API_KEY: "",
+    OPENAI_API_KEY: "",
+    ROUTES: "",
+    OUTAGE: "",
+  };
   for (const [name, value] of Object.entries({ ...unset, ...env })) {
     vi.stubEnv(name, value);
   }
@@ -13,13 +18,16 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test("settings reads the keys and ROUTES, and an empty key is unset", () => {
+test("settings reads the keys, ROUTES and OUTAGE, and empty is unset", () => {
   stub({ ANTHROPIC_API_KEY: "a", ROUTES: "judge=anthropic/large" });
   expect(settings()).toEqual({
     keys: { anthropic: "a", openai: undefined },
     db: undefined,
     overrides: { judge: "anthropic/large" },
+    outage: undefined,
   });
+  stub({ OUTAGE: "anthropic" });
+  expect(settings().outage).toBe("anthropic");
 });
 
 test("modelFor follows ROUTES", () => {

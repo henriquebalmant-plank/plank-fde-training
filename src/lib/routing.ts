@@ -10,6 +10,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModel } from "ai";
 
+import { chain, outage } from "./fallback";
 import { SIZED_MODELS, type Provider } from "./providers";
 import type { Query } from "./tools";
 import { traced } from "./tracing";
@@ -99,6 +100,8 @@ export type Settings = {
   /** Traces each call; without it, calls aren't traced. */
   db?: Query;
   overrides?: Overrides;
+  /** A provider or a model id whose calls all fail, to rehearse an outage. */
+  outage?: string;
 };
 
 export type ConcreteModel = Exclude<LanguageModel, string>;
@@ -107,13 +110,15 @@ export type ConcreteModel = Exclude<LanguageModel, string>;
 export function aiModel(
   provider: ProviderName,
   id: string,
-  { keys, db }: Settings,
+  { keys, db, outage: down }: Settings,
 ): ConcreteModel {
   const model =
     provider === "openai"
       ? createOpenAI({ apiKey: keys.openai })(id)
       : createAnthropic({ apiKey: keys.anthropic })(id);
-  return db ? traced(model, db) : model;
+  // Traced on the outside, so a rehearsed failure is recorded like a real one.
+  const reachable = outage(model, provider, down);
+  return db ? traced(reachable, db) : reachable;
 }
 
 /** A route's two halves. */
@@ -127,7 +132,14 @@ export function modelOf(route: Route, settings: Settings): ConcreteModel {
   return aiModel(provider, SIZED_MODELS[provider][size], settings);
 }
 
-/** The model that does this task: the one on its first route. */
+/**
+ * The model that does this task: the one on its first route, with the others
+ * behind it for when it can't be reached. Each attempt is a trace of its own.
+ */
 export function modelFor(task: Task, settings: Settings): ConcreteModel {
-  return modelOf(routesFor(task, settings.overrides)[0], settings);
+  return chain(
+    routesFor(task, settings.overrides).map((route) =>
+      modelOf(route, settings),
+    ),
+  );
 }

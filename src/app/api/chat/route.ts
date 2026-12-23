@@ -20,6 +20,7 @@ import {
 import { after } from "next/server";
 import { z } from "zod";
 
+import { MODEL_DOWN } from "@/components/chat/failure";
 import { chatTools } from "@/lib/ai-tools";
 import { config } from "@/lib/config";
 import { compact } from "@/lib/context";
@@ -151,11 +152,14 @@ export async function POST(request: Request) {
   );
 
   return createUIMessageStreamResponse({
-    // Without an onError here, the SDK masks stream errors ("An error
-    // occurred.") and sends a failed tool's own message, as the model reads it.
+    // The person gets one sentence, never the provider's error: streamText's
+    // onError logs that one. A failed tool still sends its own message, as the
+    // model reads it, which an onError would hide by default.
     stream: toUIMessageStream({
       stream: result.stream,
       tools,
+      onError: () => MODEL_DOWN,
+      redactToolErrors: false,
       onEnd: ({ outcome, finishReason, responseMessage }) => {
         // A reply that was stopped, failed or cut off by a lost connection
         // is not a finished exchange.

@@ -88,6 +88,25 @@ describe("the model keys and ROUTES", () => {
   });
 });
 
+describe("OUTAGE", () => {
+  const DATABASE_URL = "memory://";
+
+  test.each(["", "development"])("is read when VERCEL_ENV is %j", async (e) => {
+    const env = { DATABASE_URL, VERCEL_ENV: e };
+    const config = await loadConfig({ ...env, OUTAGE: "anthropic" });
+    expect(config.outage).toBe("anthropic");
+    expect((await loadConfig({ ...env, OUTAGE: "" })).outage).toBeUndefined();
+  });
+
+  test.each(["production", "preview"])("is refused in %s", async (e) => {
+    const env = { DATABASE_URL, VERCEL_ENV: e };
+    await expect(loadConfig({ ...env, OUTAGE: "anthropic" })).rejects.toThrow(
+      `OUTAGE can't be set on Vercel (${e})`,
+    );
+    expect((await loadConfig({ ...env, OUTAGE: "" })).outage).toBeUndefined();
+  });
+});
+
 describe("config.inngest", () => {
   test("has no keys when they are unset or empty", async () => {
     const config = await loadConfig({

@@ -48,3 +48,11 @@ test("calls are recorded", async () => {
     { model: "claude-haiku-5-5", ok: false, error: "AI_APICallError 401" },
   ]);
 });
+
+test("OUTAGE fails the model it names", async () => {
+  vi.stubEnv("OUTAGE", "anthropic");
+  const { modelFor } = await loadModels("");
+  await expect(
+    generateText({ model: modelFor("chat"), prompt: "Hi", maxRetries: 0 }),
+  ).rejects.toThrow("Simulated outage of anthropic");
+});
