@@ -13,6 +13,7 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 | `pnpm typecheck` | `next typegen && tsc --noEmit`                                                |
 | `pnpm test`      | Vitest, once (`vitest run`). Tests sit beside their file as `name.test.ts(x)`. The video tests need ffmpeg (`brew install ffmpeg`) |
 | `pnpm test:live` | Live tests (`*.live.test.ts`) on the real APIs with `.env.local` keys; costs money. Run after changing `src/lib/providers.ts` or an SDK version. |
+| `pnpm inngest`   | Start Inngest's dev server, which runs the durable workflows, with its dashboard at http://localhost:8288. Needs `pnpm dev` running |
 | `pnpm chat`      | Chat with WorkBot in the terminal; `/help` lists its commands                 |
 | `pnpm explain` | Answer a customer's question from the policies with three agents: `pnpm explain '<question>'`. Runs on Haiku with this machine's Claude Code sign-in |
 | `pnpm knowledge:index` | Rebuild the knowledge base's search index in the database. Run it after editing `content/knowledge/`; stop `pnpm dev` first when `DATABASE_URL` is unset |
