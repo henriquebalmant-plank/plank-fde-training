@@ -2,7 +2,7 @@ import { APICallError, generateText, streamText } from "ai";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import { describe, expect, test } from "vitest";
 
-import { chain, outage, SimulatedOutage } from "./fallback";
+import { answeredBy, chain, outage, SimulatedOutage } from "./fallback";
 
 type StreamResult = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>;
 type Part = StreamResult["stream"] extends ReadableStream<infer P> ? P : never;
@@ -155,6 +155,22 @@ describe("chain", () => {
     expect(model.modelId).toBe("first");
     expect((await generateText({ ...ask, model })).text).toBe("first");
     expect(second.doGenerateCalls).toHaveLength(0);
+  });
+});
+
+describe("answeredBy", () => {
+  const first = "claude-haiku-5-5";
+
+  test.each([
+    ["claude-sonnet-5-5", "claude-sonnet-5-5"],
+    ["claude-sonnet-5-5-20260901", "claude-sonnet-5-5"],
+    // The longest match: this one also starts with "gpt-5.4".
+    ["gpt-5.4-nano-2026-03-17", "gpt-5.4-nano"],
+    ["gpt-5.4-2026-03-05", "gpt-5.4"],
+    ["someone-elses-model", first],
+    [undefined, first],
+  ])("prices %s as %s", (answered, listed) => {
+    expect(answeredBy(answered, first)).toBe(listed);
   });
 });
 

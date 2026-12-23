@@ -110,6 +110,72 @@ describe("an override", () => {
   });
 });
 
+describe("an outage", () => {
+  /** A provider where every model answers with its own id. */
+  function provider() {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const { model } = JSON.parse(String(init.body)) as { model: string };
+        asked.push(model);
+        return Response.json({
+          id: "msg_1",
+          type: "message",
+          role: "assistant",
+          model,
+          content: [{ type: "text", text: `I am ${model}` }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 5 },
+        });
+      }),
+    );
+    return asked;
+  }
+
+  test("of the first model is traced, and the next one answers", async () => {
+    const asked = provider();
+    const db = vi.fn<(sql: string, params?: unknown[]) => Promise<never[]>>(
+      async () => [],
+    );
+    const outage = "claude-haiku-5-5";
+    const model = modelFor("chat", { keys, db, outage });
+    const { text, response } = await generateText({ model, prompt: "Hi" });
+
+    expect(text).toBe("I am claude-sonnet-5-5");
+    expect(response.modelId).toBe("claude-sonnet-5-5");
+    // The failed call never reached the network.
+    expect(asked).toEqual(["claude-sonnet-5-5"]);
+    // model, ok and error of each trace.
+    const traces = db.mock.calls.map(([, params = []]) => [
+      params[3],
+      params[9],
+      params[10],
+    ]);
+    expect(traces).toEqual([
+      ["claude-haiku-5-5", false, "Simulated outage of claude-haiku-5-5"],
+      ["claude-sonnet-5-5", true, null],
+    ]);
+  });
+
+  test("of the provider leaves no model to answer", async () => {
+    const asked = provider();
+    const model = modelFor("chat", { keys, outage: "anthropic" });
+    await expect(
+      generateText({ model, prompt: "Hi", maxRetries: 0 }),
+    ).rejects.toThrow("Simulated outage of anthropic");
+    expect(asked).toEqual([]);
+  });
+
+  test("applies to modelOf, which has no fallback", async () => {
+    const model = modelOf("anthropic/small", { keys, outage: "anthropic" });
+    await expect(
+      generateText({ model, prompt: "Hi", maxRetries: 0 }),
+    ).rejects.toThrow("Simulated outage of anthropic");
+  });
+});
+
 describe("a call", () => {
   /** Calls the chat's model against a provider that refuses the key. */
   async function call(db?: () => Promise<never[]>) {

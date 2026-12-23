@@ -2,9 +2,10 @@
 // next model, and outage() makes a model fail on purpose to rehearse it. This
 // file imports neither `server-only` nor `@/lib/config`, because the terminal
 // scripts (cli/) load it as plain Node.
-import { APICallError, wrapLanguageModel, type LanguageModel } from "ai";
+import { APICallError, wrapLanguageModel } from "ai";
 
-type ConcreteModel = Exclude<LanguageModel, string>;
+import { anthropic, openai } from "./providers";
+import type { ConcreteModel } from "./routing";
 
 /**
  * One model that tries these in order. The next one gets the same call when a
@@ -48,6 +49,23 @@ export function chain(models: readonly ConcreteModel[]): ConcreteModel {
 function transient(error: unknown, signal: AbortSignal | undefined): boolean {
   if (signal?.aborted) return false;
   return APICallError.isInstance(error) && error.isRetryable;
+}
+
+const LISTED = [...anthropic().models, ...openai().models].map(({ id }) => id);
+
+/**
+ * The listed id of the model that answered, to price its call by. A chain goes
+ * by its first model's id, and a reply can name a dated version of a listed
+ * model, so this is the longest listed id that `answered` starts with. When
+ * none matches, it is `first`.
+ */
+export function answeredBy(answered: string | undefined, first: string) {
+  return (
+    LISTED.filter((id) => answered?.startsWith(id)).reduce(
+      (best, id) => (id.length > best.length ? id : best),
+      "",
+    ) || first
+  );
 }
 
 /** The failure of a rehearsed outage. Its message holds no content. */

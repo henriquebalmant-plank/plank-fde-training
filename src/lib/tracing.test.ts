@@ -11,8 +11,10 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import { query } from "./db";
+import { SimulatedOutage } from "./fallback";
 import { costOf } from "./providers";
 import {
+  errorLabel,
   recordTrace,
   spend,
   traced,
@@ -503,4 +505,18 @@ describe("spend", () => {
       p95: null,
     });
   });
+});
+
+test("only a rehearsed outage keeps its message", () => {
+  expect(errorLabel(new SimulatedOutage("anthropic"))).toBe(
+    "Simulated outage of anthropic",
+  );
+  // The same words in a real error's message could come from anyone.
+  const real = new APICallError({
+    message: `Simulated outage of ${SECRET}`,
+    url: "http://localhost",
+    requestBodyValues: {},
+    statusCode: 503,
+  });
+  expect(errorLabel(real)).toBe("AI_APICallError 503");
 });

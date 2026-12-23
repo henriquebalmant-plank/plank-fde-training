@@ -102,6 +102,20 @@ function optional(value: string | undefined): string | undefined {
   return value === "" ? undefined : value;
 }
 
+/** The rehearsed outage. On Vercel it would take the chat down for everyone. */
+function parseOutage(
+  value: string | undefined,
+  environment: Environment,
+): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (environment === "production" || environment === "preview") {
+    throw new Error(
+      `OUTAGE can't be set on Vercel (${environment}): it makes model calls fail on purpose.`,
+    );
+  }
+  return value;
+}
+
 const DEFAULT_ALERT_DAILY_DOLLARS = 5;
 
 function dailyDollars(value: string | undefined): number {
@@ -132,6 +146,8 @@ export const config = {
   },
   /** ROUTES: the first route of some tasks (src/lib/routing.ts). */
   routes: parseRoutes(process.env.ROUTES),
+  /** OUTAGE: a provider or model id whose calls all fail (src/lib/fallback.ts). */
+  outage: parseOutage(process.env.OUTAGE, environment),
   anthropicApiKey: optional(process.env.ANTHROPIC_API_KEY),
   openaiApiKey: optional(process.env.OPENAI_API_KEY),
   /** Registers the web_search tool when set. */
