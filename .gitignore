@@ -32,3 +32,9 @@ next-env.d.ts
 
 # Embedded database used when DATABASE_URL is unset (src/lib/db.ts)
 .data/
+
+# The agent fleet (scripts/fleet.mjs): its state, logs, and an agent's draft
+# of its pull request
+.fleet.json*
+.fleet/
+.fleet-pr.md
