@@ -277,7 +277,7 @@ Prices per million tokens, from `src/lib/providers.ts`: small is $0.10 in and $0
 | Judge on 1,000 drafts, 1 large call each of 3,000 in and 500 out | 11.00         |
 | Retries, 5% of the lines above                                   | 5.49          |
 | Cache writes, 25% more on all input, retries included            | 15.80         |
-| **Expected total, with cache writes at their highest**           | **131.15**    |
+| **Expected total, with cache writes at their highest**           | **131.14**    |
 
 A common ticket costs $0.00105 and a hard one $0.044. The hard tickets are 91% of the $96.40, so their share is the number to watch: each extra 10% adds about $52 a day, and the $250 budget holds until about 43% are hard.
 
