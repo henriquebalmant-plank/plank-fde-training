@@ -21,3 +21,6 @@ export const documentReviewed = eventType("document/reviewed", {
 
 /** Someone asked for the daily reminders now. */
 export const remindersRequested = eventType("reminders/requested");
+
+/** Someone asked for the hourly check on failures and spend now. */
+export const watchRequested = eventType("watch/requested");

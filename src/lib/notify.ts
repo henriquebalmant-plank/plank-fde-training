@@ -9,12 +9,15 @@ import { TEAMS, type Team } from "@/lib/request-model";
 // The outbox. WorkBot sends no email or chat message yet: it stores each one
 // here, and the inbox page lists them.
 
-/** The person who uploaded a document, the people who review, or a team. */
-export type Recipient = "uploader" | "reviewers" | Team;
+/**
+ * The person who uploaded a document, the people who review, the people who
+ * run WorkBot, or a team.
+ */
+export type Recipient = "uploader" | "reviewers" | "ops" | Team;
 
 const NotificationSchema = z.object({
   id: z.string(),
-  recipient: z.enum(["uploader", "reviewers", ...TEAMS]),
+  recipient: z.enum(["uploader", "reviewers", "ops", ...TEAMS]),
   message: z.string(),
   link: z.string(),
   createdAt: z.date(),

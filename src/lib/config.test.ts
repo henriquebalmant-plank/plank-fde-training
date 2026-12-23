@@ -114,3 +114,24 @@ describe("config.inngest", () => {
     });
   });
 });
+
+describe("config.alertDailyDollars", () => {
+  test("is 5 when it is unset or empty", async () => {
+    const config = await loadConfig({ ALERT_DAILY_DOLLARS: "" });
+    expect(config.alertDailyDollars).toBe(5);
+  });
+
+  test("takes a positive number", async () => {
+    const config = await loadConfig({ ALERT_DAILY_DOLLARS: "0.5" });
+    expect(config.alertDailyDollars).toBe(0.5);
+  });
+
+  test.each(["0", "-1", "five", "$5", "Infinity"])(
+    "refuses %s",
+    async (value) => {
+      await expect(loadConfig({ ALERT_DAILY_DOLLARS: value })).rejects.toThrow(
+        `Invalid ALERT_DAILY_DOLLARS "${value}"`,
+      );
+    },
+  );
+});
