@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 // One line per admin page.
 const items = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/inbox", label: "Inbox" },
   { href: "/admin/assistant", label: "Assistant" },
   { href: "/admin/settings", label: "Settings" },
 ];

@@ -66,7 +66,7 @@ function FieldValue({ field, value }: { field: string; value: unknown }) {
 }
 
 /** "Due date" from `dueDate`. */
-function fieldLabel(field: string): string {
+export function fieldLabel(field: string): string {
   return capitalize(field.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`));
 }
 

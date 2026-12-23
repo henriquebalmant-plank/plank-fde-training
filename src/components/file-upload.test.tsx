@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
-import { FileUpload, tooLargeMessage } from "./file-upload";
+import { FileUpload, refusal } from "./file-upload";
 
 const MEGABYTE = 1024 * 1024;
 
@@ -23,16 +23,57 @@ test("hides a file input behind a button that doesn't submit", () => {
     /<button[^>]*type="button"[^>]*>Attach a recording<\/button>/,
   );
   expect(html).not.toContain('role="alert"');
+  expect(html).not.toContain("multiple");
 });
 
-test("names the file's size and the limit", () => {
-  expect(tooLargeMessage(6.2 * MEGABYTE, 4 * MEGABYTE)).toBe(
-    "That file is 6.2 MB. Choose one up to 4 MB.",
+test("lets the picker take several files with multiple", () => {
+  const html = renderToStaticMarkup(
+    <FileUpload
+      action={vi.fn()}
+      name="documents"
+      accept=".pdf"
+      label="Upload documents"
+      busy="Uploading…"
+      multiple
+      maxFiles={10}
+    />,
   );
+
+  expect(html).toMatch(/<input[^>]*multiple=""/);
 });
 
-test("never says a file over the limit is as large as the limit", () => {
-  expect(tooLargeMessage(4 * MEGABYTE + 1, 4 * MEGABYTE)).toBe(
-    "That file is 4.1 MB. Choose one up to 4 MB.",
-  );
+describe("refusal", () => {
+  const files = (...megabytes: number[]) =>
+    megabytes.map((size) => ({ size: size * MEGABYTE }));
+  const limits = { maxBytes: 4 * MEGABYTE, maxFiles: 10 };
+
+  test("names the file's size and the limit", () => {
+    expect(refusal(files(6.2), { maxBytes: 4 * MEGABYTE })).toBe(
+      "That file is 6.2 MB. Choose one up to 4 MB.",
+    );
+  });
+
+  test("never says a file over the limit is as large as the limit", () => {
+    expect(
+      refusal([{ size: 4 * MEGABYTE + 1 }], { maxBytes: 4 * MEGABYTE }),
+    ).toBe("That file is 4.1 MB. Choose one up to 4 MB.");
+  });
+
+  test("limits the size of all the files together", () => {
+    expect(refusal(files(3, 3.2), limits)).toBe(
+      "Those files are 6.2 MB together. Choose up to 4 MB.",
+    );
+  });
+
+  test("limits how many files there are", () => {
+    expect(refusal(files(...Array(11).fill(0.1)), limits)).toBe(
+      "Those are 11 files. Choose up to 10.",
+    );
+  });
+
+  test("accepts files at the limits, and any file without limits", () => {
+    expect(refusal(files(1, 3), limits)).toBeUndefined();
+    expect(refusal(files(...Array(10).fill(0.1)), limits)).toBeUndefined();
+    expect(refusal(files(500), {})).toBeUndefined();
+  });
 });
