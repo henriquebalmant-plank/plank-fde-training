@@ -107,6 +107,15 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-104 | Daily reminders                                         | S    | 18  | Done    |
 | WB-105 | Document inbox page                                     | M    | 18  | Done    |
 | WB-106 | Verify durable workflows and update the backlog         | S    | 18  | Done    |
+| WB-107 | Trace store, tracing helpers and cache prices           | M    | 19  | Done    |
+| WB-108 | Trace every model call                                  | M    | 19  | Done    |
+| WB-109 | Traces dashboard                                        | M    | 19  | Done    |
+| WB-110 | Versioned prompts with an A/B split                     | M    | 19  | Done    |
+| WB-111 | Prompts page                                            | S    | 19  | Done    |
+| WB-112 | Golden cases and a judge                                | M    | 19  | Done    |
+| WB-113 | Alerts on failures and spend                            | S    | 19  | Done    |
+| WB-114 | Rate limit the chat                                     | S    | 19  | Done    |
+| WB-115 | Deploy, verify and update the backlog                   | S    | 19  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -739,6 +748,52 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - A batch interrupted by stopping the app finishes after a restart, without repeating a finished step.
 - On production, `invoice-1` as a PDF is filed from the inbox.
 - The backlog lists WB-101 to WB-106.
+
+### WB-107: Trace store, tracing helpers and cache prices
+
+- Each model call is a row in `traces`: tenant, purpose, prompt version, model, tokens, dollars, time, and the error's name. No prompt, reply or error message is kept.
+- Cached tokens cost what Anthropic charges for them, in the traces and in `/cost`.
+
+### WB-108: Trace every model call
+
+- After a chat message, `/admin/traces` shows the call under the visitor with tokens, dollars and milliseconds.
+- `pnpm chat` turns appear under `terminal`, workflow steps under `workflow`, and admin actions under `admin`.
+
+### WB-109: Traces dashboard
+
+- `/admin/traces` shows the last 24 hours: spend by tenant, spend and latency by prompt version, and the latest calls.
+- A visitor id is cut to 8 characters, because the whole id unlocks that visitor's memories.
+
+### WB-110: Versioned prompts with an A/B split
+
+- The web chat's system prompt lives in the database. A visitor always gets the same version until the split changes.
+- The prompt is cached by the provider; memories and the summary follow it in a message of their own.
+
+### WB-111: Prompts page
+
+- `/admin/prompts` adds a version and splits the traffic. Giving the old version 100% rolls back.
+- It is read-only on production until sign-in exists (WB-21).
+
+### WB-112: Golden cases and a judge
+
+- `pnpm eval --prompt workbot/system@1` scores a version on 12 cases: answers, escalations and refusals.
+- A forbidden phrase scores 0. Otherwise a model scores the reply against written criteria.
+
+### WB-113: Alerts on failures and spend
+
+- Every hour, ops hears when over 10% of at least 10 calls failed, or when a day's spend passes `ALERT_DAILY_DOLLARS`.
+
+### WB-114: Rate limit the chat
+
+- The 21st chat message in a row from one browser gets a 429 that says how long to wait.
+- Buckets are in memory, so each server instance counts on its own.
+
+### WB-115: Deploy, verify and update the backlog
+
+- The README says how to deploy, and what each environment needs.
+- On production, a chat message is traced, the 21st message in a row gets a 429, and Inngest has the hourly watch.
+- Locally, browsers on a 50/50 split use both prompt versions, and 100% to version 1 rolls back.
+- The backlog lists WB-107 to WB-115.
 
 ### WB-21: Require sign-in for the admin console
 
