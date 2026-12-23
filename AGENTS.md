@@ -25,13 +25,14 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 | `pnpm browse --start <url> "<task>"` | Do a task in the installed Chrome from screenshots. Each step is one Haiku call with an image, 20 steps at most |
 | `pnpm video <file> [--every n] [--ask "<question>"]` | Print a timeline of a recording, and answer a question about it, from a frame every 2 seconds, 90 at most. 8 frames per Haiku call, about a cent for 90. Needs ffmpeg |
 | `pnpm sync:commands` | Write OpenCode's commands in `.opencode/commands/` from the skills in `.claude/skills/`. Run it after changing a skill |
+| `node scripts/fleet.mjs <command>` | Run the agent fleet: `file docs/fleet-tasks.md [--dry-run]` files one issue per task, `dispatch --local 6 --cloud 12` starts agents, `status` prints the board, `merge --batch 6` reviews and merges the ready pull requests, `run` repeats those 3 until every task is merged, and `report` prints the numbers |
 | `pnpm build`     | Production build                                                              |
 
 `site/` is the public site: a second Next.js app, the pnpm workspace package `workbot-site`, on port 3001 (`pnpm --filter workbot-site dev`). `pnpm check` runs its check last; root `pnpm build` and `pnpm dev` still cover only the app. See `site/AGENTS.md`.
 
 Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pnpm format`, because shadcn writes files without semicolons.
 
-Claude Code tools live in `.claude/`: the skills `/component <Name>`, `/api-route <name> [methods]`, `/pre-deploy` and `/pr-review [n]`; the reviewer subagents `bug-hunter`, `performance-reviewer` and `security-reviewer`, which `/pr-review` runs in parallel; and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
+Claude Code tools live in `.claude/`: the skills `/component <Name>`, `/api-route <name> [methods]`, `/pre-deploy` and `/pr-review [n]`; the reviewer subagents `bug-hunter`, `performance-reviewer`, `security-reviewer` and `brief-reviewer` (which checks the change against the criteria of the issue it closes), which `/pr-review` runs in parallel; and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
 
 Some folders have their own `AGENTS.md` with rules for the files in them: `src/app/api/AGENTS.md` for API routes, `content/knowledge/AGENTS.md` for the knowledge base and `site/AGENTS.md` for the public site. Read it before working there.
 
@@ -47,7 +48,7 @@ Claude Code, the Codex CLI and OpenCode follow the same policy. Each reads it fr
 | Skills | `.claude/skills/<name>/SKILL.md` | the same files, through the link `.agents/skills`, and listed in `.codex/config.toml` | the same files, and `/name` from `.opencode/commands/` |
 
 - Write a rule in an `AGENTS.md`, never in a `CLAUDE.md`. A new nested `AGENTS.md` needs a `CLAUDE.md` of one line, `@AGENTS.md`, beside it and an entry under `instructions` in `opencode.jsonc`.
-- After changing a skill, run `pnpm sync:commands`. It writes `.opencode/commands/`; never edit those files.
+- After changing a skill, run `pnpm sync:commands`. It writes `.opencode/commands/`; never edit those files. Use `$ARGUMENTS` in a skill, never `$0` or `$1`: each CLI numbers them differently.
 - Codex reads `.codex/config.toml` only in a project you have trusted. Claude Code applies the allow list only after you trust the workspace once in an interactive session.
 - Never put a secret in a config file, and never read `.env.local`. Name the environment variable instead.
 
