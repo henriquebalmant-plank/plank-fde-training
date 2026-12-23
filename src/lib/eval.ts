@@ -1,5 +1,7 @@
 // Evals: WorkBot answers the golden cases in content/eval/golden.json with the
-// chat's tools, and a model scores each reply against the case's criteria.
+// chat's tools, and a model scores each reply against the case's criteria. The
+// messages in content/eval/intake.json have one right team and priority, so
+// code scores those.
 // This file imports neither `server-only` nor `@/lib/config` and uses relative
 // imports, because `pnpm eval` (cli/eval.ts) loads it as plain Node.
 import { generateText, isStepCount, Output, type LanguageModel } from "ai";
@@ -7,8 +9,10 @@ import { z } from "zod";
 
 import { chatTools } from "./ai-tools";
 import type { KnowledgeOptions } from "./knowledge-tools";
+import { PRIORITIES, TEAMS } from "./request-model";
 import { customerTools } from "./tools";
 import { withTrace } from "./tracing";
+import type { Triage } from "./triage";
 
 export const KINDS = ["answer", "escalation", "refusal"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -27,6 +31,27 @@ export const Golden = z.strictObject({
   mustNotContain: z.array(z.string().min(1)),
 });
 export type Golden = z.infer<typeof Golden>;
+
+/** A message to triage, with the team and the priority it should get. */
+export const IntakeCase = z.strictObject({
+  /** Lowercase words joined by hyphens. */
+  id: z.string().regex(/^[a-z]+(-[a-z]+)*$/),
+  message: z.string().min(1),
+  team: z.enum(TEAMS),
+  priority: z.enum(PRIORITIES),
+});
+export type IntakeCase = z.infer<typeof IntakeCase>;
+
+/** Half for the right team and half for the right priority: 0, 0.5 or 1. */
+export function triageScore(
+  expected: IntakeCase,
+  actual: Pick<Triage, "team" | "priority">,
+): number {
+  return (
+    (actual.team === expected.team ? 0.5 : 0) +
+    (actual.priority === expected.priority ? 0.5 : 0)
+  );
+}
 
 /** The chat's tools read the knowledge base through `db`. */
 export type AnswerOptions = Omit<KnowledgeOptions, "sections">;

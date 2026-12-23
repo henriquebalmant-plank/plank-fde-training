@@ -1,0 +1,74 @@
+[
+  {
+    "id": "late-stock-sync",
+    "message": "Hi, the integration that copies stock levels from the warehouse system to the web shop has been running an hour behind since this morning. Four of us are checking stock by hand before we confirm each order, so we get through about half of what we normally do. Can someone look at the sync?",
+    "team": "engineering",
+    "priority": "high"
+  },
+  {
+    "id": "order-api-login",
+    "message": "Hello, a trade customer connects their system to our order API tomorrow at 9:00. The account we created for them is refused with \"invalid credentials\" when they test it. They need working access before then.",
+    "team": "engineering",
+    "priority": "high"
+  },
+  {
+    "id": "laptop-battery",
+    "message": "Hi team, the battery in my laptop only lasts about half an hour now. It works fine when it is plugged in, so I can keep working at my desk. Could I get a new battery or another laptop?",
+    "team": "engineering",
+    "priority": "medium"
+  },
+  {
+    "id": "order-history-export",
+    "message": "An idea for the web shop: let trade accounts download their order history as a spreadsheet. A customer mentioned it in passing. There is no rush, some time next year would be fine.",
+    "team": "engineering",
+    "priority": "low"
+  },
+  {
+    "id": "dock-scanner",
+    "message": "Morning! One of the two handheld barcode scanners at the loading dock stopped reading labels today. We tried a new battery and a restart. Five of us are sharing the other one, so shipments are going out slowly.",
+    "team": "operations",
+    "priority": "high"
+  },
+  {
+    "id": "missing-drill",
+    "message": "A customer wrote about order 48213. They ordered three cordless drills and the box had two. Please send them the missing drill and tell them when it ships.",
+    "team": "operations",
+    "priority": "medium"
+  },
+  {
+    "id": "sander-refund",
+    "message": "Hi, the customer of order 48377 sent back an unused sander, and it reached the warehouse on Monday with its original packaging. They paid $89. Please refund the order.",
+    "team": "operations",
+    "priority": "medium"
+  },
+  {
+    "id": "parking-lines",
+    "message": "Just wondering, is there a plan to repaint the parking lines behind the warehouse? They are a bit faded, but you can still see them. It can easily wait until spring.",
+    "team": "operations",
+    "priority": "low"
+  },
+  {
+    "id": "invoice-due-tomorrow",
+    "message": "Hello, a supplier called about their invoice 2291 for $4,310. It is due tomorrow and they haven't received the payment. They add a late fee after the due date. Can you pay it in time?",
+    "team": "finance",
+    "priority": "high"
+  },
+  {
+    "id": "gloves-expense",
+    "message": "Hi, last week I paid $64 with my own card for work gloves for the packing team. My manager approved it and I have the receipt. Please pay me back.",
+    "team": "finance",
+    "priority": "medium"
+  },
+  {
+    "id": "trade-show-budget",
+    "message": "A question for whoever keeps the budgets: which budget should next year's trade show come out of? We only start planning it in a few months, so answer whenever it suits you.",
+    "team": "finance",
+    "priority": "low"
+  },
+  {
+    "id": "supplier-contract-template",
+    "message": "An idea: we write a new contract for every supplier, and they are nearly the same. Could we have one standard supplier contract to start from? Nothing is waiting on this, so think about it at the next yearly review.",
+    "team": "finance",
+    "priority": "low"
+  }
+]

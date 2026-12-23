@@ -295,3 +295,28 @@ export async function traceSummary(
     latest: latest.map((row) => ({ ...row, prompt: row.prompt ?? undefined })),
   };
 }
+
+/**
+ * What the calls with exactly this tenant, name and prompt cost since a
+ * moment, and their p95 in milliseconds: null when none was timed. Without a
+ * prompt, it reads the calls that name none.
+ */
+export async function spend(
+  db: Query,
+  context: TraceContext,
+  since: Date,
+): Promise<{ calls: number; dollars: number; p95: number | null }> {
+  const [row] = await db<{
+    calls: number;
+    dollars: number;
+    p95: number | null;
+  }>(
+    `select ${TOTALS},
+       percentile_cont(0.95) within group (order by ms) as p95
+     from traces
+     where tenant = $1 and name = $2 and prompt is not distinct from $3
+       and at >= $4`,
+    [context.tenant, context.name, context.prompt ?? null, since],
+  );
+  return row;
+}
