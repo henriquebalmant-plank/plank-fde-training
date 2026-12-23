@@ -16,6 +16,8 @@ import { chatModel } from "@/lib/chat";
 import { PAGE_END } from "@/lib/page-end";
 import { readBody } from "@/lib/read-body";
 import { requestSummary, type RequestSummary } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
+import { visitorId } from "@/lib/visitor";
 
 import {
   PostRequestSchema,
@@ -70,23 +72,27 @@ export async function POST(request: Request) {
   }
   const { prompt, currentSpec } = parsed.data;
 
-  const result = streamText({
-    model: chatModel(),
-    instructions: instructions(await requestSummary(), currentSpec),
-    prompt,
-    maxOutputTokens: MAX_OUTPUT_TOKENS,
-    // Stop in the browser closes the request, which ends the model call too.
-    abortSignal: request.signal,
-    // A text stream carries no errors: the browser only sees that the end mark
-    // is missing, so this log is the only trace of the cause.
-    // The message only: the whole error object holds the prompt.
-    onError: ({ error }) => {
-      console.error(
-        "Page stream failed:",
-        error instanceof Error ? error.message : error,
-      );
-    },
-  });
+  const tenant = (await visitorId()) ?? "anonymous";
+  const system = instructions(await requestSummary(), currentSpec);
+  const result = withTrace({ tenant, name: "generate" }, () =>
+    streamText({
+      model: chatModel(),
+      instructions: system,
+      prompt,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      // Stop in the browser closes the request, which ends the model call too.
+      abortSignal: request.signal,
+      // A text stream carries no errors: the browser only sees that the end mark
+      // is missing, so this log is the only trace of the cause.
+      // The message only: the whole error object holds the prompt.
+      onError: ({ error }) => {
+        console.error(
+          "Page stream failed:",
+          error instanceof Error ? error.message : error,
+        );
+      },
+    }),
+  );
 
   return createTextStreamResponse({
     stream: withEndMark(result.stream),

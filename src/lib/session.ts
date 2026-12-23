@@ -11,6 +11,8 @@ import {
   type Usage,
 } from "./providers";
 import type { Tool } from "./tool";
+import type { Query } from "./tools";
+import { errorLabel, recordTrace } from "./tracing";
 
 /** One answered turn: who answered it and what it used. */
 export type Turn = {
@@ -38,6 +40,8 @@ export type SessionOptions = {
   effort?: Effort;
   /** Tools the model may call on every turn. */
   tools?: Tool[];
+  /** Where each model call is traced; without it, none is. */
+  db?: Query;
 };
 
 export class Session {
@@ -50,6 +54,9 @@ export class Session {
   tools?: Tool[];
   readonly history: Message[] = [];
   readonly turns: Turn[] = [];
+  private readonly db?: Query;
+  /** The traces being stored. */
+  private readonly pending = new Set<Promise<void>>();
 
   constructor(options: SessionOptions) {
     this.provider = options.provider;
@@ -59,12 +66,14 @@ export class Session {
     this.temperature = options.temperature;
     this.effort = options.effort;
     this.tools = options.tools;
+    this.db = options.db;
   }
 
   /**
    * Streams one reply to `text` and stores both messages. If the provider
    * throws, the error propagates and the history is left as it was. Tool
    * calls go to `events.tool`; the history keeps only the text of the reply.
+   * The turn is one trace, tool calls included.
    */
   async send(text: string, events: StreamEvents): Promise<string> {
     const messages: Message[] = [
@@ -73,7 +82,9 @@ export class Session {
     ];
     const { provider, model } = this;
     let reply = "";
-    const usage = await provider.stream(
+    const began = performance.now();
+    const elapsed = () => performance.now() - began;
+    const answer = provider.stream(
       {
         model,
         system: this.system,
@@ -91,29 +102,54 @@ export class Session {
         tool: (call) => events.tool?.(call),
       },
     );
+    const usage = await answer.catch((error: unknown) => {
+      const none = { inputTokens: 0, outputTokens: 0 };
+      this.trace(turnOf(provider, model, none), elapsed(), error);
+      throw error;
+    });
     this.history.push(messages[messages.length - 1], {
       role: "assistant",
       content: reply,
     });
-    this.record(model, usage, provider);
+    this.count(turnOf(provider, model, usage), elapsed());
     return reply;
   }
 
   /**
    * Counts a model call made outside send(), such as a step of /research, in
-   * cost(). It changes no history.
+   * cost(), and traces it, untimed. It changes no history.
    */
-  record(
-    model: string,
-    usage: Usage,
-    provider: Provider = this.provider,
-  ): void {
-    this.turns.push({
-      provider: provider.name,
+  record(model: string, usage: Usage): void {
+    this.count(turnOf(this.provider, model, usage), null);
+  }
+
+  /** Waits for the traces still being stored. Call it before exiting. */
+  async traced(): Promise<void> {
+    await Promise.all(this.pending);
+  }
+
+  private count(turn: Turn, ms: number | null): void {
+    this.turns.push(turn);
+    this.trace(turn, ms);
+  }
+
+  /** Stores the trace in the background: the chat never waits for it. */
+  private trace(turn: Turn, ms: number | null, error?: unknown): void {
+    if (!this.db) return;
+    const { model, usage, price } = turn;
+    const stored = recordTrace(this.db, {
+      tenant: "terminal",
+      name: "chat",
       model,
-      usage,
-      price: provider.models.find((m) => m.id === model),
-    });
+      input: usage.inputTokens,
+      output: usage.outputTokens,
+      cached: usage.cachedTokens ?? 0,
+      dollars: price ? dollarsFor(price, usage) : 0,
+      ms,
+      ok: error === undefined,
+      error: error === undefined ? null : errorLabel(error),
+    }).finally(() => this.pending.delete(stored));
+    this.pending.add(stored);
   }
 
   /**
@@ -145,6 +181,11 @@ export class Session {
     }
     return cost;
   }
+}
+
+function turnOf(provider: Provider, model: string, usage: Usage): Turn {
+  const price = provider.models.find((m) => m.id === model);
+  return { provider: provider.name, model, usage, price };
 }
 
 function defaultModel(provider: Provider): string {

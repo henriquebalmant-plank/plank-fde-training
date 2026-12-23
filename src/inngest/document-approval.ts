@@ -17,6 +17,7 @@ import { extract } from "@/lib/extract";
 import { fileOf, getItem, updateItem } from "@/lib/inbox";
 import { notify } from "@/lib/notify";
 import { createRequest } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
 
 // Takes a document from the inbox to a request. A step that finished isn't run
 // again: a retry or a restart continues after it, with the result it returned.
@@ -62,16 +63,20 @@ export const documentApproval = inngest.createFunction(
     const { id } = event.data;
 
     const kind = await step.run("classify", async () => {
-      const type = await classify(await read(id), chatModel("small"));
+      const file = await read(id);
+      const type = await withTrace(
+        { tenant: "workflow", name: "classify" },
+        () => classify(file, chatModel("small")),
+      );
       await updateItem(id, { kind: type });
       return type;
     });
 
     const extracted = await step.run("extract", async () => {
-      const { data, confidence, review } = await extract(
-        await read(id),
-        schemas[kind],
-        chatModel("small"),
+      const file = await read(id);
+      const { data, confidence, review } = await withTrace(
+        { tenant: "workflow", name: "extract" },
+        () => extract(file, schemas[kind], chatModel("small")),
       );
       const record: Record<string, unknown> = data;
       await updateItem(id, { status: "extracted", record, confidence, review });

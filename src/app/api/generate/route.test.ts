@@ -4,13 +4,24 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
+import { takeTraces } from "@/lib/fixtures/traces";
 import { PAGE_END } from "@/lib/page-end";
 import { createRequest, requestSummary } from "@/lib/requests";
+import { traced } from "@/lib/tracing";
 
 import { maxDuration, POST } from "./route";
 import { ErrorResponseSchema } from "./types";
 
 vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
+
+const request = vi.hoisted(() => ({
+  visitor: undefined as string | undefined,
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => request.visitor && { value: request.visitor },
+  }),
+}));
 
 const PATCHES = [
   '{"op":"add","path":"/root","value":"page"}\n',
@@ -44,7 +55,7 @@ function reply(unified: "stop" | "length" = "stop") {
       }),
     }),
   });
-  vi.mocked(chatModel).mockReturnValue(model);
+  vi.mocked(chatModel).mockReturnValue(traced(model, query));
   return model;
 }
 
@@ -245,4 +256,21 @@ describe("POST /api/generate refuses", () => {
     });
     expect(declared.status).toBe(413);
   });
+});
+
+test.each([
+  [
+    "the visitor",
+    "0b8f6f0e-6f3b-4a0e-9a53-0d1c0f6f2a11",
+    "0b8f6f0e-6f3b-4a0e-9a53-0d1c0f6f2a11",
+  ],
+  ["anonymous without a cookie", undefined, "anonymous"],
+])("records its model call under %s", async (_who, visitor, tenant) => {
+  request.visitor = visitor;
+  reply();
+  await takeTraces();
+  await (await post({ prompt: "Show the requests" })).text();
+  expect(await takeTraces()).toEqual([
+    { tenant, name: "generate", prompt: null },
+  ]);
 });

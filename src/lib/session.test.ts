@@ -1,5 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
+
+import { query } from "./db";
 import type { Completion, Provider, ToolCall, Usage } from "./providers";
 import { Session } from "./session";
 import { tool } from "./tool";
@@ -216,5 +218,81 @@ describe("Session", () => {
       dollars: 18,
       unpriced: ["anthropic/anthropic-unlisted"],
     });
+  });
+});
+
+describe("traces", () => {
+  const rows = () =>
+    query(
+      `select tenant, name, prompt, model, input, output, cached, dollars, ms,
+         ok, error
+       from traces order by id`,
+    );
+  const row = {
+    tenant: "terminal",
+    name: "chat",
+    prompt: null,
+    model: "anthropic-small",
+    input: 1_000_000,
+    output: 0,
+    cached: 400_000,
+    // $1 a million: 0.6 in full and 0.4 at a tenth.
+    dollars: expect.closeTo(0.64),
+    ms: expect.any(Number),
+    ok: true,
+    error: null,
+  };
+  const usage = {
+    inputTokens: 1_000_000,
+    outputTokens: 0,
+    cachedTokens: 400_000,
+  };
+
+  beforeEach(async () => {
+    await query("delete from traces");
+  });
+
+  test("a turn is stored with its time, and a recorded call without one", async () => {
+    const { provider } = fakeProvider("anthropic", ["ok"], usage);
+    const session = new Session({ ...base, provider, db: query });
+    await session.send("Hi", { text: () => {} });
+    session.record("anthropic-small", usage);
+    await session.traced();
+
+    expect(await rows()).toEqual([row, { ...row, ms: null }]);
+  });
+
+  test("a failed turn is stored without its message", async () => {
+    const error = Object.assign(new Error("the prompt"), { status: 529 });
+    const { provider } = fakeProvider("anthropic", error);
+    const session = new Session({ ...base, provider, db: query });
+    await expect(session.send("Hi", { text: () => {} })).rejects.toThrow(error);
+    await session.traced();
+
+    expect(await rows()).toEqual([
+      {
+        ...row,
+        input: 0,
+        cached: 0,
+        dollars: 0,
+        ok: false,
+        error: "Error 529",
+      },
+    ]);
+    expect(session.turns).toEqual([]);
+  });
+
+  test("an unreachable database doesn't break the chat", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { provider } = fakeProvider("anthropic", ["ok"]);
+    const db = async () => {
+      throw new Error("no database");
+    };
+    const session = new Session({ ...base, provider, db });
+
+    expect(await session.send("Hi", { text: () => {} })).toBe("ok");
+    await session.traced();
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 });

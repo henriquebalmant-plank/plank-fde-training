@@ -8,6 +8,7 @@ import { track } from "@/lib/analytics";
 import { chatModel } from "@/lib/chat";
 import { intake } from "@/lib/intake";
 import { readBody } from "@/lib/read-body";
+import { withTrace } from "@/lib/tracing";
 
 import {
   PostRequestSchema,
@@ -47,7 +48,9 @@ export async function POST(request: Request) {
     return badRequest(formErrors[0] ?? "Invalid message.", fieldErrors);
   }
 
-  const created = await intake(parsed.data.message, chatModel("small"));
+  const created = await withTrace({ tenant: "api", name: "intake" }, () =>
+    intake(parsed.data.message, chatModel("small")),
+  );
   await track("request_submitted", {
     requestId: created.id,
     team: created.team,

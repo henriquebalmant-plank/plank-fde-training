@@ -184,7 +184,7 @@ function stopped(signal: AbortSignal | undefined): boolean {
 }
 
 /** The error's name and HTTP status: a message can quote the prompt. */
-function errorLabel(error: unknown): string {
+export function errorLabel(error: unknown): string {
   const { name, statusCode, status } = (error ?? {}) as Record<string, unknown>;
   const label = typeof name === "string" && name ? name : "Error";
   const code = statusCode ?? status;

@@ -110,6 +110,7 @@ function parseFlags(): Session {
       ...knowledge,
       braveKey: process.env.BRAVE_SEARCH_KEY,
     }),
+    db: query,
   });
 }
 
@@ -380,6 +381,9 @@ async function main() {
     prompt();
   }
   rl.close();
+  await session.traced();
+  // Every turn now opens the connection, and an open one delays the exit.
+  await query.close();
 }
 
 void main();

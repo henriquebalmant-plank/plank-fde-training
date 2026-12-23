@@ -1,3 +1,4 @@
+import { generateText } from "ai";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
@@ -15,6 +16,7 @@ async function loadChat(env: Record<string, string> = {}) {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("chatModel", () => {
@@ -41,6 +43,23 @@ describe("chatModel", () => {
       modelId,
     });
   });
+});
+
+test("chatModel records its calls", async () => {
+  const { chatModel } = await loadChat({ ANTHROPIC_API_KEY: "test" });
+  // The database chat.ts loaded, not one from before the reset.
+  const { query } = await import("./db");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}", { status: 401 })),
+  );
+
+  await expect(
+    generateText({ model: chatModel(), prompt: "Hi" }),
+  ).rejects.toThrow();
+  expect(await query("select model, ok, error from traces")).toEqual([
+    { model: "claude-haiku-5-5", ok: false, error: "AI_APICallError 401" },
+  ]);
 });
 
 describe("chatTools", () => {

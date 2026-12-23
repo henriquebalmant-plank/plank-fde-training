@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { modelCall, takeTraces } from "@/lib/fixtures/traces";
 import { MAX_QUESTION } from "@/lib/recording-model";
 import { listRecordings, saveRecording } from "@/lib/recordings";
 import { latestReport } from "@/lib/reports";
@@ -303,5 +304,49 @@ describe("askAboutRecording", () => {
     await expect(
       askAboutRecording("999999", undefined, ask("When?")),
     ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("model calls are recorded under admin", () => {
+  const admin = (name: string) => ({ tenant: "admin", name, prompt: null });
+
+  test("an investigation's", async () => {
+    investigate.mockImplementation(async () => {
+      await modelCall();
+      return { report: "Replace it.", findings: [], total: 0 };
+    });
+    await investigateRequest(await storedRequestId());
+    expect(await takeTraces()).toEqual([admin("investigate")]);
+  });
+
+  test("a recording's, and a question's about it", async () => {
+    const id = await storedRequestId();
+    video.duration.mockResolvedValue(4);
+    video.extractFrames.mockResolvedValue(["frame"]);
+    video.describeFrames.mockImplementation(async () => {
+      await modelCall();
+      return scenes;
+    });
+    video.summarize.mockImplementation(async () => {
+      await modelCall();
+      return "A printer.";
+    });
+    const upload = new FormData();
+    upload.set("recording", new File(["a"], "a.mp4", { type: "video/mp4" }));
+    await attachRecording(id, upload);
+    expect(await takeTraces()).toEqual([
+      admin("recording"),
+      admin("recording"),
+    ]);
+
+    video.askRecording.mockImplementation(async () => {
+      await modelCall();
+      return "At 0:02.";
+    });
+    const [recording] = await listRecordings(id);
+    const question = new FormData();
+    question.set("question", "When?");
+    await askAboutRecording(recording.id, undefined, question);
+    expect(await takeTraces()).toEqual([admin("recording")]);
   });
 });
