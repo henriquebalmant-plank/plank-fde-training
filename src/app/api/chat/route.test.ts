@@ -4,8 +4,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
+import { takeTraces } from "@/lib/fixtures/traces";
 import * as memory from "@/lib/memory";
+import * as prompts from "@/lib/prompts";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
+import { traced } from "@/lib/tracing";
 
 import { maxDuration, POST } from "./route";
 import { ErrorResponseSchema } from "./types";
@@ -74,7 +77,7 @@ function calls(toolName: string, input: object) {
 /** Makes the route use a fake model that gives these replies in order. */
 function reply(...steps: StreamResult[]) {
   const model = new MockLanguageModelV4({ doStream: steps });
-  vi.mocked(chatModel).mockReturnValue(model);
+  vi.mocked(chatModel).mockImplementation(() => traced(model, query));
   return model;
 }
 
@@ -107,6 +110,8 @@ async function errorOf(response: Response, status: number) {
 }
 
 beforeEach(() => {
+  // Every test starts with full rate-limit buckets (src/lib/rate-limit.ts).
+  delete (globalThis as { __workbotBuckets?: unknown }).__workbotBuckets;
   vi.mocked(chatModel).mockReset();
   request.visitor = undefined;
   request.after = [];
@@ -296,6 +301,72 @@ describe("POST /api/chat streams", () => {
   });
 });
 
+describe("POST /api/chat reads its prompt", () => {
+  const hello = { id: "c1", messages: [user("Hi")] };
+  const systemOf = (model: MockLanguageModelV4) =>
+    model.doStreamCalls[0].prompt.filter(({ role }) => role === "system");
+
+  beforeEach(async () => {
+    await query("delete from prompts");
+  });
+
+  test("from the database, seeded from the code and marked for caching", async () => {
+    const model = reply(says("Hello"));
+    await chunks(await post(hello));
+    // One block: an empty second one would be rejected by the API.
+    expect(systemOf(model)).toEqual([
+      {
+        role: "system",
+        content: SYSTEM_PROMPT,
+        providerOptions: {
+          anthropic: { cacheControl: { type: "ephemeral" } },
+        },
+      },
+    ]);
+    expect(await prompts.versions(query, prompts.SYSTEM)).toMatchObject([
+      { version: 1, text: SYSTEM_PROMPT, share: 100 },
+    ]);
+  });
+
+  test("in the version that has the traffic", async () => {
+    await prompts.seedPrompt(query, prompts.SYSTEM, SYSTEM_PROMPT);
+    await prompts.addVersion(query, prompts.SYSTEM, "Version two", "");
+    await prompts.setShares(query, prompts.SYSTEM, { 2: 100 });
+    const model = reply(says("Hello"));
+    await chunks(await post(hello));
+    expect(systemOf(model)).toMatchObject([{ content: "Version two" }]);
+  });
+
+  test.each([
+    [undefined, "anonymous"],
+    [
+      "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58",
+      "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58",
+    ],
+  ])("for visitor %s as tenant %s", async (cookie, tenant) => {
+    request.visitor = cookie;
+    const read = vi.spyOn(prompts, "promptOf");
+    reply(says("Hello"));
+    await chunks(await post(hello));
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      query,
+      "workbot/system",
+      tenant,
+      SYSTEM_PROMPT,
+    );
+  });
+
+  test("from the code when the database can't be read, and still answers", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(prompts, "promptOf").mockRejectedValue(new Error("db down"));
+    const model = reply(says("Hello"));
+    const parts = await chunks(await post(hello));
+    expect(parts.at(-1)).toMatchObject({ type: "finish" });
+    expect(systemOf(model)).toMatchObject([{ content: SYSTEM_PROMPT }]);
+    expect(log).toHaveBeenCalledWith("Reading the prompt failed:", "db down");
+  });
+});
+
 describe("POST /api/chat keeps old conversations going", () => {
   const input = { text: "The offsite is in Lisbon" };
   const assistant = (...parts: object[]) => ({
@@ -371,7 +442,7 @@ describe("POST /api/chat remembers", () => {
       },
     });
     vi.mocked(chatModel).mockImplementation((size) =>
-      size === "small" ? small : large,
+      traced(size === "small" ? small : large, query),
     );
     return { large, small };
   }
@@ -384,6 +455,18 @@ describe("POST /api/chat remembers", () => {
   beforeEach(async () => {
     request.visitor = VISITOR;
     await query("delete from memories");
+  });
+
+  test("records the reply and the extraction under the visitor", async () => {
+    models(says("Will do."));
+    await takeTraces();
+    await chunks(await post(hello));
+    // As after() runs it: later, with no context around it.
+    await afterResponse();
+    expect(await takeTraces()).toEqual([
+      { tenant: VISITOR, name: "chat", prompt: "workbot/system@1" },
+      { tenant: VISITOR, name: "memory", prompt: null },
+    ]);
   });
 
   test("a fact, and uses it in the next conversation", async () => {
@@ -401,9 +484,10 @@ describe("POST /api/chat remembers", () => {
 
     const second = models(says("Hi"), []);
     await chunks(await post({ id: "c2", messages: [user("Hi")] }));
-    const [system] = second.large.doStreamCalls[0].prompt;
-    expect(system.content).toContain(SYSTEM_PROMPT);
-    expect(system.content).toContain(`- ${fact.text}`);
+    const [system, notes] = second.large.doStreamCalls[0].prompt;
+    expect(system.content).toBe(SYSTEM_PROMPT);
+    expect(notes.role).toBe("system");
+    expect(notes.content).toContain(`- ${fact.text}`);
     // The extraction is told what is already known.
     await afterResponse();
     const [known] = second.small.doGenerateCalls[0].prompt;
@@ -561,7 +645,7 @@ describe("POST /api/chat fits a long conversation", () => {
     const large = new MockLanguageModelV4({ doStream: says("Hello") });
     const small = new MockLanguageModelV4({ doGenerate: summarize });
     vi.mocked(chatModel).mockImplementation((size) =>
-      size === "small" ? small : large,
+      traced(size === "small" ? small : large, query),
     );
     return { large, small };
   }
@@ -591,6 +675,16 @@ describe("POST /api/chat fits a long conversation", () => {
     ],
   });
 
+  test("records the summary and the reply, without a cookie as anonymous", async () => {
+    models(summarizes("They asked about pages."));
+    await takeTraces();
+    await chunks(await post(long));
+    expect(await takeTraces()).toEqual([
+      { tenant: "anonymous", name: "compact", prompt: null },
+      { tenant: "anonymous", name: "chat", prompt: "workbot/system@1" },
+    ]);
+  });
+
   /** Over 256 KB and far over the budget. */
   const long = {
     id: "c1",
@@ -617,11 +711,13 @@ describe("POST /api/chat fits a long conversation", () => {
     await chunks(await post(long));
 
     expect(small.doGenerateCalls).toHaveLength(1);
-    const [system, ...sent] = large.doStreamCalls[0].prompt;
-    expect(system.content).toMatch(
+    const [system, notes, ...sent] = large.doStreamCalls[0].prompt;
+    expect(system.content).toBe(SYSTEM_PROMPT);
+    expect(notes.role).toBe("system");
+    expect(notes.content).toMatch(
       /Earlier in this conversation: They read six pages\.$/,
     );
-    expect(system.content).toContain("not the person's own words");
+    expect(notes.content).toContain("not the person's own words");
     const text = JSON.stringify(sent);
     expect(text).toContain("FIRST question");
     expect(text).toContain("Question 7");
@@ -645,6 +741,52 @@ describe("POST /api/chat fits a long conversation", () => {
     expect(system.content).toBe(SYSTEM_PROMPT);
     expect(JSON.stringify(sent)).toContain("FIRST question");
     expect(JSON.stringify(log.mock.calls)).not.toContain("FIRST question");
+  });
+});
+
+describe("POST /api/chat limits the rate", () => {
+  const VISITOR = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
+  const hello = { id: "c1", messages: [user("Hi")] };
+  const from = (ip: string) => ({ headers: { "x-forwarded-for": ip } });
+
+  /** Sends 21 messages at once and returns the statuses in order. */
+  async function burst(init?: RequestInit) {
+    const model = new MockLanguageModelV4({ doStream: async () => says("Hi") });
+    vi.mocked(chatModel).mockReturnValue(model);
+    const responses = await Promise.all(
+      Array.from({ length: 21 }, () => post(hello, init)),
+    );
+    // Read to the end, so every reply that was allowed calls the model.
+    await Promise.all(responses.slice(0, 20).map((r) => r.text()));
+    return { model, responses, statuses: responses.map((r) => r.status) };
+  }
+
+  const twentyThen429 = [...Array.from({ length: 20 }, () => 200), 429];
+
+  test("the 21st message at once from one browser gets a 429", async () => {
+    request.visitor = VISITOR;
+    const { model, responses, statuses } = await burst();
+    expect(statuses).toEqual(twentyThen429);
+    expect(model.doStreamCalls).toHaveLength(20);
+
+    const refused = responses[20];
+    expect(refused.headers.get("retry-after")).toBe("15");
+    expect(await errorOf(refused, 429)).toContain("Wait 15 seconds");
+
+    // Another browser on the same network isn't slowed down.
+    request.visitor = "11111111-1111-4111-8111-111111111111";
+    expect((await post(hello)).status).toBe(200);
+  });
+
+  test("by IP address without a visitor cookie", async () => {
+    const { statuses } = await burst(from("203.0.113.7"));
+    expect(statuses).toEqual(twentyThen429);
+    expect((await post(hello, from("203.0.113.8"))).status).toBe(200);
+  });
+
+  test("before reading the body, so bad requests count too", async () => {
+    for (let i = 0; i < 20; i++) expect((await post("{")).status).toBe(400);
+    expect((await post("{")).status).toBe(429);
   });
 });
 

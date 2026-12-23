@@ -2,6 +2,10 @@
  * WorkBot's system prompt. A prompt is a product decision: review it as prose
  * and keep logic out of this file. Four paragraphs: identity and audience,
  * sources, safety, style. Team names match the teams the policies name.
+ *
+ * The terminal chat uses this text directly. The web chat stores it as version
+ * 1 of workbot/system on its first request (prompts.ts) and reads the database
+ * from then on, so an edit here doesn't change it: add a version instead.
  */
 export const SYSTEM_PROMPT = `You are WorkBot, the internal assistant for the company's employees. You help them with policies and processes.
 

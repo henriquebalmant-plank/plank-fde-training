@@ -6,9 +6,11 @@ import { documentApproval } from "@/inngest/document-approval";
 import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
 import { listDocuments } from "@/lib/documents-store";
+import { takeTraces } from "@/lib/fixtures/traces";
 import { getItem, receive } from "@/lib/inbox";
 import { listNotifications } from "@/lib/notify";
 import { listRequests } from "@/lib/requests";
+import { traced } from "@/lib/tracing";
 
 vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
 
@@ -191,7 +193,8 @@ describe("document-approval", () => {
       },
       { data: invoice, confidence: asScores(scores({ terms: 0.4 })) },
     );
-    vi.mocked(chatModel).mockReturnValue(model);
+    vi.mocked(chatModel).mockReturnValue(traced(model, query));
+    await takeTraces();
 
     await new InngestTestEngine({
       function: documentApproval,
@@ -200,6 +203,10 @@ describe("document-approval", () => {
 
     expect(chatModel).toHaveBeenCalledWith("small");
     expect(model.doGenerateCalls).toHaveLength(2);
+    expect(await takeTraces()).toEqual([
+      { tenant: "workflow", name: "classify", prompt: null },
+      { tenant: "workflow", name: "extract", prompt: null },
+    ]);
     for (const { prompt } of model.doGenerateCalls) {
       expect(prompt[1].content).toMatchObject([
         { type: "file", mediaType: "application/pdf", data: { data: BYTES } },

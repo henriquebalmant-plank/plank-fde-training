@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ingest } from "@/lib/documents-store";
+import { modelCall, takeTraces } from "@/lib/fixtures/traces";
 import { listRequests } from "@/lib/requests";
 
 import { submitDocument, submitRequest } from "./actions";
@@ -17,6 +18,14 @@ vi.mock("next/navigation", () => ({ redirect }));
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track }));
 vi.mock("@/lib/chat", () => ({ chatModel: vi.fn(() => "the small model") }));
+const request = vi.hoisted(() => ({
+  visitor: undefined as string | undefined,
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => request.visitor && { value: request.visitor },
+  }),
+}));
 // ingest has its own tests, down to the row.
 vi.mock("@/lib/documents-store", async (original) => ({
   ...(await original<typeof import("@/lib/documents-store")>()),
@@ -138,3 +147,31 @@ describe("submitDocument", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 });
+
+test.each([
+  [
+    "the visitor",
+    "0b8f6f0e-6f3b-4a0e-9a53-0d1c0f6f2a11",
+    "0b8f6f0e-6f3b-4a0e-9a53-0d1c0f6f2a11",
+  ],
+  ["anonymous without a cookie", undefined, "anonymous"],
+])(
+  "records an upload's model calls under %s",
+  async (_who, visitor, tenant) => {
+    request.visitor = visitor;
+    vi.mocked(ingest).mockImplementation(async () => {
+      await modelCall();
+      throw new Error("enough");
+    });
+    const data = new FormData();
+    data.set(
+      "document",
+      new File(["%PDF"], "a.pdf", { type: "application/pdf" }),
+    );
+
+    await expect(submitDocument(data)).rejects.toThrow("enough");
+    expect(await takeTraces()).toEqual([
+      { tenant, name: "documents", prompt: null },
+    ]);
+  },
+);

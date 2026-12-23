@@ -10,6 +10,7 @@ import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 import { fromUpload, ingest } from "@/lib/documents-store";
 import type { Source } from "@/lib/extract";
 import { readBody, readBytes } from "@/lib/read-body";
+import { withTrace } from "@/lib/tracing";
 import { isPublic } from "@/lib/web";
 
 import {
@@ -50,10 +51,9 @@ export async function POST(request: Request) {
     : await readJson(request);
   if (input instanceof Response) return input;
 
-  const { request: created, document } = await ingest(
-    input.source,
-    input.name,
-    chatModel("small"),
+  const { request: created, document } = await withTrace(
+    { tenant: "api", name: "documents" },
+    () => ingest(input.source, input.name, chatModel("small")),
   );
   await track("request_submitted", {
     requestId: created.id,

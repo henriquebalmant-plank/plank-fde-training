@@ -18,6 +18,7 @@ import { MAX_QUESTION, type RecordingAnswer } from "@/lib/recording-model";
 import { getRecording, saveRecording } from "@/lib/recordings";
 import { saveReport } from "@/lib/reports";
 import { getRequest, updateRequestStatus } from "@/lib/requests";
+import { withTrace } from "@/lib/tracing";
 import {
   askRecording,
   describeFrames,
@@ -30,6 +31,9 @@ import {
 // start an investigation or ask about a recording, which spends on the
 // provider's key. The agents' step, dollar and time limits bound what one
 // investigation can cost, and MAX_QUESTION bounds a question.
+
+/** Who these actions' model calls are for, until sign-in says (WB-21). */
+const TENANT = "admin";
 
 /** Sets a request's status, then reruns the page so it shows the new one. */
 export async function setStatus(id: string, status: string): Promise<void> {
@@ -60,13 +64,17 @@ export async function investigateRequest(id: string): Promise<void> {
   const request = await getRequest(id);
   if (!request) notFound();
 
-  const investigation = await investigate(
-    `${request.title}\n\n${request.details}`,
-    { analyst: chatModel(), specialist: chatModel("small") },
-    {
-      knowledge: { db: query, embedder: voyage(config.voyageApiKey) },
-      browser: chromeBrowser,
-    },
+  const investigation = await withTrace(
+    { tenant: TENANT, name: "investigate" },
+    () =>
+      investigate(
+        `${request.title}\n\n${request.details}`,
+        { analyst: chatModel(), specialist: chatModel("small") },
+        {
+          knowledge: { db: query, embedder: voyage(config.voyageApiKey) },
+          browser: chromeBrowser,
+        },
+      ),
   );
   const { dollars } = await saveReport(request.id, investigation);
   await track("request_investigated", { requestId: request.id, dollars });
@@ -97,10 +105,16 @@ export async function attachRecording(
     const path = join(directory, "recording");
     await writeFile(path, Buffer.from(await file.arrayBuffer()));
 
-    const model = chatModel("small");
     const seconds = await duration(path);
-    const scenes = await describeFrames(await extractFrames(path), model);
-    const summary = await summarize(scenes, model);
+    const frames = await extractFrames(path);
+    const { scenes, summary } = await withTrace(
+      { tenant: TENANT, name: "recording" },
+      async () => {
+        const model = chatModel("small");
+        const scenes = await describeFrames(frames, model);
+        return { scenes, summary: await summarize(scenes, model) };
+      },
+    );
     await saveRecording(request.id, {
       name: file.name,
       seconds,
@@ -128,10 +142,8 @@ export async function askAboutRecording(
   const recording = await getRecording(recordingId);
   if (!recording) notFound();
 
-  const answer = await askRecording(
-    recording.scenes,
-    question,
-    chatModel("small"),
+  const answer = await withTrace({ tenant: TENANT, name: "recording" }, () =>
+    askRecording(recording.scenes, question, chatModel("small")),
   );
   return { question, answer };
 }

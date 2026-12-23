@@ -119,4 +119,33 @@ export const SCHEMA: readonly string[] = [
     link text not null,
     created_at timestamptz not null default now()
   )`,
+  // One row per model call (src/lib/tracing.ts), never with its content. cached
+  // is part of input, and ms is null when nobody timed the call.
+  `create table if not exists traces (
+    id bigint generated always as identity primary key,
+    at timestamptz not null default now(),
+    tenant text not null,
+    name text not null,
+    prompt text,
+    model text not null,
+    input int not null,
+    output int not null,
+    cached int not null,
+    dollars double precision not null,
+    ms int,
+    ok boolean not null,
+    error text
+  )`,
+  `create index if not exists traces_at_idx on traces (at desc)`,
+  // Versions of a prompt and their share of the traffic (src/lib/prompts.ts).
+  // note says what changed, and the shares of one name total 100.
+  `create table if not exists prompts (
+    name text not null,
+    version int not null,
+    text text not null,
+    note text not null,
+    share int not null default 0,
+    created_at timestamptz not null default now(),
+    primary key (name, version)
+  )`,
 ];

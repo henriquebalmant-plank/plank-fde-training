@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { track } from "@/lib/analytics";
 import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
+import { takeTraces } from "@/lib/fixtures/traces";
 import { listRequests } from "@/lib/requests";
+import { traced } from "@/lib/tracing";
 
 import { POST } from "./route";
 import { CreatedResponseSchema, ErrorResponseSchema } from "./types";
@@ -34,7 +36,7 @@ function reply(answer: unknown = triaged) {
       warnings: [],
     },
   });
-  vi.mocked(chatModel).mockReturnValue(model);
+  vi.mocked(chatModel).mockReturnValue(traced(model, query));
   return model;
 }
 
@@ -64,6 +66,15 @@ beforeEach(async () => {
 });
 
 describe("POST /api/intake", () => {
+  test("records its model call under api", async () => {
+    reply();
+    await takeTraces();
+    await post({ message: MESSAGE });
+    expect(await takeTraces()).toEqual([
+      { tenant: "api", name: "intake", prompt: null },
+    ]);
+  });
+
   test("creates a request with the small model and tracks it", async () => {
     reply();
     const response = await post({ message: MESSAGE });

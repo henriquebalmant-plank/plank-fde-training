@@ -10,6 +10,8 @@ import { buttonVariants } from "@/components/ui/button";
 const items = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/inbox", label: "Inbox" },
+  { href: "/admin/traces", label: "Traces" },
+  { href: "/admin/prompts", label: "Prompts" },
   { href: "/admin/assistant", label: "Assistant" },
   { href: "/admin/settings", label: "Settings" },
 ];
@@ -26,7 +28,7 @@ export function AdminNav() {
 
   return (
     <nav aria-label="Admin">
-      <ul className="flex gap-1 md:flex-col">
+      <ul className="flex flex-wrap gap-1 md:flex-col">
         {items.map(({ href, label }) => (
           <li key={href}>
             <Link

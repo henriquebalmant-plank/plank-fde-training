@@ -22,6 +22,34 @@ Yours to decide. From Week 6 the course moves WorkBot into a config-first
 monorepo, so a layout with room for several apps and shared packages saves a
 move later.
 
+## Deploy
+
+Vercel hosts the app and builds it on every push. `main` is production, and every other branch gets a preview, which is staging.
+
+Each environment has its own project or variables, its own keys and its own database, so work on one can't change another.
+
+| Variable                                   | Development (`.env.local`)                            | Staging (Vercel Preview)                     | Production (Vercel Production)    |
+| ------------------------------------------ | ----------------------------------------------------- | -------------------------------------------- | --------------------------------- |
+| `DATABASE_URL`                             | Your own Postgres, or unset for the embedded database | A database of its own, such as a Neon branch | The production database           |
+| `ANTHROPIC_API_KEY`                        | Your key                                              | A key of its own                             | A key of its own                  |
+| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Unset: `pnpm inngest` runs the workflows              | From Inngest's Vercel integration            | From Inngest's Vercel integration |
+| `ALERT_DAILY_DOLLARS`                      | Optional, 5 by default                                | Optional                                     | Optional                          |
+
+`.env.example` lists every variable and says what each one is for. Keys stay on the server: never put one in a `NEXT_PUBLIC_` variable.
+
+- **Database:** Postgres with the pgvector extension, such as Neon. The app creates its tables when it first connects.
+- **Workflows:** Inngest Cloud runs the functions in `src/inngest/`. Its Vercel integration sets the two Inngest keys and syncs the functions on each deploy. When Vercel's Deployment Protection blocks that sync, register them by hand: `curl -X PUT https://<production domain>/api/inngest`.
+- **Knowledge base:** run `pnpm knowledge:index` with that environment's `DATABASE_URL` after editing `content/knowledge/`.
+
+To release:
+
+1. Run `/pre-deploy` in Claude Code. It checks types, tests, stray logs and required variables.
+2. Run `pnpm check`, which builds what the deploy builds.
+3. Merge to `main`, or run `vercel --prod` from the linked project.
+4. Open `/api/health` and check that `commit` is the one you released.
+
+After a release, `/admin/traces` shows each model call with its cost and time. An hourly check writes to the outbox on `/admin/inbox` when over 10% of the last hour's calls failed, or when a day's spend passes `ALERT_DAILY_DOLLARS`.
+
 ## Your profile
 
 Every verified day appears on your public profile at

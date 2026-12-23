@@ -7,6 +7,8 @@ import { z } from "zod";
 import { track } from "@/lib/analytics";
 import { chatModel } from "@/lib/chat";
 import { readBody } from "@/lib/read-body";
+import { withTrace } from "@/lib/tracing";
+import { visitorId } from "@/lib/visitor";
 import { voiceTurn, type VoiceReply } from "@/lib/voice";
 import type { Turn } from "@/lib/voice-model";
 
@@ -47,7 +49,10 @@ export async function POST(request: Request) {
     return badRequest(formErrors[0] ?? "Invalid turns.", fieldErrors);
   }
 
-  const reply = await answer(parsed.data.turns);
+  const tenant = (await visitorId()) ?? "anonymous";
+  const reply = await withTrace({ tenant, name: "voice" }, () =>
+    answer(parsed.data.turns),
+  );
   if (reply.request) {
     await track("request_submitted", {
       requestId: reply.request.id,

@@ -8,6 +8,7 @@ import { formatTime } from "./date-format";
 const RECIPIENT_LABELS: Record<Recipient, string> = {
   uploader: "Uploader",
   reviewers: "Reviewers",
+  ops: "Ops",
   ...TEAM_LABELS,
 };
 
