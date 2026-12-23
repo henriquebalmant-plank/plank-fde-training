@@ -3,16 +3,13 @@
 //   node --env-file-if-exists=.env.local --import tsx cli/extract.ts
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY itself.
+// so cli/models.ts reads the keys and ROUTES.
 import { parseArgs } from "node:util";
-
-import { createAnthropic } from "@ai-sdk/anthropic";
 
 import { schemas, type DocumentType } from "../src/lib/document-model";
 import { classify } from "../src/lib/documents";
 import { extract, fromPath, type Source } from "../src/lib/extract";
-
-const MODEL = "claude-haiku-5-5";
+import { modelFor } from "./models";
 
 const isType = (name: string): name is DocumentType =>
   Object.hasOwn(schemas, name);
@@ -30,10 +27,7 @@ async function main() {
   if (values.as !== undefined && !isType(values.as)) {
     throw new Error(`--as must be one of ${kinds}`);
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("Add ANTHROPIC_API_KEY to .env.local.");
-
-  const model = createAnthropic({ apiKey })(MODEL);
+  const model = modelFor("extract");
   const source: Source = /^https?:\/\//i.test(target)
     ? { kind: "url", url: target }
     : await fromPath(target);
