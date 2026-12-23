@@ -90,3 +90,27 @@ describe("config.chat", () => {
     ).rejects.toThrow('Invalid CHAT_PROVIDER "gemini"');
   });
 });
+
+describe("config.inngest", () => {
+  test("has no keys when they are unset or empty", async () => {
+    const config = await loadConfig({
+      INNGEST_EVENT_KEY: "",
+      INNGEST_SIGNING_KEY: "",
+    });
+    expect(config.inngest).toEqual({
+      eventKey: undefined,
+      signingKey: undefined,
+    });
+  });
+
+  test("takes both keys", async () => {
+    const config = await loadConfig({
+      INNGEST_EVENT_KEY: "event",
+      INNGEST_SIGNING_KEY: "signkey-test-abc",
+    });
+    expect(config.inngest).toEqual({
+      eventKey: "event",
+      signingKey: "signkey-test-abc",
+    });
+  });
+});
