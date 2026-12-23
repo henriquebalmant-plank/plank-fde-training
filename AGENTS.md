@@ -48,7 +48,7 @@ Claude Code, the Codex CLI and OpenCode follow the same policy. Each reads it fr
 | Skills | `.claude/skills/<name>/SKILL.md` | the same files, through the link `.agents/skills`, and listed in `.codex/config.toml` | the same files, and `/name` from `.opencode/commands/` |
 
 - Write a rule in an `AGENTS.md`, never in a `CLAUDE.md`. A new nested `AGENTS.md` needs a `CLAUDE.md` of one line, `@AGENTS.md`, beside it and an entry under `instructions` in `opencode.jsonc`.
-- After changing a skill, run `pnpm sync:commands`. It writes `.opencode/commands/`; never edit those files.
+- After changing a skill, run `pnpm sync:commands`. It writes `.opencode/commands/`; never edit those files. Use `$ARGUMENTS` in a skill, never `$0` or `$1`: each CLI numbers them differently.
 - Codex reads `.codex/config.toml` only in a project you have trusted. Claude Code applies the allow list only after you trust the workspace once in an interactive session.
 - Never put a secret in a config file, and never read `.env.local`. Name the environment variable instead.
 
