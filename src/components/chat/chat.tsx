@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
+import { failureText } from "./failure";
 import { Message } from "./message";
 import { isRunning } from "./tool-call";
 
@@ -28,7 +29,7 @@ export function Chat({
   initialMessages,
   onMessages,
 }: ChatProps): React.ReactNode {
-  const { messages, status, sendMessage, regenerate, stop } = useChat({
+  const { messages, status, error, sendMessage, regenerate, stop } = useChat({
     id,
     messages: initialMessages,
     // Tokens arrive faster than Markdown is worth parsing again.
@@ -116,7 +117,7 @@ export function Chat({
             role="alert"
             className="flex items-center justify-between gap-3 rounded-[10px] border border-chat-danger-border py-1.5 pr-1.5 pl-3.5 text-sm"
           >
-            <span>The reply didn’t finish.</span>
+            <span>{failureText(error)}</span>
             <Button
               variant="outline"
               className="h-11 px-3.5"

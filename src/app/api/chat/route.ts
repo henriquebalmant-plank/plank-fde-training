@@ -1,6 +1,7 @@
 // Public by design until sign-in exists (WB-21): anyone can chat, which spends
 // on the provider's key. The body, output and step limits bound what one
-// request can cost, and customerTools reads only what a customer may see.
+// request can cost, the rate limit slows down one browser (rate-limit.ts says
+// what it doesn't stop), and customerTools reads only what a customer may see.
 // Facts about a person are kept under the visitor cookie, so only the same
 // browser reads them back.
 
@@ -33,6 +34,7 @@ import {
 } from "@/lib/memory";
 import { MAX_ROUNDS } from "@/lib/providers";
 import { promptOf, SYSTEM, type LivePrompt } from "@/lib/prompts";
+import { allow } from "@/lib/rate-limit";
 import { readBody } from "@/lib/read-body";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
 import { customerTools } from "@/lib/tools";
@@ -53,7 +55,13 @@ const MAX_BODY_BYTES = 1024 * 1024;
 /** Output limit for each step, the terminal chat's default. */
 const MAX_OUTPUT_TOKENS = 1024;
 
+/** Messages one browser may send: 20 at once, then one every 15 seconds. */
+const RATE = { limit: 20, per: 5 * 60_000 };
+
 export async function POST(request: Request) {
+  const visitor = await visitorId();
+  if (!allow(rateKey(request, visitor), RATE)) return tooMany();
+
   // Reject an oversized body before reading it. The header can be missing
   // or wrong (chunked uploads), so the read itself also stops at the limit.
   const header = request.headers.get("content-length");
@@ -94,7 +102,6 @@ export async function POST(request: Request) {
   if (refused) return badRequest(refused);
 
   // Without the cookie there is nobody to remember: read and keep nothing.
-  const visitor = await visitorId();
   const tenant = visitor ?? "anonymous";
   const [prompt, memories, { messages, summary }] = await Promise.all([
     readPrompt(tenant),
@@ -314,6 +321,29 @@ function describe(error: Error): string {
 function badRequest(error: string, fieldErrors?: ErrorResponse["fieldErrors"]) {
   const body: ErrorResponse = { error, fieldErrors };
   return Response.json(body, { status: 400 });
+}
+
+/**
+ * Whose bucket a request takes from: the visitor's, or without a cookie the
+ * IP address's. Vercel sets x-forwarded-for to the client's address and
+ * overwrites what the client sent.
+ */
+function rateKey(request: Request, visitor: string | undefined): string {
+  if (visitor) return `chat:visitor:${visitor}`;
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim();
+  return `chat:ip:${ip || "unknown"}`;
+}
+
+function tooMany() {
+  // The longest wait for the next token, in seconds.
+  const seconds = Math.ceil(RATE.per / RATE.limit / 1000);
+  const body: ErrorResponse = {
+    error: `Too many messages in a short time. Wait ${seconds} seconds, then try again.`,
+  };
+  return Response.json(body, {
+    status: 429,
+    headers: { "Retry-After": String(seconds) },
+  });
 }
 
 function tooLarge() {

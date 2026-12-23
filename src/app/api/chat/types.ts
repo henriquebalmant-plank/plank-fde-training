@@ -16,7 +16,7 @@ export type PostRequest = z.infer<typeof PostRequestSchema>;
 
 // 200 is a UI message stream (server-sent events), not JSON.
 
-/** 400 and 413: a message, plus field errors when the envelope is wrong. */
+/** 400, 413 and 429: a message, plus field errors when the envelope is wrong. */
 export const ErrorResponseSchema = z.object({
   error: z.string(),
   fieldErrors: z.record(z.string(), z.array(z.string())).optional(),

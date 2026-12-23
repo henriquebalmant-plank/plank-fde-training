@@ -110,6 +110,8 @@ async function errorOf(response: Response, status: number) {
 }
 
 beforeEach(() => {
+  // Every test starts with full rate-limit buckets (src/lib/rate-limit.ts).
+  delete (globalThis as { __workbotBuckets?: unknown }).__workbotBuckets;
   vi.mocked(chatModel).mockReset();
   request.visitor = undefined;
   request.after = [];
@@ -739,6 +741,52 @@ describe("POST /api/chat fits a long conversation", () => {
     expect(system.content).toBe(SYSTEM_PROMPT);
     expect(JSON.stringify(sent)).toContain("FIRST question");
     expect(JSON.stringify(log.mock.calls)).not.toContain("FIRST question");
+  });
+});
+
+describe("POST /api/chat limits the rate", () => {
+  const VISITOR = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
+  const hello = { id: "c1", messages: [user("Hi")] };
+  const from = (ip: string) => ({ headers: { "x-forwarded-for": ip } });
+
+  /** Sends 21 messages at once and returns the statuses in order. */
+  async function burst(init?: RequestInit) {
+    const model = new MockLanguageModelV4({ doStream: async () => says("Hi") });
+    vi.mocked(chatModel).mockReturnValue(model);
+    const responses = await Promise.all(
+      Array.from({ length: 21 }, () => post(hello, init)),
+    );
+    // Read to the end, so every reply that was allowed calls the model.
+    await Promise.all(responses.slice(0, 20).map((r) => r.text()));
+    return { model, responses, statuses: responses.map((r) => r.status) };
+  }
+
+  const twentyThen429 = [...Array.from({ length: 20 }, () => 200), 429];
+
+  test("the 21st message at once from one browser gets a 429", async () => {
+    request.visitor = VISITOR;
+    const { model, responses, statuses } = await burst();
+    expect(statuses).toEqual(twentyThen429);
+    expect(model.doStreamCalls).toHaveLength(20);
+
+    const refused = responses[20];
+    expect(refused.headers.get("retry-after")).toBe("15");
+    expect(await errorOf(refused, 429)).toContain("Wait 15 seconds");
+
+    // Another browser on the same network isn't slowed down.
+    request.visitor = "11111111-1111-4111-8111-111111111111";
+    expect((await post(hello)).status).toBe(200);
+  });
+
+  test("by IP address without a visitor cookie", async () => {
+    const { statuses } = await burst(from("203.0.113.7"));
+    expect(statuses).toEqual(twentyThen429);
+    expect((await post(hello, from("203.0.113.8"))).status).toBe(200);
+  });
+
+  test("before reading the body, so bad requests count too", async () => {
+    for (let i = 0; i < 20; i++) expect((await post("{")).status).toBe(400);
+    expect((await post("{")).status).toBe(429);
   });
 });
 
