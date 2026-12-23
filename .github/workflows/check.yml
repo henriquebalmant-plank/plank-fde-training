@@ -34,6 +34,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # The video tests draw recordings with ffmpeg and read them back.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      # This step once hung for 10 minutes, so each try gets 2. An install takes
+      # under 1.
+      - name: Install ffmpeg
+        run: |
+          for try in 1 2 3; do
+            if sudo timeout --kill-after=10 120 sh -c \
+              'apt-get update && apt-get install -y --no-install-recommends ffmpeg'; then
+              exit 0
+            fi
+            echo "::warning::Installing ffmpeg failed or took over 2 minutes (try $try of 3)"
+            sudo dpkg --configure -a || true
+          done
+          exit 1
 
       - run: pnpm run check
