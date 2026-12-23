@@ -6,6 +6,7 @@ import {
   createRequest,
   getRequest,
   listRequests,
+  openSince,
   requestExists,
   requestSummary,
   updateRequestStatus,
@@ -150,6 +151,26 @@ describe("listRequests", () => {
       expect(await titles({ team: "finance" })).toEqual([]);
     });
   });
+});
+
+test("openSince gives old requests that are still open, oldest first", async () => {
+  for (const [title, status, days] of [
+    ["Week old", "open", 8],
+    ["Recent", "open", 6],
+    ["Month old", "open", 30],
+    ["Started", "in_progress", 30],
+    ["Finished", "done", 30],
+  ] as const) {
+    await query(
+      `insert into requests (title, details, team, priority, status, created_at)
+       values ($1, 'Details.', 'design', 'medium', $2,
+         now() - $3 * interval '1 day')`,
+      [title, status, days],
+    );
+  }
+
+  const titles = (await openSince(7)).map((request) => request.title);
+  expect(titles).toEqual(["Month old", "Week old"]);
 });
 
 describe("requestSummary", () => {
