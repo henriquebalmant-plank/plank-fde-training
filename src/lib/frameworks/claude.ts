@@ -1,6 +1,6 @@
 // The research agent on the Claude Agent SDK. The SDK owns the loop and the
 // context; this file gives it the 4 tools as an in-process MCP server, a turn
-// limit and a hook that sees every call.
+// limit, a hook that sees every call and one that asks for a missing report.
 import {
   createSdkMcpServer,
   query,
@@ -48,6 +48,19 @@ export async function runClaude(
     return {};
   };
 
+  // Haiku can stop without calling write_report: 1 of the first 2 live runs
+  // did. This asks for the call, once; a second stop goes through.
+  let asked = false;
+  const askForReport: HookCallback = async () => {
+    if (notebook.report || asked) return {};
+    asked = true;
+    return {
+      decision: "block",
+      reason:
+        "You haven't called write_report. Call it now with the whole report, citing its sources. Then stop.",
+    };
+  };
+
   const messages = run({
     prompt: question,
     options: {
@@ -62,7 +75,10 @@ export async function runClaude(
           tools: tools.map(serve),
         }),
       },
-      hooks: { PreToolUse: [{ hooks: [logCall] }] },
+      hooks: {
+        PreToolUse: [{ hooks: [logCall] }],
+        Stop: [{ hooks: [askForReport] }],
+      },
       // No built-in tools, and whatever isn't in allowedTools is denied.
       tools: [],
       allowedTools: tools.map(({ name }) => PREFIX + name),
