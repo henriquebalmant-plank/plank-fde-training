@@ -146,6 +146,7 @@ describe("database MCP server", () => {
       "memories",
       "notes",
       "notifications",
+      "prompts",
       "recordings",
       "reports",
       "requests",

@@ -137,4 +137,15 @@ export const SCHEMA: readonly string[] = [
     error text
   )`,
   `create index if not exists traces_at_idx on traces (at desc)`,
+  // Versions of a prompt and their share of the traffic (src/lib/prompts.ts).
+  // note says what changed, and the shares of one name total 100.
+  `create table if not exists prompts (
+    name text not null,
+    version int not null,
+    text text not null,
+    note text not null,
+    share int not null default 0,
+    created_at timestamptz not null default now(),
+    primary key (name, version)
+  )`,
 ];
