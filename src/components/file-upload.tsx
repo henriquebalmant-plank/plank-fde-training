@@ -15,24 +15,47 @@ type FileUploadProps = {
   label: string;
   /** The button's text while the action runs. */
   busy: string;
-  /** A larger file shows a message and isn't sent. */
+  /** Lets someone choose several files at once. */
+  multiple?: boolean;
+  /**
+   * A larger file shows a message and isn't sent. With `multiple`, the limit
+   * is for all the files together.
+   */
   maxBytes?: number;
+  /** With `multiple`, more files show a message and none is sent. */
+  maxFiles?: number;
   variant?: "default" | "outline";
 };
 
 const MEGABYTE = 1024 * 1024;
 
-/** What to tell someone whose file is over the limit. */
-export function tooLargeMessage(bytes: number, maxBytes: number): string {
-  // Rounded up, so a file just over 4 MB doesn't read "4 MB".
-  const size = Math.ceil((bytes / MEGABYTE) * 10) / 10;
-  // Rounded down, so a file of the size it names is accepted.
-  const limit = Math.floor((maxBytes / MEGABYTE) * 10) / 10;
-  return `That file is ${size} MB. Choose one up to ${limit} MB.`;
+/** Rounded up, so a file just over 4 MB doesn't read "4 MB". */
+const sizeInMegabytes = (bytes: number) =>
+  Math.ceil((bytes / MEGABYTE) * 10) / 10;
+
+/** Rounded down, so a file of the size it names is accepted. */
+const limitInMegabytes = (bytes: number) =>
+  Math.floor((bytes / MEGABYTE) * 10) / 10;
+
+/** Why the chosen files can't be sent, or nothing when they can. */
+export function refusal(
+  files: readonly { size: number }[],
+  { maxBytes, maxFiles }: Pick<FileUploadProps, "maxBytes" | "maxFiles">,
+): string | undefined {
+  if (maxFiles !== undefined && files.length > maxFiles) {
+    return `Those are ${files.length} files. Choose up to ${maxFiles}.`;
+  }
+  const bytes = files.reduce((total, file) => total + file.size, 0);
+  if (maxBytes === undefined || bytes <= maxBytes) return undefined;
+  const size = sizeInMegabytes(bytes);
+  const limit = limitInMegabytes(maxBytes);
+  return files.length === 1
+    ? `That file is ${size} MB. Choose one up to ${limit} MB.`
+    : `Those files are ${size} MB together. Choose up to ${limit} MB.`;
 }
 
 /**
- * Opens the file picker; choosing a file submits the form. The form has no box
+ * Opens the file picker; choosing files submits the form. The form has no box
  * of its own: put it in a wrapping flex row, where the message gets its own line.
  */
 export function FileUpload({
@@ -41,7 +64,9 @@ export function FileUpload({
   accept,
   label,
   busy,
+  multiple,
   maxBytes,
+  maxFiles,
   variant = "default",
 }: FileUploadProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -53,16 +78,18 @@ export function FileUpload({
         type="file"
         name={name}
         accept={accept}
+        multiple={multiple}
         aria-label={label}
         className="hidden"
         onChange={(event) => {
-          const { files, form } = event.currentTarget;
-          const file = files?.[0];
+          const { form } = event.currentTarget;
+          const files = Array.from(event.currentTarget.files ?? []);
           // Clearing the choice is also a change.
-          if (!file) return;
-          if (maxBytes !== undefined && file.size > maxBytes) {
-            setError(tooLargeMessage(file.size, maxBytes));
-            // Choosing the same file again is then a change too.
+          if (files.length === 0) return;
+          const refused = refusal(files, { maxBytes, maxFiles });
+          if (refused) {
+            setError(refused);
+            // Choosing the same files again is then a change too.
             event.currentTarget.value = "";
             return;
           }
