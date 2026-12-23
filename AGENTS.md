@@ -25,13 +25,14 @@ WorkBot is an enterprise workflow platform, built week by week through Plank's A
 | `pnpm browse --start <url> "<task>"` | Do a task in the installed Chrome from screenshots. Each step is one Haiku call with an image, 20 steps at most |
 | `pnpm video <file> [--every n] [--ask "<question>"]` | Print a timeline of a recording, and answer a question about it, from a frame every 2 seconds, 90 at most. 8 frames per Haiku call, about a cent for 90. Needs ffmpeg |
 | `pnpm sync:commands` | Write OpenCode's commands in `.opencode/commands/` from the skills in `.claude/skills/`. Run it after changing a skill |
+| `node scripts/fleet.mjs <command>` | Run the agent fleet: `file docs/fleet-tasks.md [--dry-run]` files one issue per task, `dispatch --local 6 --cloud 12` starts agents, `status` prints the board, `merge --batch 6` reviews and merges the ready pull requests, `run` repeats those 3 until every task is merged, and `report` prints the numbers |
 | `pnpm build`     | Production build                                                              |
 
 `site/` is the public site: a second Next.js app, the pnpm workspace package `workbot-site`, on port 3001 (`pnpm --filter workbot-site dev`). `pnpm check` runs its check last; root `pnpm build` and `pnpm dev` still cover only the app. See `site/AGENTS.md`.
 
 Add a shadcn/ui component with `pnpm dlx shadcn@latest add <name>`, then run `pnpm format`, because shadcn writes files without semicolons.
 
-Claude Code tools live in `.claude/`: the skills `/component <Name>`, `/api-route <name> [methods]`, `/pre-deploy` and `/pr-review [n]`; the reviewer subagents `bug-hunter`, `performance-reviewer` and `security-reviewer`, which `/pr-review` runs in parallel; and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
+Claude Code tools live in `.claude/`: the skills `/component <Name>`, `/api-route <name> [methods]`, `/pre-deploy` and `/pr-review [n]`; the reviewer subagents `bug-hunter`, `performance-reviewer`, `security-reviewer` and `brief-reviewer` (which checks the change against the criteria of the issue it closes), which `/pr-review` runs in parallel; and a PostToolUse hook in `settings.json` that runs Prettier on every file Claude edits or writes.
 
 Some folders have their own `AGENTS.md` with rules for the files in them: `src/app/api/AGENTS.md` for API routes, `content/knowledge/AGENTS.md` for the knowledge base and `site/AGENTS.md` for the public site. Read it before working there.
 
