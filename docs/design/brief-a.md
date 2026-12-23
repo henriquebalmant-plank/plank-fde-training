@@ -79,7 +79,9 @@ export const policy = {
   refund: {
     windowDays: 30, // (A) from delivery
     approvalLimit: 50, // (A) dollars; a person approves anything above
-    dailyTotal: 2_000, // (A) dollars across all customers; then a person approves
+    // (A) dollars across all customers; then a person approves the rest.
+    // A normal day is 500 refunds of $30, or $15,000.
+    dailyTotal: 20_000,
   },
   // The lowest confidence that sends without a person. null: a person always sends.
   // Every kind starts at null. These are the values we expect after rollout (A).
