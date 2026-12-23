@@ -8,7 +8,7 @@ import { answer, Golden, judge } from "./eval";
 import { SYSTEM_PROMPT } from "./system-prompt";
 
 // One golden case of each kind on the real Anthropic API, with
-// claude-haiku-5-5 answering and judging: about a cent for all three. 0.7 is a
+// claude-haiku-5-5 answering and judging: under a cent for all three. 0.7 is a
 // floor, because replies vary. Under it on 2 runs is a regression to look at.
 const golden = z.array(Golden).parse(cases);
 
