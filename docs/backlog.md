@@ -116,6 +116,7 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-113 | Alerts on failures and spend                            | S    | 19  | Done    |
 | WB-114 | Rate limit the chat                                     | S    | 19  | Done    |
 | WB-115 | Deploy, verify and update the backlog                   | S    | 19  | Done    |
+| WB-120 | One policy for 3 coding CLIs, a brain and a guide       | M    | 21  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -794,6 +795,12 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - On production, a chat message is traced, the 21st message in a row gets a 429, and Inngest has the hourly watch.
 - Locally, browsers on a 50/50 split use both prompt versions, and 100% to version 1 rolls back.
 - The backlog lists WB-107 to WB-115.
+
+### WB-120: One policy for 3 coding CLIs, a brain and a guide
+
+- The criteria of GitHub issues #149, #150 and #151 hold.
+- `docs/agentic-development.md` has a row for each task.
+- The backlog lists this ticket.
 
 ### WB-21: Require sign-in for the admin console
 
