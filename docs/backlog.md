@@ -116,6 +116,10 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-113 | Alerts on failures and spend                            | S    | 19  | Done    |
 | WB-114 | Rate limit the chat                                     | S    | 19  | Done    |
 | WB-115 | Deploy, verify and update the backlog                   | S    | 19  | Done    |
+| WB-116 | Document WorkBot as built                               | M    | 20  | Done    |
+| WB-117 | Design a support platform for Brief A                   | M    | 20  | Done    |
+| WB-118 | Feature proposal and pitch for Brief A                  | S    | 20  | Done    |
+| WB-119 | Verify the design documents and update the backlog      | S    | 20  | Done    |
 | WB-120 | One policy for 3 coding CLIs, a brain and a guide       | M    | 21  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
@@ -796,6 +800,26 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - Locally, browsers on a 50/50 split use both prompt versions, and 100% to version 1 rolls back.
 - The backlog lists WB-107 to WB-115.
 
+### WB-116: Document WorkBot as built
+
+- `docs/architecture.md` has the system diagram, the agents, the data, two flows from end to end, the costs, the tradeoffs, and reliability as built and as missing.
+- From the document alone, a reader can say where chat memory comes from, what happens to a doubtful extraction, which model answers which call and its cost, and what has no fallback.
+
+### WB-117: Design a support platform for Brief A
+
+- Section 1 of `docs/design/brief-a.md` names the workflows, the agents with their limits, where data lives, what to build or buy, and the tradeoffs.
+- Refund rules, the approval limit and the confidence bars are in code, not in a prompt.
+
+### WB-118: Feature proposal and pitch for Brief A
+
+- Section 2 ranks 5 features by impact and effort, with the first 3 as the MVP, and lists promises and caveats.
+- Section 3 is a 5-minute pitch in 6 timed parts, with expected questions and answers.
+
+### WB-119: Verify the design documents and update the backlog
+
+- Fresh readers answer both sets of questions from the documents alone, and the answers about WorkBot match the code.
+- The backlog lists WB-116 to WB-119 and the missing capabilities.
+
 ### WB-120: One policy for 3 coding CLIs, a brain and a guide
 
 - The criteria of GitHub issues #149, #150 and #151 hold.
@@ -828,3 +852,18 @@ Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in p
 - Web text can't trigger `save_note` without the user's OK.
 
 Raised in review of #55 (WB-27), #56 (WB-28) and #57 (WB-29); deferred to Day 27, which adds a confirmation step before tool runs.
+
+## Proposed, no ticket yet
+
+Found while documenting WorkBot (WB-116). The reasons are in [architecture.md](architecture.md#missing-proposed-backlog-items).
+
+- **Address guard on Investigate:** the button's browser can open a private address or a local file. It should allow public addresses only.
+- **Fallback chain:** try the other model provider when one fails after its retries.
+- **Circuit breaker:** stop calling a provider that keeps failing, and try again after a pause.
+- **Response cache:** reuse the answer to a repeated question.
+- **Shared rate limit:** one count for all processes, on every route that spends.
+- **Transcripts:** store conversations on the server, with an owner and a retention period. Needs WB-21.
+- **Corrections in review:** let a reviewer correct a document's fields in the inbox.
+- **Delivery of notices:** send the outbox by email or chat.
+- **Word search when Voyage AI is down:** `find` falls back to words instead of failing.
+- **Retention:** delete old files in `inbox` and old rows in `traces`.
