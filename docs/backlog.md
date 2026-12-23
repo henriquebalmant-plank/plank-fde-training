@@ -120,6 +120,7 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-117 | Design a support platform for Brief A                   | M    | 20  | Done    |
 | WB-118 | Feature proposal and pitch for Brief A                  | S    | 20  | Done    |
 | WB-119 | Verify the design documents and update the backlog      | S    | 20  | Done    |
+| WB-120 | One policy for 3 coding CLIs, a brain and a guide       | M    | 21  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -818,6 +819,12 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 
 - Fresh readers answer both sets of questions from the documents alone, and the answers about WorkBot match the code.
 - The backlog lists WB-116 to WB-119 and the missing capabilities.
+
+### WB-120: One policy for 3 coding CLIs, a brain and a guide
+
+- The criteria of GitHub issues #149, #150 and #151 hold.
+- `docs/agentic-development.md` has a row for each task.
+- The backlog lists this ticket.
 
 ### WB-21: Require sign-in for the admin console
 

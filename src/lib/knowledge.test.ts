@@ -34,7 +34,9 @@ describe("listDocuments", () => {
     // Read from disk without the slug filter, so a badly named file fails here
     // instead of being skipped in silence.
     const files = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
-      .filter((file) => file.endsWith(".md") && file !== "CLAUDE.md")
+      .filter((file) => file.endsWith(".md"))
+      // The folder's instruction files for coding agents, not documents.
+      .filter((file) => file !== "AGENTS.md" && file !== "CLAUDE.md")
       .map((file) => file.slice(0, -".md".length))
       .sort();
 
