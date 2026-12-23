@@ -119,6 +119,32 @@ describe("browse_site", () => {
     expect(dollars).toBeCloseTo(2 * costOf(HAIKU, USAGE));
   });
 
+  test.each([
+    ["an answer", JSON.stringify(done), 1],
+    // Not an action: it is paid for too, and tried again in a new browser.
+    ["a reply it can't read", "Paid.", 2],
+  ])("bills %s to the model that gave it", async (_what, text, calls) => {
+    // As a chain does after a fallback: Haiku's id, and Sonnet's reply.
+    const model = new MockLanguageModelV4({
+      modelId: HAIKU,
+      doGenerate: async (options) => ({
+        ...(await scripted(done).doGenerate(options)),
+        content: [{ type: "text", text }],
+        response: { modelId: "claude-sonnet-5-5" },
+      }),
+    });
+    const spend = vi.fn();
+    await browseSiteTool({
+      model,
+      browser: async () => fakeBrowser([]),
+      readPage: async () => "Invoices",
+      on: { spend },
+    }).run(INPUT);
+    expect(spend.mock.calls).toEqual(
+      Array.from({ length: calls }, () => ["claude-sonnet-5-5", USAGE]),
+    );
+  });
+
   test("falls back when the browser never starts", async () => {
     const browser = vi.fn(async () => {
       throw new Error("Chrome is not installed");
