@@ -90,4 +90,33 @@ export const SCHEMA: readonly string[] = [
     review jsonb not null,
     created_at timestamptz not null default now()
   )`,
+  // Uploaded documents on their way to a request (src/lib/inbox.ts). bytes is
+  // the file itself, and review the names of the fields to check. The rest is
+  // filled in as the workflow goes. seq breaks ties when two documents share
+  // created_at, as a batch's can.
+  `create table if not exists inbox (
+    id uuid primary key default gen_random_uuid(),
+    seq bigint generated always as identity,
+    name text not null,
+    media_type text not null,
+    bytes bytea not null,
+    status text not null default 'received',
+    kind text,
+    record jsonb,
+    confidence jsonb,
+    review jsonb not null default '[]',
+    request_id uuid references requests (id) on delete set null,
+    error text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`,
+  // The outbox: messages WorkBot would send (src/lib/notify.ts). link is a
+  // path in the app.
+  `create table if not exists notifications (
+    id bigint generated always as identity primary key,
+    recipient text not null,
+    message text not null,
+    link text not null,
+    created_at timestamptz not null default now()
+  )`,
 ];
