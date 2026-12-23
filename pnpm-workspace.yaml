@@ -15,8 +15,12 @@ minimumReleaseAgeExclude:
   - eslint-config-next@16.5.1
   - next@16.5.1
 
-# Packages whose install scripts may run. esbuild (used by tsx, which runs the
-# MCP servers) gets its binary from an optional dependency, so its script can
-# stay off.
+# Packages whose install scripts may run. inngest-cli's script downloads its
+# binary, so "pnpm inngest" needs it. esbuild (used by tsx, which runs the MCP
+# servers) gets its binary from an optional dependency, and the script of
+# protobufjs (which inngest's tracing brings in) only prints a version warning,
+# so both can stay off.
 allowBuilds:
   esbuild: false
+  inngest-cli: true
+  protobufjs: false

@@ -8,8 +8,9 @@ import "server-only";
 // Vercel sets VERCEL_ENV and VERCEL_GIT_COMMIT_SHA on every build and
 // deployment; DATABASE_URL comes from the Neon integration there and from
 // .env.local on your machine. Unset values fall back as described below.
-// The PostHog and chat variables are optional everywhere: CI builds without any
-// key, and a chat request without its provider's key fails when it is sent.
+// The PostHog, chat and Inngest variables are optional everywhere: CI builds
+// without any key, and a chat request without its provider's key fails when it
+// is sent.
 
 // The values Vercel sets. "local" is only the fallback when VERCEL_ENV is
 // unset, never a value to set by hand.
@@ -140,4 +141,9 @@ export const config = {
   braveSearchKey: optional(process.env.BRAVE_SEARCH_KEY),
   /** Knowledge search ranks by meaning when set, and by words otherwise. */
   voyageApiKey: optional(process.env.VOYAGE_API_KEY),
+  /** The workflow engine (src/inngest/client.ts); no signing key is dev mode. */
+  inngest: {
+    eventKey: optional(process.env.INNGEST_EVENT_KEY),
+    signingKey: optional(process.env.INNGEST_SIGNING_KEY),
+  },
 } as const;
