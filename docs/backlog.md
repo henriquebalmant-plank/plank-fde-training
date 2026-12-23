@@ -121,6 +121,11 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-118 | Feature proposal and pitch for Brief A                  | S    | 20  | Done    |
 | WB-119 | Verify the design documents and update the backlog      | S    | 20  | Done    |
 | WB-120 | One policy for 3 coding CLIs, a brain and a guide       | M    | 21  | Done    |
+| WB-122 | Route every model call by task                          | L    | 24  | Done    |
+| WB-123 | Eval pieces for triage, extraction and spend            | M    | 24  | Done    |
+| WB-127 | Fall back to another model and rehearse an outage       | M    | 24  | Done    |
+| WB-128 | Compare the routes with pnpm routes                     | M    | 24  | Done    |
+| WB-131 | Measure and document the routes, update the backlog     | M    | 24  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -826,6 +831,36 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - `docs/agentic-development.md` has a row for each task.
 - The backlog lists this ticket.
 
+### WB-122: Route every model call by task
+
+- `grep -rn chatModel src cli` finds nothing, and `CHAT_PROVIDER` and `CHAT_MODEL` are gone.
+- `ROUTES=chat=anthropic/medium` fails the first request that needs a model, and names the tasks and routes it accepts.
+- An override replaces a task's first model and keeps the rest.
+
+### WB-123: Eval pieces for triage, extraction and spend
+
+- `content/eval/intake.json` has 12 messages, 4 each for engineering, operations and finance, and `triageScore` gives half a point for the team and half for the priority.
+- `pnpm extract:eval` prints what it did before, from `src/lib/eval-documents.ts`.
+- `spend` returns the calls, dollars and p95 of one trace context since a moment.
+
+### WB-127: Fall back to another model and rehearse an outage
+
+- A 503 or 429 goes to the next model. A 400, a stopped call or a stream that has started doesn't.
+- With `OUTAGE=claude-haiku-5-5` the chat answers, and the traces show the failed call and the one that answered.
+- With `OUTAGE=anthropic` the chat says it can't reach its model, and keeps the question on the page.
+- Dollar limits price each call by the model that answered.
+
+### WB-128: Compare the routes with pnpm routes
+
+- `pnpm routes --runs 2` prints one table and exits 0, with "no key" in OpenAI's rows.
+- `/admin/traces` shows the run's cost under the `routes` tenant.
+
+### WB-131: Measure the routes, document them and update the backlog
+
+- `docs/routing.md` has the measured table, and a reason for each task's route.
+- D15 is in `brain/architecture/decisions.md`, and D4 is superseded in part.
+- The backlog lists WB-122, WB-123, WB-127, WB-128 and WB-131.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -858,7 +893,7 @@ Raised in review of #55 (WB-27), #56 (WB-28) and #57 (WB-29); deferred to Day 27
 Found while documenting WorkBot (WB-116). The reasons are in [architecture.md](architecture.md#missing-proposed-backlog-items).
 
 - **Address guard on Investigate:** the button's browser can open a private address or a local file. It should allow public addresses only.
-- **Fallback chain:** try the other model provider when one fails after its retries.
+- **Second provider in the chains:** fall back to OpenAI when all of Anthropic is down. It needs a key and a measured route.
 - **Circuit breaker:** stop calling a provider that keeps failing, and try again after a pause.
 - **Response cache:** reuse the answer to a repeated question.
 - **Shared rate limit:** one count for all processes, on every route that spends.
