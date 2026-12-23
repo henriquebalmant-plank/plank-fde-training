@@ -101,6 +101,12 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-98  | File upload button and document fields                  | S    | 17  | Done    |
 | WB-99  | File a request from a document                          | L    | 17  | Done    |
 | WB-100 | Verify document intake and update the backlog           | XS   | 17  | Done    |
+| WB-101 | Set up Inngest and its events                           | S    | 18  | Done    |
+| WB-102 | Store the inbox and the outbox                          | M    | 18  | Done    |
+| WB-103 | Document approval workflow                              | L    | 18  | Done    |
+| WB-104 | Daily reminders                                         | S    | 18  | Done    |
+| WB-105 | Document inbox page                                     | M    | 18  | Done    |
+| WB-106 | Verify durable workflows and update the backlog         | S    | 18  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -700,6 +706,40 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - On production, `invoice-1` as a PDF lands on its finance request, and an older request page still loads.
 - The backlog lists WB-94 to WB-100.
 
+### WB-101: Set up Inngest and its events
+
+- `pnpm inngest` starts Inngest's dev server against the app.
+- `config.inngest` holds two optional keys. Without a signing key the client runs in dev mode.
+- `src/inngest/events.ts` defines `document/received`, `document/reviewed` and `reminders/requested`.
+
+### WB-102: Store the inbox and the outbox
+
+- An uploaded file is stored with its status, record and fields to check.
+- Notifications go to an outbox table. No email is sent.
+
+### WB-103: Document approval workflow
+
+- A confident document is filed and its uploader is notified.
+- A doubtful document waits up to 3 days for a reviewer. A rejection or a timeout files nothing.
+- Each step retries 3 times, then the document is marked failed with the error.
+- `GET /api/inngest` reports 3 functions.
+
+### WB-104: Daily reminders
+
+- At 09:00 UTC, or on request, reviewers hear of documents that wait over 24 hours, and teams of requests open over 7 days.
+
+### WB-105: Document inbox page
+
+- `/admin/inbox` takes up to 10 files and 4 MB at once, and shows each document's progress.
+- Approve files a waiting document and Reject ends it. "Run the reminders now" adds to the outbox.
+
+### WB-106: Verify durable workflows and update the backlog
+
+- On `main`, 4 documents uploaded at once are filed or wait for review, and Approve, Reject and the reminders work.
+- A batch interrupted by stopping the app finishes after a restart, without repeating a finished step.
+- On production, `invoice-1` as a PDF is filed from the inbox.
+- The backlog lists WB-101 to WB-106.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -715,6 +755,7 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - `POST /api/intake` requires a signed-in user and is rate-limited, because it creates requests and spends the Anthropic key.
 - `/voice` and `POST /api/voice` require a signed-in user and are rate-limited, for the same reasons.
 - `POST /api/documents` and the new-request page's document upload require a signed-in user and are rate-limited, because they create requests and spend the Anthropic key.
+- `/admin/inbox` uploads require a signed-in user and are rate-limited, because each document spends the Anthropic key.
 - The request page's Investigate button requires a signed-in user and is rate-limited, because each run spends the Anthropic key, up to $0.50.
 
 Raised in review of #27 (WB-9), #28 (WB-7), #30 (WB-8) and #56 (WB-28), and in planning Days 8, 9, 12, 15 and 17; WorkBot has no sign-in yet.
