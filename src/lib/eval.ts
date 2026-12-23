@@ -65,14 +65,18 @@ const MAX_ANSWER_TOKENS = 1024;
 /** A few sentences of reasons and a number. */
 const MAX_JUDGE_TOKENS = 1024;
 
-/** WorkBot's reply to the case under this system prompt, as the chat gives it. */
+/**
+ * WorkBot's reply to the case under this system prompt, as the chat gives it.
+ * Its calls are traced under `name`.
+ */
 export async function answer(
   golden: Golden,
   prompt: string,
   model: LanguageModel,
   options: AnswerOptions,
+  name = "answer",
 ): Promise<string> {
-  const { steps } = await withTrace({ name: "answer" }, () =>
+  const { steps } = await withTrace({ name }, () =>
     generateText({
       model,
       // Marked for the cache, as in the chat route: every case shares it.
