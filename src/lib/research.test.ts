@@ -36,8 +36,18 @@ function scripted(plans: string[]) {
   const provider: Provider = {
     name: "anthropic",
     models: [
-      { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
-      { id: "claude-sonnet-5-5", inputPrice: 2, outputPrice: 10 },
+      {
+        id: "claude-haiku-5-5",
+        inputPrice: 0.1,
+        outputPrice: 0.5,
+        cacheRead: 0.1,
+      },
+      {
+        id: "claude-sonnet-5-5",
+        inputPrice: 2,
+        outputPrice: 10,
+        cacheRead: 0.1,
+      },
     ],
     async stream(completion, events) {
       requests.push(completion);

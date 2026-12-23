@@ -149,6 +149,7 @@ describe("database MCP server", () => {
       "recordings",
       "reports",
       "requests",
+      "traces",
     ]);
   });
 
