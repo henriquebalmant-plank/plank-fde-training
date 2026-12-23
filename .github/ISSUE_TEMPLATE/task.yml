@@ -1,0 +1,45 @@
+name: Task
+description: Define the goal and how to check the result.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: Describe what should change and why.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: List outcomes a reviewer can check.
+      placeholder: |
+        - [ ] Users can save a draft.
+        - [ ] The draft appears after a page refresh.
+    validations:
+      required: true
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints
+      description: List any limits on the work.
+    validations:
+      required: false
+
+  - type: textarea
+    id: related
+    attributes:
+      label: Related code and docs
+      description: Link to relevant files or documentation.
+    validations:
+      required: false
+
+  - type: textarea
+    id: session
+    attributes:
+      label: Session link
+      description: Paste the link to the session that produced this brief.
+    validations:
+      required: false
