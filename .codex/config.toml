@@ -1,0 +1,49 @@
+# Codex CLI's copy of the shared policy; AGENTS.md says where the others are.
+# Codex reads this file only in a project that ~/.codex/config.toml trusts.
+approval_policy = "on-request"
+default_permissions = "workbot"
+
+# Applies only while no loaded config sets sandbox_mode and --sandbox is not
+# passed: both bring back the older settings, which don't deny these files.
+[permissions.workbot]
+description = "Work in this repository without reading its env files."
+extends = ":workspace"
+
+[permissions.workbot.filesystem.":workspace_roots"]
+"**/.env" = "deny"
+"**/.env.local" = "deny"
+
+[mcp_servers.linear]
+url = "https://mcp.linear.app/mcp"
+
+[mcp_servers.github]
+url = "https://api.githubcopilot.com/mcp/"
+bearer_token_env_var = "GITHUB_MCP_PAT"
+
+[mcp_servers.figma]
+url = "https://mcp.figma.com/mcp"
+
+[mcp_servers.database]
+command = "node"
+args = ["--env-file-if-exists=.env.local", "--import", "tsx", "mcp/database.ts"]
+
+[mcp_servers.posthog]
+command = "node"
+args = ["--env-file-if-exists=.env.local", "--import", "tsx", "mcp/posthog.ts"]
+
+# Paths are relative to this folder.
+[[skills.config]]
+path = "../.claude/skills/api-route/SKILL.md"
+enabled = true
+
+[[skills.config]]
+path = "../.claude/skills/component/SKILL.md"
+enabled = true
+
+[[skills.config]]
+path = "../.claude/skills/pr-review/SKILL.md"
+enabled = true
+
+[[skills.config]]
+path = "../.claude/skills/pre-deploy/SKILL.md"
+enabled = true
