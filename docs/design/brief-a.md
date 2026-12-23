@@ -4,7 +4,7 @@ The client gets 10,000 support tickets a day and wants 80% of replies automated 
 
 Quality means two numbers per kind of ticket: a mean judge score of at least 0.9, and fewer than 1 wrong reply in 100 when people audit what was sent.
 
-Numbers marked (A) are assumptions. Week 1 replaces them with the client's own.
+Numbers marked (A) are assumptions. Week 1 replaces them with the client's own. The [appendix](#appendix-the-numbers) shows the arithmetic.
 
 ## 1. Architecture
 
@@ -164,3 +164,133 @@ Buy what every shop needs. Build what makes this shop's support its own.
 - **A second agent for actions.** It adds up to 2 small calls to tickets that need one. In return, nothing in the resolver's prompt or tools can start a refund.
 - **Sampled judging.** Scoring 10% at night costs less and adds no wait, but a wrong reply is found the next day, after it was sent. The bar is what protects the customer in the moment.
 - **Tied to two vendors.** Changing the workflow engine means rewriting 3 workflows. Changing the models means running the golden cases again and setting new bars. The data and the rules stay.
+
+## 2. Feature proposal
+
+The goal is 80% of replies automated with quality held. The pain is felt by support agents, who answer the same few questions all day, and by customers, who wait behind them.
+
+| Feature                                                                             | Impact                           | Effort | Lands  | Automated by then (A) |
+| ----------------------------------------------------------------------------------- | -------------------------------- | ------ | ------ | --------------------- |
+| **1. Triage.** Names each ticket's kind and routes it                               | Medium: no sorting by hand       | Low    | Week 1 | 0%                    |
+| **2. Drafts with sources.** A reply ready to edit in the help desk                  | High: agents edit, not write     | Medium | Week 2 | 0%                    |
+| **3. Automatic replies.** One kind at a time, order status first                    | High: the 80% comes from here    | Medium | Week 3 | 31.5%                 |
+| **4. Refunds and returns.** Small ones run by the rules, the rest wait for a person | High: opens kinds with an action | High   | Week 6 | 72%                   |
+| **5. Nightly learning.** Edits become golden cases, gaps reach the article owner    | Medium: keeps quality up         | Medium | Week 8 | 72%, then toward 80%  |
+
+**The MVP is features 1 to 3, in 3 weeks.** By the end of week 3, order status answers itself if it has earned its bar: about 3,150 replies a day. Until feature 5 lands, the team picks golden cases and runs the judge by hand.
+
+**Cost:** $96 a day to answer 10,000 tickets, about $130 with checks and retries, and a daily budget of $250 where model calls stop. This is model cost only. We price the help desk, workflow engine, database and hosting in week 1.
+
+| We promise                                                             | We say up front                                                                              |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| In weeks 1 and 2, a person sends every reply                           | 80% is a target, not a date. Each kind opens when its scores allow, so these weeks can slip. |
+| A kind opens only at a judge score of 0.9 and 300 drafts with no error | The model will be wrong sometimes. Under 1% of 8,000 replies can still be close to 80 a day. |
+| Any kind can be switched off the same day                              | Refunds need written rules. Without them, a person approves every one.                       |
+| Model spend stops at the budget, and tickets then go to people         | Answers are only as good as the articles, so the knowledge base needs an owner.              |
+
+**The system never does these alone:** answer a complaint, refund more than $50 (A), refund past $20,000 in a day (A), send a reply without a source or under its bar, or show an order to someone who doesn't match the account.
+
+**The client provides:**
+
+- Before week 1: API access to the help desk, order system and catalog, and an export of past tickets with replies.
+- In week 1: an owner for the knowledge base, and a support lead who can decide.
+- From week 2: 300 drafts checked per kind, about 5 hours at a minute each (A).
+- Before week 6: the refund rules and limits in writing, and a way to issue refunds through the order system.
+
+## 3. Pitch
+
+5 minutes, to the founder.
+
+### 1. The problem (0:00 to 0:45, 45 seconds)
+
+> You get 10,000 tickets a day. That is 7 a minute, all day and all night, and maybe 35 a minute at your peak. Most of them ask a few things: where is my order, does this fit, how do I send it back. Your team types those answers again and again, while the customer with a real problem waits in the same line. You asked us to automate 80% of replies and keep the quality. We go there one kind of ticket at a time, and you see the quality number before each one starts.
+
+### 2. What you get (0:45 to 1:30, 45 seconds)
+
+> In week 1, every ticket is sorted by kind, and you see your real mix. In week 2, your agents open a ticket and find a draft with its sources. They edit it and send it. Nothing goes out by itself. In week 3, order status starts answering on its own, if it has passed the test. If order status is a third of your tickets, that is about 3,000 replies a day your team no longer writes. Your team stays in the help desk they use now.
+
+### 3. How it works (1:30 to 2:45, 75 seconds)
+
+> A ticket comes in, and a small, cheap model names its kind. That takes away the sorting. Then an agent looks up the order and your articles and writes a reply. That takes away the typing. Then comes the part that protects you, and it is ordinary code, not AI. Each kind of ticket has a bar. Below the bar, the reply goes to your team, not to the customer. That is what keeps wrong answers down.
+>
+> Refunds work the same way. The AI can only suggest one. Code checks that the order is theirs, works out the amount and applies your limit. Above $50, one of your people says yes first. No message from a customer can talk it past that rule.
+>
+> Every night, we grade a tenth of the day's drafts. When your agents fix a draft, that fix can become a test the system has to pass from then on. So the bar rests on your team's own judgment, not on ours.
+
+### 4. What it won't do (2:45 to 3:30, 45 seconds)
+
+> It won't answer complaints. Those always go to a person. It won't make large refunds alone, and it won't send an answer it has no source for. It will also be wrong sometimes. Our limit is under 1 in 100, and at 8,000 replies a day that can still be up to 80. So we check every day, and if a kind slips, we switch that kind off the same day. That is also why I won't promise 80% on day one. I would be promising replies nobody has checked.
+
+### 5. Time and cost (3:30 to 4:30, 60 seconds)
+
+> The first version takes 3 weeks with 2 engineers. Refunds come in week 6 and the nightly learning in week 8. On our estimates, the common kinds bring you to about 72% by then. The last 8 points come from tickets with several questions in one, and those take longer.
+>
+> Answering all 10,000 tickets costs about $96 a day in AI models. That is about a cent a ticket. With checks and retries it is about $130. We set the budget at $250, and the system stops there by itself. Your tickets then go to your team, as they do today. Your help desk, hosting and database are separate, and we price those with you in week 1.
+
+### 6. The ask (4:30 to 5:00, 30 seconds)
+
+> I need 4 things from you. Access to your help desk, order system and catalog. One support lead who can decide. An owner for your knowledge base. And your refund rules in writing before week 6. If we have the access by Monday, you see your real ticket mix by Friday. Can we start on Monday?
+
+### Questions to expect
+
+**Why not 80% on day one?**
+Nobody has scored the replies yet. Each kind needs 300 checked drafts with none wrong before it sends.
+
+**What if it gives a customer a wrong answer?**
+The ticket is still in your help desk, with the draft, the sources and the score, so your team can correct it. If a kind reaches 1% wrong, it stops the same day.
+
+**Can someone trick it into a refund?**
+They can trick the model, but the model can't move money. Code checks the owner, the window, the amount and the limit. The worst case in a day is the daily total you set.
+
+**What if the cost goes up?**
+Hard tickets drive it. Each extra 10% of hard tickets adds about $52 a day. At $250 the model calls stop.
+
+**What if the AI provider goes down?**
+Common tickets move to the larger model. That costs about 2 cents a ticket, so the daily budget still applies. If both models are down, tickets wait for your team in the help desk.
+
+**Does this replace my support team?**
+It replaces the repeated answers. You still need people for complaints, approvals, checks and everything under the bar. How you use the hours is your decision.
+
+**Why not turn on the AI in our help desk?**
+Try it on the same golden cases. If it scores 0.9 on your tickets and keeps your refund rules, buy it. The golden cases are yours either way.
+
+**What happens to customer data?**
+Tickets stay in your help desk and orders in your system. We store drafts, scores and decisions in one database. The model provider receives the ticket and the order details it needs to answer, so your privacy terms must cover that before week 1.
+
+**What would make this fail?**
+Late access to the order system, articles that are out of date, or no one with time to check drafts. Each one delays the kinds that depend on it.
+
+## Appendix: the numbers
+
+### Cost a day
+
+Prices per million tokens, from `src/lib/providers.ts`: small is $0.10 in and $0.50 out, large is $2 in and $10 out. Volumes and token counts are assumptions.
+
+| Model calls at 10,000 tickets a day                              | Dollars a day |
+| ---------------------------------------------------------------- | ------------- |
+| 8,000 common tickets, 3 small calls of 2,000 in and 300 out      | 8.40          |
+| 2,000 hard tickets, 4 large calls of 3,000 in and 500 out        | 88.00         |
+| **Answering tickets**, $0.0096 each                              | **96.40**     |
+| Triage of the 2,000 hard tickets, 1 small call each              | 0.70          |
+| Actor on 1,000 tickets, 2 small calls each                       | 0.70          |
+| Judge on 1,000 drafts, 1 large call each of 3,000 in and 500 out | 11.00         |
+| Retries, 5% of the lines above                                   | 5.44          |
+| Cache writes, 25% more on input, if every input token is written | 15.65         |
+| **Expected total, with cache writes at their highest**           | **129.89**    |
+
+A common ticket costs $0.00105 and a hard one $0.044. The hard tickets are 91% of the $96.40, so their share is the number to watch: each extra 10% adds about $52 a day, and the $250 budget holds until about 43% are hard.
+
+### Tickets by kind
+
+The shares are assumptions until week 1 measures them. Each common kind assumes 90% of its tickets clear the bar.
+
+| Kind               | Share | Opens        | Adds  | Total |
+| ------------------ | ----- | ------------ | ----- | ----- |
+| Order status       | 35%   | Week 3       | 31.5% | 31.5% |
+| Product questions  | 20%   | Week 4       | 18%   | 49.5% |
+| Return or exchange | 15%   | Week 5       | 13.5% | 63%   |
+| Refunds            | 10%   | Week 6       | 9%    | 72%   |
+| Multi-issue        | 12%   | After week 8 | 8%    | 80%   |
+| Complaints         | 8%    | Never        | 0%    | 80%   |
+
+Multi-issue adds 8% only if two thirds of those tickets clear the bar. In week 5 the system answers return questions. It creates returns itself from week 6.
