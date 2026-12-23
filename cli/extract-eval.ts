@@ -4,13 +4,12 @@
 //   node --env-file-if-exists=.env.local --import tsx cli/extract-eval.ts
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY itself. It needs Chrome, which prints the
+// so cli/models.ts reads the keys and ROUTES. It needs Chrome, which prints the
 // invoices to PDF and the other HTML documents to images.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { wrapLanguageModel } from "ai";
 import { chromium, type Page } from "playwright-core";
 
@@ -18,9 +17,9 @@ import { schemas, type DocumentType } from "../src/lib/document-model";
 import { classify } from "../src/lib/documents";
 import { extract, fromPath, type Source } from "../src/lib/extract";
 import { costOf, type Usage } from "../src/lib/providers";
+import { modelFor } from "./models";
 import { same } from "./same";
 
-const MODEL = "claude-haiku-5-5";
 const FOLDER = path.join(process.cwd(), "content", "eval", "documents");
 
 type Expected = { kind: DocumentType; fields: Record<string, unknown> };
@@ -51,13 +50,10 @@ const percent = (right: number, all: number) =>
   `${right}/${all} (${((100 * right) / all).toFixed(1)}%)`;
 
 async function main() {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("Add ANTHROPIC_API_KEY to .env.local.");
-
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
   // Counts the tokens of every call, since the functions return only records.
   const model = wrapLanguageModel({
-    model: createAnthropic({ apiKey })(MODEL),
+    model: modelFor("extract"),
     middleware: {
       specificationVersion: "v4",
       async wrapGenerate({ doGenerate }) {
@@ -129,7 +125,7 @@ async function main() {
     n.toLocaleString("en-US"),
   );
   console.log(
-    `${MODEL}: ${input} tokens in, ${output} out, $${costOf(MODEL, usage).toFixed(4)}`,
+    `${model.modelId}: ${input} tokens in, ${output} out, $${costOf(model.modelId, usage).toFixed(4)}`,
   );
 }
 

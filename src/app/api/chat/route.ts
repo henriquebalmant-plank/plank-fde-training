@@ -21,7 +21,6 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { chatTools } from "@/lib/ai-tools";
-import { chatModel } from "@/lib/chat";
 import { config } from "@/lib/config";
 import { compact } from "@/lib/context";
 import { query } from "@/lib/db";
@@ -33,6 +32,7 @@ import {
   remember,
   type Memory,
 } from "@/lib/memory";
+import { modelFor } from "@/lib/models";
 import { MAX_ROUNDS } from "@/lib/providers";
 import { promptOf, SYSTEM, type LivePrompt } from "@/lib/prompts";
 import { allow } from "@/lib/rate-limit";
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
     readPrompt(tenant),
     visitor ? readMemories(visitor) : [],
     withTrace({ tenant, name: "compact" }, () =>
-      compact(chatModel("small"), validated.data),
+      compact(modelFor("summarize"), validated.data),
     ),
   ]);
   // The prompt is the same for every visitor on its version, so the provider
@@ -138,7 +138,7 @@ export async function POST(request: Request) {
   const context = { tenant, name: "chat", prompt: prompt.label };
   const result = withTrace(context, () =>
     streamText({
-      model: chatModel(),
+      model: modelFor("chat"),
       instructions,
       messages: modelMessages,
       tools,
@@ -219,7 +219,7 @@ async function keepMemories(
   known: Memory[],
 ): Promise<void> {
   try {
-    const found = await extractMemories(chatModel("small"), exchange, known);
+    const found = await extractMemories(modelFor("extract"), exchange, known);
     await remember(visitor, found);
   } catch (error) {
     logFailure("Keeping memories", error);

@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
-import { chatModel } from "@/lib/chat";
+import { modelFor } from "@/lib/models";
 import { readBody } from "@/lib/read-body";
 import { withTrace } from "@/lib/tracing";
 import { visitorId } from "@/lib/visitor";
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
  */
 async function answer(turns: Turn[]): Promise<VoiceReply> {
   try {
-    return await voiceTurn(turns, chatModel("small"));
+    return await voiceTurn(turns, modelFor("triage"));
   } catch (error) {
     const reason =
       error instanceof Error ? `${error.name}: ${error.message}` : "unknown";

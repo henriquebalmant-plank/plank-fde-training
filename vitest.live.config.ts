@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+import { TASKS } from "./src/lib/routing";
+
 const path = (relative: string) =>
   fileURLToPath(new URL(relative, import.meta.url));
 
@@ -35,9 +37,8 @@ export default defineConfig({
     include: ["src/**/*.live.test.ts"],
     env: {
       ...readEnvFile(".env.local"),
-      // The chat route runs on the small model, and never on a real database.
-      CHAT_PROVIDER: "anthropic",
-      CHAT_MODEL: "claude-haiku-5-5",
+      // Every task runs on the small model, and never on a real database.
+      ROUTES: TASKS.map((task) => `${task}=anthropic/small`).join(),
       DATABASE_URL: "memory://",
     },
     // The same aliases as vitest.config.mts, which explains them.

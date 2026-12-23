@@ -49,7 +49,7 @@ async function ask(
 }
 
 // Calls the real Anthropic API with claude-haiku-5-5 (vitest.live.config.ts
-// sets CHAT_MODEL): well under $0.01 a run.
+// sets ROUTES): well under $0.01 a run.
 test("claude-haiku-5-5 calls the calculator in the stream", async () => {
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new Error(
