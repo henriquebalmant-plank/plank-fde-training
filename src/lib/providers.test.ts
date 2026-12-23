@@ -140,6 +140,7 @@ describe("anthropic", () => {
       id: "claude-haiku-5-5",
       inputPrice: 0.1,
       outputPrice: 0.5,
+      cacheRead: 0.1,
     });
   });
 
@@ -149,7 +150,7 @@ describe("anthropic", () => {
       anthropic({ apiKey: "test", fetch: fetchMock }),
     );
     expect(texts).toEqual(["The sky ", "is ", "blue."]);
-    expect(usage).toEqual({ inputTokens: 21, outputTokens: 7 });
+    expect(usage).toMatchObject({ inputTokens: 21, outputTokens: 7 });
   });
 
   test("takes input tokens from message_delta when the final event reports them", async () => {
@@ -157,7 +158,7 @@ describe("anthropic", () => {
     const { usage } = await run(
       anthropic({ apiKey: "test", fetch: fetchMock }),
     );
-    expect(usage).toEqual({ inputTokens: 25, outputTokens: 7 });
+    expect(usage).toMatchObject({ inputTokens: 25, outputTokens: 7 });
   });
 
   test("sends the Messages API fields, leaving out unset controls", async () => {
@@ -188,7 +189,12 @@ describe("anthropic", () => {
     const { usage } = await run(
       anthropic({ apiKey: "test", fetch: fakeFetch(events) }),
     );
-    expect(usage.inputTokens).toBe(1105);
+    expect(usage).toEqual({
+      inputTokens: 1105,
+      outputTokens: 7,
+      cachedTokens: 1000,
+      cacheWriteTokens: 100,
+    });
   });
 
   test("counts cache writes and reads as input tokens", async () => {
@@ -203,7 +209,12 @@ describe("anthropic", () => {
     const { usage } = await run(
       anthropic({ apiKey: "test", fetch: fakeFetch(events) }),
     );
-    expect(usage.inputTokens).toBe(1105);
+    expect(usage).toEqual({
+      inputTokens: 1105,
+      outputTokens: 7,
+      cachedTokens: 1000,
+      cacheWriteTokens: 100,
+    });
   });
 
   test("maps effort to output_config.effort and passes temperature when set", async () => {
@@ -237,7 +248,7 @@ function openaiResponse(
     output: [],
     usage: {
       input_tokens: 30,
-      input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+      input_tokens_details: { cached_tokens: 10, cache_write_tokens: 0 },
       output_tokens: 9,
       output_tokens_details: { reasoning_tokens: 0 },
       total_tokens: 39,
@@ -281,6 +292,7 @@ describe("openai", () => {
       id: "gpt-5.4-mini",
       inputPrice: 0.75,
       outputPrice: 4.5,
+      cacheRead: 1,
     });
   });
 
@@ -290,7 +302,11 @@ describe("openai", () => {
       openai({ apiKey: "test", fetch: fetchMock }),
     );
     expect(texts).toEqual(["The sky ", "is ", "blue."]);
-    expect(usage).toEqual({ inputTokens: 30, outputTokens: 9 });
+    expect(usage).toEqual({
+      inputTokens: 30,
+      outputTokens: 9,
+      cachedTokens: 10,
+    });
   });
 
   test("sends the Responses API fields, leaving out unset controls", async () => {
@@ -335,7 +351,11 @@ describe("openai", () => {
       openai({ apiKey: "test", fetch: fetchMock }),
     );
     expect(texts.join("")).toBe("The sky is blue.");
-    expect(usage).toEqual({ inputTokens: 30, outputTokens: 9 });
+    expect(usage).toEqual({
+      inputTokens: 30,
+      outputTokens: 9,
+      cachedTokens: 10,
+    });
   });
 
   test("throws the API message when the response fails", async () => {
@@ -485,7 +505,39 @@ describe("anthropic tool loop", () => {
       expect.objectContaining({ input: { n: "x" }, failed: true }),
     );
     expect(texts.join("")).toBe("Let me check. The sky is blue.");
-    expect(usage).toEqual({ inputTokens: 42, outputTokens: 14 });
+    expect(usage).toMatchObject({ inputTokens: 42, outputTokens: 14 });
+  });
+
+  test("sums the cache counts over the rounds", async () => {
+    const cached = (events: Anthropic.RawMessageStreamEvent[]) => {
+      const start = events[0] as Anthropic.RawMessageStartEvent;
+      start.message.usage = {
+        ...start.message.usage,
+        input_tokens: 5,
+        cache_creation_input_tokens: 100,
+        cache_read_input_tokens: 1000,
+      };
+      return events;
+    };
+    const { usage } = await run(
+      anthropic({
+        apiKey: "test",
+        fetch: fakeFetch(
+          cached(
+            anthropicToolEvents([
+              { id: "toolu_1", name: "double", json: '{"n": 21}' },
+            ]),
+          ),
+          cached(anthropicEvents()),
+        ),
+      }),
+      withTools,
+    );
+    expect(usage).toMatchObject({
+      inputTokens: 2210,
+      cachedTokens: 2000,
+      cacheWriteTokens: 200,
+    });
   });
 
   test("puts a blank line between two rounds' text", async () => {
@@ -539,7 +591,7 @@ describe("anthropic tool loop", () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(MAX_ROUNDS);
     expect(runDouble).toHaveBeenCalledTimes(MAX_ROUNDS - 1);
-    expect(usage).toEqual({
+    expect(usage).toMatchObject({
       inputTokens: 21 * MAX_ROUNDS,
       outputTokens: 7 * MAX_ROUNDS,
     });
@@ -637,7 +689,11 @@ describe("openai tool loop", () => {
       expect.objectContaining({ input: { n: "x" }, failed: true }),
     );
     expect(texts.join("")).toBe("The sky is blue.");
-    expect(usage).toEqual({ inputTokens: 60, outputTokens: 18 });
+    expect(usage).toEqual({
+      inputTokens: 60,
+      outputTokens: 18,
+      cachedTokens: 20,
+    });
   });
 
   test("an incomplete response runs nothing and ends the turn", async () => {
@@ -725,6 +781,7 @@ describe("priceOf", () => {
       id: "claude-haiku-5-5",
       inputPrice: 0.1,
       outputPrice: 0.5,
+      cacheRead: 0.1,
     });
     for (const model of [...anthropic().models, ...openai().models]) {
       expect(priceOf(model.id)).toEqual(model);
@@ -741,6 +798,28 @@ describe("costOf", () => {
 
   test("prices input and output tokens", () => {
     expect(costOf("claude-haiku-5-5", usage)).toBeCloseTo(0.7);
+  });
+
+  test.each([
+    ["claude-haiku-5-5", 0.1 * (1 + 0.1 + 1.25)],
+    ["claude-sonnet-5-5", 2 * (1 + 0.05 + 1.25)],
+    ["claude-opus-5-5", 4 * (1 + 0.05 + 1.25)],
+  ])("prices %s's cache reads and writes apart", (model, dollars) => {
+    expect(
+      costOf(model, {
+        inputTokens: 3_000_000,
+        outputTokens: 0,
+        cachedTokens: 1_000_000,
+        cacheWriteTokens: 1_000_000,
+      }),
+    ).toBeCloseTo(dollars);
+  });
+
+  test("prices OpenAI's cached tokens in full", () => {
+    const input = { inputTokens: 1_000_000, outputTokens: 0 };
+    expect(costOf("gpt-5.4", { ...input, cachedTokens: 900_000 })).toBeCloseTo(
+      costOf("gpt-5.4", input),
+    );
   });
 
   test("is 0 for a model without a listed price", () => {

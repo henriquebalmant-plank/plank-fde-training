@@ -1,13 +1,14 @@
 // A chat conversation and its cost. It imports neither `server-only` nor
 // `@/lib/config`, because the terminal chat (cli/chat.ts) runs it outside
 // Next.js.
-import type {
-  Effort,
-  Message,
-  Model,
-  Provider,
-  StreamEvents,
-  Usage,
+import {
+  dollarsFor,
+  type Effort,
+  type Message,
+  type Model,
+  type Provider,
+  type StreamEvents,
+  type Usage,
 } from "./providers";
 import type { Tool } from "./tool";
 
@@ -136,10 +137,7 @@ export class Session {
       cost.inputTokens += usage.inputTokens;
       cost.outputTokens += usage.outputTokens;
       if (price) {
-        cost.dollars +=
-          (usage.inputTokens * price.inputPrice +
-            usage.outputTokens * price.outputPrice) /
-          1_000_000;
+        cost.dollars += dollarsFor(price, usage);
       } else {
         const name = `${provider}/${model}`;
         if (!cost.unpriced.includes(name)) cost.unpriced.push(name);

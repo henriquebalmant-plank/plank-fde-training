@@ -37,10 +37,24 @@ export type StreamEvents = {
   tool?(call: ToolCall): void;
 };
 
-export type Usage = { inputTokens: number; outputTokens: number };
+export type Usage = {
+  /** Every input token, cached ones included. */
+  inputTokens: number;
+  outputTokens: number;
+  /** Read from the prompt cache; part of inputTokens. */
+  cachedTokens?: number;
+  /** Written to the prompt cache; part of inputTokens. */
+  cacheWriteTokens?: number;
+};
 
 /** Published prices in US dollars per million tokens. */
-export type Model = { id: string; inputPrice: number; outputPrice: number };
+export type Model = {
+  id: string;
+  inputPrice: number;
+  outputPrice: number;
+  /** What a token read from the cache costs, as a multiple of inputPrice. */
+  cacheRead: number;
+};
 
 export type Provider = {
   name: "anthropic" | "openai";
@@ -104,20 +118,22 @@ function roundText(events: StreamEvents) {
 }
 
 /**
- * Every input token of an Anthropic request: cache writes and reads are
- * counted apart from input_tokens. /cost prices them all at the input price,
- * which overstates cache reads (billed at a tenth) rather than understating.
+ * The input side of an Anthropic request's usage. The API counts cache writes
+ * and reads apart from input_tokens; inputTokens here is all three, and the
+ * two cache counts are kept beside it because they have their own prices.
  */
 function anthropicInput(usage: {
   input_tokens: number | null;
   cache_creation_input_tokens?: number | null;
   cache_read_input_tokens?: number | null;
-}): number {
-  return (
-    (usage.input_tokens ?? 0) +
-    (usage.cache_creation_input_tokens ?? 0) +
-    (usage.cache_read_input_tokens ?? 0)
-  );
+}) {
+  const cachedTokens = usage.cache_read_input_tokens ?? 0;
+  const cacheWriteTokens = usage.cache_creation_input_tokens ?? 0;
+  return {
+    inputTokens: (usage.input_tokens ?? 0) + cacheWriteTokens + cachedTokens,
+    cachedTokens,
+    cacheWriteTokens,
+  };
 }
 
 /**
@@ -150,16 +166,18 @@ function lazy<T>(create: () => T): () => T {
 
 // https://platform.claude.com/docs/en/about-claude/pricing (Haiku 5.5: prompts up to 100K tokens)
 const ANTHROPIC_MODELS: Model[] = [
-  { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5 },
-  { id: "claude-sonnet-5-5", inputPrice: 2, outputPrice: 10 },
-  { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20 },
+  { id: "claude-haiku-5-5", inputPrice: 0.1, outputPrice: 0.5, cacheRead: 0.1 },
+  { id: "claude-sonnet-5-5", inputPrice: 2, outputPrice: 10, cacheRead: 0.05 },
+  { id: "claude-opus-5-5", inputPrice: 4, outputPrice: 20, cacheRead: 0.05 },
 ];
 
-// https://developers.openai.com/api/docs/pricing (standard tier; gpt-5.4 under 272K context)
+// https://developers.openai.com/api/docs/pricing (standard tier; gpt-5.4 under 272K context).
+// The course gives no cache price for these, so a cached token costs the full
+// input price: an overstatement, never an understatement.
 const OPENAI_MODELS: Model[] = [
-  { id: "gpt-5.4-mini", inputPrice: 0.75, outputPrice: 4.5 },
-  { id: "gpt-5.4-nano", inputPrice: 0.2, outputPrice: 1.25 },
-  { id: "gpt-5.4", inputPrice: 2.5, outputPrice: 15 },
+  { id: "gpt-5.4-mini", inputPrice: 0.75, outputPrice: 4.5, cacheRead: 1 },
+  { id: "gpt-5.4-nano", inputPrice: 0.2, outputPrice: 1.25, cacheRead: 1 },
+  { id: "gpt-5.4", inputPrice: 2.5, outputPrice: 15, cacheRead: 1 },
 ];
 
 /** A listed model with its prices, from either provider; undefined if unlisted. */
@@ -167,15 +185,28 @@ export function priceOf(modelId: string): Model | undefined {
   return [...ANTHROPIC_MODELS, ...OPENAI_MODELS].find((m) => m.id === modelId);
 }
 
+/** What a token written to the cache costs, as a multiple of the input price. */
+const CACHE_WRITE = 1.25;
+
+/** Dollars for these tokens at this model's prices. */
+export function dollarsFor(price: Model, usage: Usage): number {
+  const { inputTokens, outputTokens } = usage;
+  const { cachedTokens = 0, cacheWriteTokens = 0 } = usage;
+  const input =
+    inputTokens -
+    cachedTokens -
+    cacheWriteTokens +
+    cachedTokens * price.cacheRead +
+    cacheWriteTokens * CACHE_WRITE;
+  return (
+    (input * price.inputPrice + outputTokens * price.outputPrice) / 1_000_000
+  );
+}
+
 /** Dollars for these tokens at the model's listed price; 0 when it has none. */
 export function costOf(modelId: string, usage: Usage): number {
   const price = priceOf(modelId);
-  if (!price) return 0;
-  return (
-    (usage.inputTokens * price.inputPrice +
-      usage.outputTokens * price.outputPrice) /
-    1_000_000
-  );
+  return price ? dollarsFor(price, usage) : 0;
 }
 
 export function anthropic(options: ProviderOptions = {}): Provider {
@@ -194,7 +225,12 @@ export function anthropic(options: ProviderOptions = {}): Provider {
     async stream(completion, events) {
       const tools = completion.tools ?? [];
       const messages: Anthropic.MessageParam[] = [...completion.messages];
-      const total: Usage = { inputTokens: 0, outputTokens: 0 };
+      const total = {
+        inputTokens: 0,
+        outputTokens: 0,
+        cachedTokens: 0,
+        cacheWriteTokens: 0,
+      };
       const toolParams: Anthropic.Tool[] = tools.map((t) => ({
         name: t.name,
         description: t.description,
@@ -221,17 +257,18 @@ export function anthropic(options: ProviderOptions = {}): Provider {
           ...(toolParams.length > 0 && { tools: toolParams }),
         });
 
-        const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+        let input = anthropicInput({ input_tokens: 0 });
+        let outputTokens = 0;
         let started: Anthropic.Usage | undefined;
         for await (const event of stream) {
           if (event.type === "message_start") {
             started = event.message.usage;
-            usage.inputTokens = anthropicInput(started);
+            input = anthropicInput(started);
           } else if (event.type === "message_delta") {
             // The final event's counts win; message_start's input is the fallback.
             // A count the delta leaves out keeps message_start's value.
             const u = event.usage;
-            usage.inputTokens = anthropicInput({
+            input = anthropicInput({
               input_tokens: u.input_tokens ?? started?.input_tokens ?? 0,
               cache_creation_input_tokens:
                 u.cache_creation_input_tokens ??
@@ -239,7 +276,7 @@ export function anthropic(options: ProviderOptions = {}): Provider {
               cache_read_input_tokens:
                 u.cache_read_input_tokens ?? started?.cache_read_input_tokens,
             });
-            usage.outputTokens = event.usage.output_tokens;
+            outputTokens = u.output_tokens;
           } else if (
             event.type === "content_block_delta" &&
             event.delta.type === "text_delta"
@@ -247,8 +284,10 @@ export function anthropic(options: ProviderOptions = {}): Provider {
             text.write(event.delta.text);
           }
         }
-        total.inputTokens += usage.inputTokens;
-        total.outputTokens += usage.outputTokens;
+        total.inputTokens += input.inputTokens;
+        total.outputTokens += outputTokens;
+        total.cachedTokens += input.cachedTokens;
+        total.cacheWriteTokens += input.cacheWriteTokens;
 
         // Only a finished tool_use stop runs anything: a max_tokens stop may
         // have cut a call's input short.
@@ -294,7 +333,7 @@ export function openai(options: ProviderOptions = {}): Provider {
       const input: OpenAI.Responses.ResponseInputItem[] = [
         ...completion.messages,
       ];
-      const total: Usage = { inputTokens: 0, outputTokens: 0 };
+      const total = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 };
       const toolParams: OpenAI.Responses.FunctionTool[] = tools.map(openaiTool);
       const text = roundText(events);
 
@@ -303,6 +342,8 @@ export function openai(options: ProviderOptions = {}): Provider {
         const response = await respond(input);
         total.inputTokens += response.usage?.input_tokens ?? 0;
         total.outputTokens += response.usage?.output_tokens ?? 0;
+        total.cachedTokens +=
+          response.usage?.input_tokens_details?.cached_tokens ?? 0;
 
         // An incomplete response may hold a call with cut-off arguments.
         if (response.status !== "completed" || round === MAX_ROUNDS) {

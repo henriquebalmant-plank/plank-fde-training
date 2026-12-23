@@ -14,8 +14,8 @@ function fakeProvider(
   const provider: Provider = {
     name,
     models: [
-      { id: `${name}-small`, inputPrice: 1, outputPrice: 5 },
-      { id: `${name}-large`, inputPrice: 3, outputPrice: 15 },
+      { id: `${name}-small`, inputPrice: 1, outputPrice: 5, cacheRead: 0.1 },
+      { id: `${name}-large`, inputPrice: 3, outputPrice: 15, cacheRead: 0.1 },
     ],
     async stream(completion, events) {
       requests.push(structuredClone(completion));
@@ -123,6 +123,21 @@ describe("Session", () => {
     });
   });
 
+  test("cost() prices cached and written tokens apart", async () => {
+    const { provider } = fakeProvider("anthropic", ["ok"], {
+      inputTokens: 3_000_000,
+      outputTokens: 0,
+      cachedTokens: 1_000_000,
+      cacheWriteTokens: 1_000_000,
+    });
+    const session = new Session({ ...base, provider });
+    await session.send("Hi", { text: () => {} });
+
+    // $1 a million: one at full price, one at 0.1, one at 1.25.
+    expect(session.cost().dollars).toBeCloseTo(2.35);
+    expect(session.cost().inputTokens).toBe(3_000_000);
+  });
+
   test("cost() counts an unlisted model's tokens and names it unpriced", async () => {
     const { provider } = fakeProvider("anthropic", ["ok"], {
       inputTokens: 1_000_000,
@@ -160,7 +175,7 @@ describe("Session", () => {
     };
     const provider: Provider = {
       name: "anthropic",
-      models: [{ id: "m", inputPrice: 1, outputPrice: 1 }],
+      models: [{ id: "m", inputPrice: 1, outputPrice: 1, cacheRead: 0.1 }],
       async stream(completion, events) {
         requests.push(completion);
         events.text("Echoing. ");
