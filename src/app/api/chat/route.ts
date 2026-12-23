@@ -20,7 +20,8 @@ import {
 import { after } from "next/server";
 import { z } from "zod";
 
-import { chatModel, chatTools } from "@/lib/chat";
+import { chatTools } from "@/lib/ai-tools";
+import { chatModel } from "@/lib/chat";
 import { config } from "@/lib/config";
 import { compact } from "@/lib/context";
 import { query } from "@/lib/db";
