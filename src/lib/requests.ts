@@ -142,6 +142,17 @@ export async function requestSummary(): Promise<RequestSummary> {
   return summary;
 }
 
+/** Requests still open, made more than this many days ago, oldest first. */
+export async function openSince(days: number): Promise<WorkRequest[]> {
+  const rows = await query(
+    `select ${COLUMNS} from requests
+     where status = 'open' and created_at < now() - $1 * interval '1 day'
+     order by created_at, seq`,
+    [days],
+  );
+  return rows.map(toRequest);
+}
+
 /** The request with this id, or undefined when there is none. */
 export async function getRequest(id: string): Promise<WorkRequest | undefined> {
   // Request-time data, like listRequests().
