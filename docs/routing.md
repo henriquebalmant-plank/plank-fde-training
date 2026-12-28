@@ -47,7 +47,7 @@ Three programs choose their own model: the terminal chat, its `/research` chain 
 - **The judge is noisy.** Over 24 chat answers a deviation of 0.10 gives a standard error of 0.02, so a gap of 0.01 says nothing.
 - **These sets are too easy to separate the sizes.** Extraction is at the maximum for both. The result shows that the small model is enough for these cases, not that the two are equal. Harder cases are the next step.
 - The small model also judged its own answers, and a model can be kind to its own work. Since 2026-12-28 the large model judges ([D16](../brain/architecture/decisions.md)), so a new run is not comparable with this table. `pnpm eval:calibrate` compares the judge with a person.
-- **The large judge accepts good replies; whether it catches bad ones is hardly tested.** On 2026-12-28 it was within 0.25 of a person on 20 of 20 replies, 3 of them exactly 0.25 away, and 0.05 below the person on average. The person gave 19 of the 20 full marks. The next calibration should use the replies with the lowest scores.
+- **The large judge accepts good replies; whether it catches bad ones is not tested.** On 2026-12-28 it was within 0.25 of a person on 20 of 20 replies, 2 of them exactly 0.25 away, and 0.06 below the person on average. The person gave all 20 full marks. The next calibration should use the replies with the lowest scores.
 
 ## What an OpenAI key would change
 
