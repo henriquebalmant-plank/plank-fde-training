@@ -72,6 +72,23 @@ describe("evalsView", () => {
       [{ mean: 0.93 }, { mean: 0.931 }],
       false,
     ],
+    // Another route is another model: its runs say nothing about this one's.
+    [
+      "The first run on this route.",
+      [{ route: "openai/small", mean: 0.8 }, {}],
+      false,
+    ],
+    [
+      "Up 0.08 on this route's previous run, more than the 0.06 that is noise.",
+      [{ mean: 0.85 }, { route: "openai/small", mean: 0.99 }, {}],
+      false,
+    ],
+    // The smaller run and the wider spread decide, as in the gate.
+    [
+      "Up 0.08 on the run before. Under 0.16 is noise.",
+      [{ mean: 0.85, cases: 6, deviation: 0.2 }, {}],
+      false,
+    ],
     ["Below the gate.", [{ mean: 0.69 }], true],
     [
       "Below the gate, with 3 hard failures.",

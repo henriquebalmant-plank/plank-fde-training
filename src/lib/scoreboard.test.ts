@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { describe, expect, test } from "vitest";
 
+import { Run } from "./eval-suite";
 import { run } from "./fixtures/runs";
 import {
   margin,
@@ -18,6 +19,13 @@ describe("parseScoreboard", () => {
     const text = runs.map((each) => JSON.stringify(each)).join("\n\n");
     expect(parseScoreboard(`${text}\n`)).toEqual(runs);
     expect(parseScoreboard("")).toEqual([]);
+  });
+
+  test("takes the lines that pnpm eval writes, and no others", () => {
+    expect(Run.parse(run())).toEqual(run());
+    const more = { ...run(), extra: 1 };
+    expect(Run.safeParse(more).success).toBe(false);
+    expect(() => parseScoreboard(JSON.stringify(more))).toThrow("extra");
   });
 
   test.each([

@@ -1,3 +1,4 @@
+import { detectable } from "@/lib/eval";
 import {
   margin,
   type FrameworkAverage,
@@ -7,7 +8,7 @@ import {
 
 import { formatSpend } from "../traces/trace-view";
 
-/** The mean under which a run fails (`pnpm eval --gate`). */
+/** The mean under which a run fails: BAR in cli/eval.ts, for `--gate`. */
 export const GATE = 0.7;
 
 /** Runs in a tile's line. The table below it has them all. */
@@ -57,11 +58,6 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 
 const score = (value: number) => value.toFixed(2);
 
-/** The smallest change between 2 runs of this size that isn't noise. */
-function detectable(sd: number, n: number): number {
-  return 1.96 * sd * Math.sqrt(2 / n);
-}
-
 /** "$0.31"; a spend under a cent reads "<$0.01". */
 function cents(dollars: number): string {
   if (dollars === 0) return "$0";
@@ -75,7 +71,7 @@ export function evalsView(runs: readonly Run[]): TaskView[] {
       .filter((run) => run.task === task && !run.smoke)
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     if (own.length === 0) return [];
-    const [last, before] = own;
+    const [last, ...earlier] = own;
     return [
       {
         task,
@@ -86,7 +82,7 @@ export function evalsView(runs: readonly Run[]): TaskView[] {
           .slice(0, LINE)
           .map(({ mean }) => mean)
           .reverse(),
-        ...verdict(last, before),
+        ...verdict(last, earlier),
         runs: own.map((run) => ({
           at: run.at,
           time: `${clock.format(new Date(run.at))} UTC`,
@@ -103,10 +99,13 @@ export function evalsView(runs: readonly Run[]): TaskView[] {
   });
 }
 
-/** What the last run says: a failed gate, or its change on the run before. */
+/**
+ * What the last run says: a failed gate, or its change since the last run on
+ * the same route. The rule for noise is the gate's, in cli/eval.ts.
+ */
 function verdict(
   last: Run,
-  before: Run | undefined,
+  earlier: readonly Run[],
 ): { note: string; failed: boolean } {
   const hard = last.hardFailures.length;
   const failures = `${hard} hard failure${hard === 1 ? "" : "s"}`;
@@ -115,9 +114,16 @@ function verdict(
     return { note: `Below the gate${also}.`, failed: true };
   }
   if (hard > 0) return { note: `Fails the gate: ${failures}.`, failed: true };
-  if (!before) return { note: "The first run.", failed: false };
+  const before = earlier.find(({ route }) => route === last.route);
+  if (!before) {
+    const where = earlier.length > 0 ? " on this route" : "";
+    return { note: `The first run${where}.`, failed: false };
+  }
 
-  const noise = detectable(last.deviation, last.cases * last.runs);
+  const noise = detectable(
+    Math.max(last.deviation, before.deviation),
+    Math.min(last.cases * last.runs, before.cases * before.runs),
+  );
   const change = last.mean - before.mean;
   const size = score(Math.abs(change));
   if (size === "0.00") {
@@ -126,7 +132,7 @@ function verdict(
       failed: false,
     };
   }
-  const moved = `${change > 0 ? "Up" : "Down"} ${size} on the run before`;
+  const moved = `${change > 0 ? "Up" : "Down"} ${size} on ${before === earlier[0] ? "the run before" : "this route's previous run"}`;
   return {
     note:
       Math.abs(change) > noise

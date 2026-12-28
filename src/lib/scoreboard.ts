@@ -7,12 +7,16 @@ import path from "node:path";
 
 import { z } from "zod";
 
-export const EVAL_TASKS = ["chat", "extract", "triage"] as const;
+import type { Run } from "./eval-suite";
 
-const RunSchema = z.object({
+export type { Run };
+
+// eval-suite.ts has this schema for `pnpm eval`, but loading it here would put
+// Playwright in the page. The type and a test keep the two the same.
+const RunSchema: z.ZodType<Run> = z.strictObject({
   at: z.iso.datetime(),
   commit: z.string().min(1),
-  task: z.enum(EVAL_TASKS),
+  task: z.enum(["chat", "extract", "triage"]),
   route: z.string().min(1),
   smoke: z.boolean(),
   cases: z.int().positive(),
@@ -24,9 +28,6 @@ const RunSchema = z.object({
   /** The judge included. */
   dollars: z.number().nonnegative(),
 });
-
-/** One line of content/eval/scoreboard.jsonl. */
-export type Run = z.infer<typeof RunSchema>;
 
 /** The recorded runs, in the file's order. A bad line throws with its number. */
 export function parseScoreboard(text: string): Run[] {
