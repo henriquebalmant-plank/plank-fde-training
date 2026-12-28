@@ -40,7 +40,7 @@ export function TracesReport({ summary }: { summary: TraceSummary }) {
       </dl>
 
       <Section id="tenants" title="Spend by tenant">
-        <Table className={`${TABLE} min-w-[420px]`}>
+        <Table aria-labelledby="tenants" className={`${TABLE} min-w-[420px]`}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <Head className="w-1/2">Tenant</Head>
@@ -67,7 +67,7 @@ export function TracesReport({ summary }: { summary: TraceSummary }) {
           title="Prompt versions"
           note="Compare spend and latency before you move traffic."
         >
-          <Table className={`${TABLE} min-w-[520px]`}>
+          <Table aria-labelledby="prompts" className={`${TABLE} min-w-[520px]`}>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <Head className="w-[36%]">Version</Head>
@@ -93,7 +93,7 @@ export function TracesReport({ summary }: { summary: TraceSummary }) {
       )}
 
       <Section id="latest" title="Latest calls">
-        <Table className={`${TABLE} min-w-[700px]`}>
+        <Table aria-labelledby="latest" className={`${TABLE} min-w-[700px]`}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <Head className="w-[28%]">Call</Head>
