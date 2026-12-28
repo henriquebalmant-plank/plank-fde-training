@@ -5,6 +5,7 @@
 // (cli/) load it as plain Node.
 import { z } from "zod";
 
+import { customer } from "./customer";
 import type { Embedder } from "./embeddings";
 import {
   SECTIONS,
@@ -20,10 +21,7 @@ import { tool, type Tool } from "./tool";
 import type { Query } from "./tools";
 
 /** The sections a customer may read. */
-export const customerSections = [
-  "faq",
-  "policies",
-] as const satisfies readonly Section[];
+export const customerSections: readonly Section[] = customer.customerSections;
 
 export type KnowledgeOptions = {
   db: Query;

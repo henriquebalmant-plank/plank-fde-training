@@ -2,6 +2,7 @@
 // Node, so it imports neither `server-only` nor `@/lib/config`; fetch and the
 // DNS resolver come in as options so tests can pass fakes.
 import { z } from "zod";
+import { customer } from "../customer";
 import { tool } from "../tool";
 import { TIMEOUT_MS, decodeEntities, readPage, type ReadOptions } from "../web";
 
@@ -120,7 +121,7 @@ export function webSearchTool(options: SearchOptions) {
     name: "web_search",
     description:
       "Search the web with Brave Search. Call it for facts that may be newer than your training, " +
-      "or that are not in WorkBot's company policies: news, prices, releases, public documentation. " +
+      `or that are not in ${customer.assistant}'s company policies: news, prices, releases, public documentation. ` +
       'Example: {"query": "Next.js 16 release date"}. Returns the top results with title, URL and snippet; ' +
       "call read_url on a result to read the whole page.",
     input: z.object({

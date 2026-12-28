@@ -126,7 +126,7 @@ export async function requestSummary(): Promise<RequestSummary> {
   const summary: RequestSummary = {
     total: 0,
     byStatus: { open: 0, in_progress: 0, done: 0 },
-    byTeam: { engineering: 0, design: 0, operations: 0, finance: 0, people: 0 },
+    byTeam: Object.fromEntries(TEAMS.map((team) => [team, 0])),
     byPriority: { low: 0, medium: 0, high: 0, urgent: 0 },
     latest: [],
   };

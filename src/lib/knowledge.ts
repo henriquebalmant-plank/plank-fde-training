@@ -10,10 +10,10 @@ import { z } from "zod";
 
 import type { Embedder } from "./embeddings";
 import { TEAMS } from "./request-model";
+import { SECTIONS, type Section } from "./sections";
 import type { Query } from "./tools";
 
-export const SECTIONS = ["policies", "manuals", "it", "faq", "people"] as const;
-export type Section = (typeof SECTIONS)[number];
+export { SECTIONS, type Section };
 
 export type KnowledgeDocument = {
   /** "policies/refunds": section and slug, without .md. */

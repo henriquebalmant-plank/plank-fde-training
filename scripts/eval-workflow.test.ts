@@ -59,6 +59,8 @@ describe(".github/workflows/eval.yml", () => {
         // The prompt, the tools, the models and the evals' code.
         "src/lib/**",
         "cli/**",
+        // The customer, whose names and teams are in the prompts.
+        "content/customer.json",
         // The evals' cases and the knowledge base.
         "content/eval/**",
         "content/knowledge/**",

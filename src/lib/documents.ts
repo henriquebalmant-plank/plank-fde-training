@@ -4,6 +4,7 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
+import { customer } from "./customer";
 import type { Document, DocumentType } from "./document-model";
 import { extract, type Source } from "./extract";
 import { NewRequestSchema, type NewRequest } from "./request-model";
@@ -64,7 +65,7 @@ function draft(document: Document): Omit<NewRequest, "details"> & {
       const name = words("Pay", data.vendor, "invoice", data.number);
       return {
         title: total ? `${name}, ${total}` : name,
-        team: "finance",
+        team: customer.filing.invoice,
         priority: "medium",
         details: [
           `Invoice from ${oneLine(data.vendor) || "an unnamed vendor"}`,
@@ -87,15 +88,13 @@ function draft(document: Document): Omit<NewRequest, "details"> & {
         ],
       };
     }
-    // WorkBot has no support team: operations owns customer orders, so
-    // complaints and questions go there with everything else.
     case "email": {
       const { data } = document;
       return {
         title:
           words(data.subject) ||
           (words(data.from) ? words("Email from", data.from) : "Email"),
-        team: "operations",
+        team: customer.filing.email,
         priority: data.urgency,
         details: [
           `Email, read as: ${data.intent}`,
@@ -112,7 +111,7 @@ function draft(document: Document): Omit<NewRequest, "details"> & {
         title:
           words(data.subject) ||
           (words(data.from) ? words("Letter from", data.from) : "Letter"),
-        team: "operations",
+        team: customer.filing.letter,
         priority: "medium",
         details: [
           oneLine(data.summary) || "Letter or form",
@@ -144,7 +143,7 @@ function draft(document: Document): Omit<NewRequest, "details"> & {
           data.title,
           words(data.company) ? `at ${data.company}` : null,
         ),
-        team: "operations",
+        team: customer.filing.job,
         priority: "medium",
         details: [
           `Job posting for ${oneLine(data.title) || "an unnamed role"}`,
@@ -161,9 +160,9 @@ function draft(document: Document): Omit<NewRequest, "details"> & {
 }
 
 /**
- * The work request a document files: invoices go to finance and everything
- * else to operations, and an email's urgency becomes the priority. The title
- * and the details are shortened to what a request holds.
+ * The work request a document files: the customer's filing rules pick the team
+ * by the kind of document, and an email's urgency becomes the priority. The
+ * title and the details are shortened to what a request holds.
  */
 export function toRequest(document: Document): NewRequest {
   const { title, details, ...rest } = draft(document);
