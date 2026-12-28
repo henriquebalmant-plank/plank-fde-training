@@ -4,8 +4,16 @@
 //   node --env-file-if-exists=.env.local --import tsx cli/eval.ts
 // Flags: --task chat|extract|triage|all (chat by default), --runs <n> per case
 // (1 to 10, 2 by default), --only <kind or case id>, where a document's kind is
-// its type and a message's is its team, and --prompt <name@version> for the
-// chat (the live version with the most traffic by default).
+// its type and a message's is its team, --smoke for the small marked set, and
+// --prompt <name@version> for the chat (the live version with the most traffic
+// by default).
+//
+// --gate exits 1 on a hard failure, a mean under 0.7 or a run that couldn't
+// finish, and warns when the mean fell since the last recorded run by more than
+// noise. --record adds a line per task to content/eval/scoreboard.jsonl, and
+// needs a clean checkout, because the line names the commit. --report <file>
+// writes the gate's result as Markdown, for a pull request's comment. Without
+// --gate, a low score exits with 0.
 //
 // For each task it prints a Markdown table, the overall mean, the hard failures
 // (scored 0 by code alone, such as a forbidden phrase) and the smallest change
@@ -15,8 +23,11 @@
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
 // so it reads VOYAGE_API_KEY itself, the models' keys and ROUTES through
 // cli/models.ts, and DATABASE_URL through cli/db.ts. Extract needs Chrome.
+import { execFile } from "node:child_process";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, promisify } from "node:util";
 
 import type { Page } from "playwright-core";
 
@@ -29,6 +40,7 @@ import {
   extractSuite,
   firstRoute,
   livePrompt,
+  Run,
   triageSuite,
   type Case,
   type EvalTask,
@@ -48,13 +60,33 @@ const PARALLEL = 4;
 
 const MAX_RUNS = 10;
 
+/** The lowest mean that passes the gate. */
+const BAR = 0.7;
+
+const SCOREBOARD = path.join(
+  process.cwd(),
+  "content",
+  "eval",
+  "scoreboard.jsonl",
+);
+
 type Flags = {
   tasks: readonly EvalTask[];
   runs: number;
+  /** Only the cases marked for every pull request. */
+  smoke: boolean;
   /** A kind or a case id. */
   only?: string;
   /** A version of the chat's prompt, such as "workbot/system@2". */
   prompt?: string;
+};
+
+/** What happens with the results. */
+type Outputs = {
+  gate: boolean;
+  record: boolean;
+  /** The file for the Markdown report. */
+  report?: string;
 };
 
 export type Options = Flags & {
@@ -65,7 +97,7 @@ export type Options = Flags & {
   print(line: string): void;
 };
 
-export function parseFlags(args: string[]): Flags {
+export function parseFlags(args: string[]): Flags & Outputs {
   const { values } = parseArgs({
     args,
     options: {
@@ -73,6 +105,10 @@ export function parseFlags(args: string[]): Flags {
       prompt: { type: "string" },
       runs: { type: "string", default: "2" },
       only: { type: "string" },
+      smoke: { type: "boolean", default: false },
+      gate: { type: "boolean", default: false },
+      record: { type: "boolean", default: false },
+      report: { type: "string" },
     },
   });
   const runs = Number(values.runs);
@@ -89,7 +125,12 @@ export function parseFlags(args: string[]): Flags {
   if (values.prompt !== undefined && !tasks.includes("chat")) {
     throw new Error("--prompt is for the chat task");
   }
-  return { tasks, runs, only: values.only, prompt: values.prompt };
+  const { only, prompt, smoke, gate, record, report } = values;
+  // A part of the cases can't be compared with a whole run.
+  if (only !== undefined && (gate || record || report !== undefined)) {
+    throw new Error("--gate, --record and --report don't go with --only");
+  }
+  return { tasks, runs, only, prompt, smoke, gate, record, report };
 }
 
 /** The version `name@version` names, or the one with the most traffic. */
@@ -124,6 +165,9 @@ async function score(one: Case, runs: number) {
 /** What one task's run came to. */
 export type Result = {
   task: EvalTask;
+  route: Route;
+  /** How many cases ran. */
+  cases: number;
   /** One for each run that finished. */
   scores: number[];
   hardFailures: { id: string; kind: string; reason: string }[];
@@ -135,7 +179,7 @@ export type Result = {
 
 /** Runs the cases in batches, and prints a row for each and the summary. */
 async function runCases(
-  task: EvalTask,
+  { task, route }: { task: EvalTask; route: Route },
   cases: readonly Case[],
   { db, runs, print }: Options,
   trace: { name: string; prompt?: string },
@@ -144,6 +188,8 @@ async function runCases(
   const [{ start }] = await db<{ start: Date }>("select now() as start");
   const result: Result = {
     task,
+    route,
+    cases: cases.length,
     scores: [],
     hardFailures: [],
     failed: 0,
@@ -210,7 +256,7 @@ async function runCases(
 /** Runs one task's cases on its route. Null when `--only` leaves none. */
 const tasks: Record<EvalTask, (options: Options) => Promise<Result | null>> = {
   async chat(options) {
-    const { db, only, print, runs } = options;
+    const { db, print } = options;
     const answerer = options.route("chat");
     const examiner = options.route("judge");
     const embedder = voyage(process.env.VOYAGE_API_KEY);
@@ -224,15 +270,18 @@ const tasks: Record<EvalTask, (options: Options) => Promise<Result | null>> = {
         db,
         embedder,
       }),
-      only,
+      options,
     );
     if (cases.length === 0) return null;
     // The answers search the documents as they are now.
     await indexKnowledge(db, embedder);
     print(
-      `chat: ${label}, ${times(runs)}, answers by ${named(answerer)}, judged by ${named(examiner)}\n`,
+      `chat: ${label}, ${size(options)}, answers by ${named(answerer)}, judged by ${named(examiner)}\n`,
     );
-    return runCases("chat", cases, options, { name: "answer", prompt: label });
+    return runCases({ task: "chat", route: answerer.route }, cases, options, {
+      name: "answer",
+      prompt: label,
+    });
   },
 
   async extract(options) {
@@ -240,35 +289,40 @@ const tasks: Record<EvalTask, (options: Options) => Promise<Result | null>> = {
     return options.withPage(async (page) => {
       const cases = pick(
         await extractSuite({ model: reader.model, page }),
-        options.only,
+        options,
       );
       if (cases.length === 0) return null;
-      options.print(
-        `extract: ${times(options.runs)}, read by ${named(reader)}\n`,
+      options.print(`extract: ${size(options)}, read by ${named(reader)}\n`);
+      return runCases(
+        { task: "extract", route: reader.route },
+        cases,
+        options,
+        { name: "extract" },
       );
-      return runCases("extract", cases, options, { name: "extract" });
     });
   },
 
   async triage(options) {
     const sorter = options.route("triage");
-    const cases = pick(
-      await triageSuite({ model: sorter.model }),
-      options.only,
-    );
+    const cases = pick(await triageSuite({ model: sorter.model }), options);
     if (cases.length === 0) return null;
-    options.print(`triage: ${times(options.runs)}, by ${named(sorter)}\n`);
-    return runCases("triage", cases, options, { name: "triage" });
+    options.print(`triage: ${size(options)}, by ${named(sorter)}\n`);
+    return runCases({ task: "triage", route: sorter.route }, cases, options, {
+      name: "triage",
+    });
   },
 };
 
-const pick = (cases: Case[], only: string | undefined) =>
+/** The cases that --smoke and --only leave. */
+const pick = (cases: Case[], { smoke, only }: Flags) =>
   cases.filter(
-    ({ id, kind }) => only === undefined || id === only || kind === only,
+    (one) =>
+      (!smoke || one.smoke) &&
+      (only === undefined || one.id === only || one.kind === only),
   );
 
-const times = (runs: number) =>
-  `${runs} ${runs === 1 ? "run" : "runs"} per case`;
+const size = ({ runs, smoke }: Pick<Flags, "runs" | "smoke">) =>
+  `${smoke ? "smoke set, " : ""}${count(runs, "run")} per case`;
 
 const named = ({ route, model }: { route: Route; model: ConcreteModel }) =>
   `${route} (${model.modelId})`;
@@ -284,6 +338,10 @@ export async function evaluate(options: Options): Promise<Result[]> {
     if (results.length > 0) options.print("");
     const result = await tasks[task](options);
     if (result) results.push(result);
+    // A task the gate never measured must not pass.
+    else if (options.only === undefined) {
+      throw new Error(`No case of ${task} is marked for the smoke set`);
+    }
   }
   if (results.length === 0) {
     throw new Error(
@@ -293,17 +351,228 @@ export async function evaluate(options: Options): Promise<Result[]> {
   return results;
 }
 
+/** The gate's view of one task. */
+type Outcome = {
+  result: Result;
+  /** The last comparable run, when one is recorded. */
+  last?: Run;
+  /** Each one fails the gate. */
+  problems: string[];
+  warnings: string[];
+};
+
+/** Every recorded run, the oldest first. A bad line throws with its number. */
+async function readScoreboard(file: string): Promise<Run[]> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  return text.split("\n").flatMap((line, index) => {
+    if (line.trim() === "") return [];
+    try {
+      return [Run.parse(JSON.parse(line))];
+    } catch (error) {
+      throw new Error(`${path.basename(file)}, line ${index + 1} is no run`, {
+        cause: error,
+      });
+    }
+  });
+}
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+/** Judges one task's result, beside the last run it can be compared with. */
+export function check(
+  result: Result,
+  smoke: boolean,
+  recorded: readonly Run[],
+): Outcome {
+  const { task, route, scores, hardFailures, failed } = result;
+  const last = recorded.findLast(
+    (run) => run.task === task && run.route === route && run.smoke === smoke,
+  );
+  const problems: string[] = [];
+  const warnings: string[] = [];
+  if (failed > 0) problems.push(`${count(failed, "run")} didn't finish`);
+  if (hardFailures.length > 0) {
+    problems.push(count(hardFailures.length, "hard failure"));
+  }
+  if (scores.length === 0) problems.push("no answer was scored");
+  else {
+    const { mean, deviation } = stats(scores);
+    // Three decimals, so 0.697 doesn't read as 0.70.
+    if (mean < BAR) {
+      problems.push(`the mean ${mean.toFixed(3)} is under ${BAR}`);
+    }
+    if (last) {
+      // The two runs can differ in size and spread. The smaller size and the
+      // wider spread give the larger margin, so the warning is no false alarm.
+      const noise = detectable(
+        Math.max(deviation ?? 0, last.deviation),
+        Math.min(scores.length, last.cases * last.runs),
+      );
+      const fall = last.mean - mean;
+      if (fall > noise) {
+        warnings.push(
+          `the mean fell by ${fall.toFixed(2)} since ${last.commit.slice(0, 7)}, and noise explains ${noise.toFixed(2)}`,
+        );
+      }
+    }
+  }
+  return { result, last, problems, warnings };
+}
+
+const passed = (outcomes: readonly Outcome[]) =>
+  outcomes.every(({ problems }) => problems.length === 0);
+
+/** "+0.02", or a word when there is nothing to compare with. */
+function change({ result, last }: Outcome): string {
+  if (!last) return "no recorded run";
+  if (result.scores.length === 0) return "none";
+  const by = (stats(result.scores).mean - last.mean).toFixed(2);
+  return by.startsWith("-") ? by : `+${by}`;
+}
+
+/** The Markdown for a pull request's comment. Its last line is the verdict. */
+export function markdown(
+  outcomes: readonly Outcome[],
+  { smoke, runs }: { smoke: boolean; runs: number },
+): string {
+  const lines = [
+    `## Evals: ${size({ smoke, runs })}`,
+    "",
+    "| Task | Route | Answers | Mean | Margin | Change |",
+    "| --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const outcome of outcomes) {
+    const { task, route, scores } = outcome.result;
+    const { mean, error } =
+      scores.length > 0 ? stats(scores) : { mean: null, error: null };
+    const margin = error === null ? "none" : `±${(1.96 * error).toFixed(2)}`;
+    lines.push(
+      `| ${task} | ${route} | ${scores.length} | ${mean?.toFixed(2) ?? "none"} | ${margin} | ${change(outcome)} |`,
+    );
+  }
+  // Two runs of a case can fail for the same reason: say it once.
+  const failures = new Set(
+    outcomes.flatMap(({ result }) =>
+      result.hardFailures.map(
+        ({ id, kind, reason }) =>
+          `- ${id} (${result.task}, ${kind}): ${cell(reason)}`,
+      ),
+    ),
+  );
+  lines.push("", failures.size > 0 ? "Hard failures:" : "No hard failures.");
+  if (failures.size > 0) lines.push("", ...failures);
+  const notes = outcomes.flatMap(({ result, problems, warnings }) => [
+    ...problems.map((text) => `- ${result.task} fails: ${text}`),
+    ...warnings.map((text) => `- ${result.task}, a warning: ${text}`),
+  ]);
+  if (notes.length > 0) lines.push("", "The gate:", "", ...notes);
+  lines.push("", passed(outcomes) ? "PASS" : "FAIL");
+  return `${lines.join("\n")}\n`;
+}
+
+/** The report of a run that broke off. The log has the error. */
+const BROKEN =
+  "## Evals\n\nThe eval didn't finish. Its log says why.\n\nFAIL\n";
+
+const round = (value: number) => Number(value.toFixed(4));
+
+/** The result as a line of the scoreboard. */
+function line(
+  { task, route, cases, scores, hardFailures, dollars }: Result,
+  { smoke, runs }: Flags,
+  commit: string,
+): string {
+  const { mean, deviation } = stats(scores);
+  const run: Run = {
+    at: new Date().toISOString(),
+    commit,
+    task,
+    route,
+    smoke,
+    cases,
+    runs,
+    mean: round(mean),
+    deviation: round(deviation ?? 0),
+    hardFailures: [...new Set(hardFailures.map(({ id }) => id))],
+    dollars: round(dollars),
+  };
+  return `${JSON.stringify(run)}\n`;
+}
+
+/** What run() needs from this machine. */
+export type World = Omit<Options, keyof Flags> & {
+  /** Runs git and gives back what it printed. */
+  git(...args: string[]): Promise<string>;
+  /** The path of scoreboard.jsonl. */
+  scoreboard: string;
+};
+
+/** Runs `pnpm eval` with these flags. False means exit code 1. */
+export async function run(args: string[], world: World): Promise<boolean> {
+  const flags = parseFlags(args);
+  const { gate, record, report } = flags;
+  const { print, git, scoreboard } = world;
+  try {
+    // Both can stop the run, so they come before a call that costs money.
+    if (record && (await git("status", "--porcelain")).trim() !== "") {
+      throw new Error("--record names the commit: commit your changes first");
+    }
+    const commit = record ? (await git("rev-parse", "HEAD")).trim() : "";
+    const recorded = await readScoreboard(scoreboard);
+
+    const results = await evaluate({ ...flags, ...world });
+    const outcomes = results.map((result) =>
+      check(result, flags.smoke, recorded),
+    );
+
+    if (gate) {
+      print("");
+      for (const { result, last, problems, warnings } of outcomes) {
+        for (const text of problems) print(`${result.task} fails: ${text}`);
+        for (const text of warnings) print(`Warning, ${result.task}: ${text}`);
+        if (!last) print(`${result.task}: no recorded run to compare with`);
+      }
+      print(passed(outcomes) ? "PASS" : "FAIL");
+    }
+    if (report !== undefined) {
+      await writeFile(report, markdown(outcomes, flags));
+    }
+    if (record) {
+      for (const result of results) {
+        // The mean of a part of the runs would mislead the next comparison.
+        if (result.failed > 0) {
+          print(`${result.task} isn't recorded: some runs didn't finish`);
+        } else await appendFile(scoreboard, line(result, flags, commit));
+      }
+    }
+    return (
+      results.every(({ failed }) => failed === 0) && (!gate || passed(outcomes))
+    );
+  } catch (error) {
+    // Without this, the comment would keep the result of an older run.
+    if (report !== undefined) await writeFile(report, BROKEN);
+    throw error;
+  }
+}
+
 async function main() {
-  const flags = parseFlags(process.argv.slice(2));
   const own = settings(query);
-  const results = await evaluate({
-    ...flags,
+  const passes = await run(process.argv.slice(2), {
     db: query,
     route: (task) => firstRoute(task, own),
     withPage,
     print: console.log,
+    git: async (...args) =>
+      (await promisify(execFile)("git", args, { encoding: "utf8" })).stdout,
+    scoreboard: SCOREBOARD,
   });
-  if (results.some(({ failed }) => failed > 0)) process.exitCode = 1;
+  if (!passes) process.exitCode = 1;
 }
 
 // Not when a test imports this file.
