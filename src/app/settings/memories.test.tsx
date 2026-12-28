@@ -50,6 +50,27 @@ test("says how to start when nothing is remembered", () => {
   expect(html).not.toContain("<button");
 });
 
+/** The text of the status element, which has to come before everything else. */
+function status(shown: Memory[]) {
+  const html = renderToStaticMarkup(<Memories memories={shown} />);
+  return html.match(/^<p role="status" class="sr-only">(.*?)<\/p>/)?.[1];
+}
+
+test("says how many facts there are", () => {
+  expect(status(memories)).toContain("3 facts");
+});
+
+test("uses the singular for one", () => {
+  const text = status(memories.slice(0, 1));
+
+  expect(text).toContain("1 fact");
+  expect(text).not.toContain("1 facts");
+});
+
+test("says there are none in the same place", () => {
+  expect(status([])).toBe("WorkBot remembers nothing.");
+});
+
 test.each([
   [1, "Forget 1 fact?"],
   [5, "Forget all 5 facts?"],

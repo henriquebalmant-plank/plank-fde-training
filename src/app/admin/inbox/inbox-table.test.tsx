@@ -77,6 +77,35 @@ describe("InboxTable", () => {
     expect(html).not.toContain("<button");
   });
 
+  test("says why an expired document was not filed", () => {
+    const html = render({ status: "expired" });
+
+    expect(html).toContain("Nobody reviewed it in time. Nothing was filed.");
+    expect(html).not.toContain("<button");
+  });
+
+  test("says a rejected document was not filed", () => {
+    const html = render({ status: "rejected" });
+
+    expect(html).toContain("Nothing was filed.");
+    expect(html).not.toContain("Nobody reviewed it");
+    expect(html).not.toContain("<button");
+  });
+
+  test("leaves nothing to check once a document is closed", () => {
+    for (const status of ["rejected", "expired"] as const) {
+      const html = render({ status, review: ["tax"] });
+
+      expect(html).not.toContain("Tax");
+    }
+  });
+
+  test("has a caption for screen readers", () => {
+    const html = render({});
+
+    expect(html).toMatch(/<caption[^>]*class="[^"]*\bsr-only\b/);
+  });
+
   test("says why a document failed", () => {
     const html = render({
       status: "failed",

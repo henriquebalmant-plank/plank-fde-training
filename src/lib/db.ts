@@ -54,10 +54,17 @@ async function openPostgres(url: string): Promise<Database> {
   });
   // Serverless instances can start at the same moment; the advisory lock
   // makes them run the schema one at a time.
-  await sql.begin(async (tx) => {
-    await tx.unsafe("select pg_advisory_xact_lock(4242)");
-    for (const statement of SCHEMA) await tx.unsafe(statement);
-  });
+  try {
+    await sql.begin(async (tx) => {
+      await tx.unsafe("select pg_advisory_xact_lock(4242)");
+      for (const statement of SCHEMA) await tx.unsafe(statement);
+    });
+  } catch (error) {
+    // The next query opens a new client, so close this one. A failure to
+    // close must not hide why the setup failed.
+    await sql.end().catch(() => {});
+    throw error;
+  }
   return {
     query: (text, params) =>
       sql.unsafe(text, params as postgres.ParameterOrJSON<never>[]),
