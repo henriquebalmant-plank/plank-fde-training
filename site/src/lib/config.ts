@@ -6,8 +6,19 @@ import "server-only";
 
 const LOCAL_APP_URL = "http://localhost:3000";
 
-function parseAppUrl(raw: string | undefined): string {
-  const value = raw === undefined || raw === "" ? LOCAL_APP_URL : raw;
+function parseAppUrl(
+  raw: string | undefined,
+  vercelEnv: string | undefined,
+): string {
+  const unset = raw === undefined || raw === "";
+  // A deployed site that links to localhost sends every visitor to their own
+  // machine. Vercel's development environment is your machine, so it may.
+  if (unset && (vercelEnv === "production" || vercelEnv === "preview")) {
+    throw new Error(
+      `WORKBOT_APP_URL is required on Vercel (${vercelEnv}). Set it to the URL of the WorkBot app.`,
+    );
+  }
+  const value = unset ? LOCAL_APP_URL : raw;
   let url: URL;
   try {
     url = new URL(value);
@@ -26,5 +37,5 @@ function parseAppUrl(raw: string | undefined): string {
 
 export const config = {
   /** Where the WorkBot app runs; the site links to it. */
-  appUrl: parseAppUrl(process.env.WORKBOT_APP_URL),
+  appUrl: parseAppUrl(process.env.WORKBOT_APP_URL, process.env.VERCEL_ENV),
 } as const;
