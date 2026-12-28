@@ -1,4 +1,4 @@
-// The document eval: reads the 18 sample documents in content/eval/documents
+// The document eval: reads the 30 sample documents in content/eval/documents
 // and compares each one's kind and fields with expected.json. Loaded by
 // terminal scripts as plain Node, so it imports neither `server-only` nor
 // `@/lib/config`; the model comes in as a parameter. It needs Chrome, which
