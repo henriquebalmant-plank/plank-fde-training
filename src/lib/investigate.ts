@@ -322,7 +322,7 @@ ${RULES}`;
 // --- Tools ------------------------------------------------------------------
 
 /** The one tool all three agents share. */
-function saveFindingTool(findings: Finding[]): Tool {
+export function saveFindingTool(findings: Finding[]): Tool {
   return tool({
     name: "save_finding",
     description:
