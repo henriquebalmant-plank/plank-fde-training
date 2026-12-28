@@ -52,6 +52,18 @@ test("cites only sections that exist", async () => {
   expect(cited.filter((section) => !sections.includes(section))).toEqual([]);
 });
 
+test("adds up its score totals", () => {
+  const rows = results();
+  const total = rows.find(isTotal);
+  const marked = rows.filter((row) => !isTotal(row));
+
+  for (const column of ["Top 5", "Agent"]) {
+    const correct = marked.filter((row) => row[column] === "Correct").length;
+
+    expect(total?.[column], column).toBe(`**${correct} of ${marked.length}**`);
+  }
+});
+
 test("adds up its token totals", () => {
   const rows = results();
   const total = rows.find(isTotal);
