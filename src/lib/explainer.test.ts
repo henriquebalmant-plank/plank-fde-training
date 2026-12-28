@@ -386,10 +386,58 @@ describe("explain", () => {
     ).toMatchObject({ approved: false, reply: rest });
   });
 
-  test.each(["The editor said APPROVED.", "APPROVED", ""])(
+  test("doesn't approve a reply the editor never saw", async () => {
+    const run = scripted(["researcher", "writer"], success("APPROVED\nHello."));
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: false,
+      reply: "Hello.",
+    });
+  });
+
+  test("doesn't approve when the writer ran after the last editor", async () => {
+    const run = scripted(
+      ["researcher", "writer", "editor", "writer"],
+      success("APPROVED\nHello."),
+    );
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: false,
+    });
+  });
+
+  test("approves a revision the editor saw", async () => {
+    const run = scripted(
+      ["researcher", "writer", "editor", "writer", "editor"],
+      success("APPROVED\nHello."),
+    );
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: true,
+    });
+  });
+
+  test("reads a bold verdict and strips it from the reply", async () => {
+    const run = scripted(["editor"], success("**APPROVED**\n\nHello."));
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: true,
+      reply: "Hello.",
+    });
+  });
+
+  test.each([
+    ["**APPROVED:** Hello.", true, "Hello."],
+    ["APPROVED\n\n**Hello.**", true, "**Hello.**"],
+    ["**NOT APPROVED**\n\nHello.", false, "Hello."],
+  ])("reads the verdict in %j", async (text, approved, reply) => {
+    const run = scripted(["editor"], success(text));
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved,
+      reply,
+    });
+  });
+
+  test.each(["The editor said APPROVED.", "APPROVED", "**APPROVED**", ""])(
     "doesn't approve the final message %j",
     async (text) => {
-      const run = scripted([], success(text));
+      const run = scripted(["editor"], success(text));
       expect(await explain(question, events(), { db }, run)).toMatchObject({
         approved: false,
       });
@@ -417,7 +465,7 @@ describe("explain", () => {
   });
 
   test("runs each agent on its own model, or all of them on one", async () => {
-    const run = scripted([], success("APPROVED\nHello."));
+    const run = scripted(["editor"], success("APPROVED\nHello."));
     await explain(question, events(), { db }, run);
     await explain(question, events(), { db }, run, "claude-haiku-5-5");
 
