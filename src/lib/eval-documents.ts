@@ -1,4 +1,4 @@
-// The document eval: reads the 18 sample documents in content/eval/documents
+// The document eval: reads the 30 sample documents in content/eval/documents
 // and compares each one's kind and fields with expected.json. Loaded by
 // terminal scripts as plain Node, so it imports neither `server-only` nor
 // `@/lib/config`; the model comes in as a parameter. It needs Chrome, which
@@ -9,15 +9,22 @@ import { pathToFileURL } from "node:url";
 
 import type { LanguageModel } from "ai";
 import { chromium, type Page } from "playwright-core";
+import { z } from "zod";
 
 import { schemas, type DocumentType } from "./document-model";
 import { classify } from "./documents";
+import { caseFields } from "./eval";
 import { extract, fromPath, type Source } from "./extract";
 import { same } from "./same";
 
 const FOLDER = path.join(process.cwd(), "content", "eval", "documents");
 
-export type Expected = { kind: DocumentType; fields: Record<string, unknown> };
+export const Expected = z.strictObject({
+  kind: z.enum(Object.keys(schemas) as DocumentType[]),
+  fields: z.record(z.string(), z.unknown()),
+  ...caseFields,
+});
+export type Expected = z.infer<typeof Expected>;
 
 export type DocumentResult = {
   /** The kind the model chose; null when it failed before choosing one. */
@@ -37,7 +44,7 @@ export type DocumentResult = {
 /** Each document's file name with its right kind and fields. */
 export async function expectedDocuments(): Promise<[string, Expected][]> {
   const text = await readFile(path.join(FOLDER, "expected.json"), "utf8");
-  return Object.entries(JSON.parse(text) as Record<string, Expected>);
+  return Object.entries(z.record(z.string(), Expected).parse(JSON.parse(text)));
 }
 
 /**

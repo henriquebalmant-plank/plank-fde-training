@@ -138,6 +138,12 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-127 | Fall back to another model and rehearse an outage       | M    | 24  | Done    |
 | WB-128 | Compare the routes with pnpm routes                     | M    | 24  | Done    |
 | WB-131 | Measure and document the routes, update the backlog     | M    | 24  | Done    |
+| WB-138 | One eval suite for chat, extraction and triage          | L    | 25  | Done    |
+| WB-139 | At least 30 cases per task                              | M    | 25  | Done    |
+| WB-140 | Gate, record and report eval runs                       | M    | 25  | Done    |
+| WB-141 | Calibrate the judge against 20 human scores             | S    | 25  | Done    |
+| WB-142 | Scoreboard at /admin/evals and the gate in the fleet    | L    | 25  | Done    |
+| WB-143 | Prove the gate, improve the prompt, update the backlog  | M    | 25  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -930,6 +936,37 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - `docs/routing.md` has the measured table, and a reason for each task's route.
 - D15 is in `brain/architecture/decisions.md`, and D4 is superseded in part.
 - The backlog lists WB-122, WB-123, WB-127, WB-128 and WB-131.
+
+### WB-138: One eval suite for chat, extraction and triage
+
+- `pnpm eval --task all` scores the three tasks on the same `Case` shape, each on one route without a fallback.
+- An empty reply, a forbidden phrase or a missing tool call scores 0 before the judge is asked.
+- Each summary gives the smallest change that isn't noise.
+
+### WB-139: At least 30 cases per task
+
+- 34 chat, 32 triage and 30 document cases, each with its source. A person approved every generated or sampled one.
+- 18 cases are marked for the smoke set.
+
+### WB-140: Gate, record and report eval runs
+
+- `--gate` exits 1 on a hard failure, a mean under 0.7 or a run that didn't finish.
+- `--record` adds a line per task to `content/eval/scoreboard.jsonl`, and `--report` writes the Markdown for a pull request.
+
+### WB-141: Calibrate the judge against 20 human scores
+
+- The judge runs on Sonnet, with no fallback (D16).
+- `pnpm eval:calibrate` compares it with a person's 20 scores, and `docs/routing.md` gives the result and its limit.
+
+### WB-142: Scoreboard at /admin/evals and the gate in the fleet
+
+- `/admin/evals` shows the score per task, the recorded runs, the fallbacks, the frameworks and the fleet.
+- The fleet runs the gate after each batch, and takes its own base branch and label.
+
+### WB-143: Prove the gate, improve the prompt, update the backlog
+
+- The scoreboard has a run before and after the prompt change, and the change is compared with noise.
+- `.github/workflows/eval.yml` fails a pull request that makes the prompt worse, shown on one that was closed unmerged.
 
 ### WB-21: Require sign-in for the admin console
 

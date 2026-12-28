@@ -38,3 +38,6 @@ next-env.d.ts
 .fleet.json*
 .fleet/
 .fleet-pr.md
+
+# Candidate eval cases (pnpm eval:generate), until someone reviews them
+content/eval/candidates/

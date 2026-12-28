@@ -1,0 +1,13 @@
+From: Priyanka Oduya <p.oduya@tessaly-metrology.example>
+To: Facilities Team <facilities@workbot-industries.example>
+Subject: Torque wrench calibration certificates ready
+
+Hello facilities team,
+
+The calibration certificates for the eight torque wrenches collected from WorkBot's Plant 2 on 3 December 2026 are now ready. Certificate copies are attached to this message as a PDF, and the originals will be posted to your site office next week.
+
+No action is needed from your side. Each wrench passed at its listed settings, and the next calibration is due in twelve months.
+
+Kind regards,
+Priyanka Oduya
+Tessaly Metrology Services

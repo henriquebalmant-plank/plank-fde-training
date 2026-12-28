@@ -45,15 +45,23 @@ describe("modelOf", () => {
 });
 
 describe("routes", () => {
-  test.each(TASKS)("%s has a fallback and known routes", (task) => {
+  test.each(TASKS)("%s has known routes, none of them twice", (task) => {
     expect(new Set(routes[task]).size).toBe(routes[task].length);
-    expect(routes[task].length).toBeGreaterThan(1);
     for (const route of routes[task]) expect(allRoutes).toContain(route);
   });
 
-  test("only writing pages and reports starts on the large model", () => {
+  test("every task but the judge has a fallback", () => {
+    const alone = TASKS.filter((task) => routes[task].length === 1);
+    expect(alone).toEqual(["judge"]);
+  });
+
+  test("only pages, reports and the judge start on the large model", () => {
     const large = TASKS.filter((task) => routes[task][0].endsWith("/large"));
-    expect(large).toEqual(["generate", "research"]);
+    expect(large).toEqual(["generate", "research", "judge"]);
+  });
+
+  test("the judge never runs on the chat's first model", () => {
+    expect(routes.judge).not.toContain(routes.chat[0]);
   });
 });
 
@@ -106,7 +114,7 @@ describe("an override", () => {
     const idOf = (task: "chat" | "judge") =>
       modelFor(task, { keys, overrides }).modelId;
     expect(idOf("chat")).toBe("gpt-5.4");
-    expect(idOf("judge")).toBe("claude-haiku-5-5");
+    expect(idOf("judge")).toBe("claude-sonnet-5-5");
   });
 });
 

@@ -28,7 +28,7 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 
 ## D4: Haiku for everything by default
 
-- **Date:** 2026-12-21 (Day 8). **Superseded in part by D15**, 2026-12-23: dashboards and research moved to Sonnet, and `CHAT_MODEL` is gone. Haiku first still holds for the other tasks.
+- **Date:** 2026-12-21 (Day 8). **Superseded in part by D15**, 2026-12-23: dashboards and research moved to Sonnet, and `CHAT_MODEL` is gone. Haiku first still holds for the other tasks, except the evals' judge since **D16**, 2026-12-28.
 - **Decided:** The main and small models are both Haiku 5.5, on production too. Only the `/research` command in the terminal uses Sonnet, for 2 of its steps.
 - **Why:** It costs a twentieth of Sonnet per token, and the course is self-funded.
 - **Cost:** Weaker answers on hard questions. `pnpm eval` measures them.
@@ -116,8 +116,16 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 
 ## D15: One routing table per task
 
-- **Date:** 2026-12-23 (Day 24)
+- **Date:** 2026-12-23 (Day 24). **Superseded in part by D16**, 2026-12-28: the judge runs on Sonnet, with no fallback.
 - **Decided:** Every AI SDK call names a task, and [routing.ts](../../src/lib/routing.ts) gives each task its models in order. The small model is first where the evals show no gap. Dashboards and research start on Sonnet. The next model answers when one can't be reached.
 - **Why:** [The measurements](../../docs/routing.md) put Haiku within 0.02 of Sonnet on chat, extraction and triage, for a sixteenth of the cost or less. One table makes a change of model one line, checked by the compiler.
 - **Cost:** Both models of every task are Anthropic's, so an outage of the provider still stops WorkBot. Dashboards and research cost 20 times as much per token as on Haiku, unless `ROUTES` moves them back.
 - **To reverse:** Setting `ROUTES` for a task, without a code change. Cheap. Removing the table means naming a model again at every call.
+
+## D16: Evals as the development loop
+
+- **Date:** 2026-12-28 (Day 25)
+- **Decided:** A change to a prompt, a model or a tool is measured on the eval cases before it merges. Code checks first: a forbidden phrase, a missing tool call or a wrong document kind scores 0. Sonnet judges the rest of the chat, with no fallback, and a person's scores check the judge with `pnpm eval:calibrate`. This replaces the judge's row in D15, "One routing table per task", and is an exception to D4, "Haiku for everything by default".
+- **Why:** The chat runs on Haiku, and a model can be kind to its own work. A fallback to Haiku would bring that back without a sign in the score. A judge nobody has compared with a person gives a number nobody can trust. In [the first comparison](../../docs/routing.md) it agreed on 20 of 20 replies, but the person gave all of them full marks, so it says nothing about bad replies.
+- **Cost:** Sonnet costs 20 times Haiku per token. An outage of Sonnet stops the chat's evals. A person has to score replies by hand, again whenever the judge or its rules change. The evals measure what WorkBot does, not what its prompt says: in a test pull request (#295) the gate failed a prompt with looser sources, but passed one without the safety rules, because Haiku still refused in every case. The tests in [system-prompt.test.ts](../../src/lib/system-prompt.test.ts) guard the text of those rules, so a change that removes one of them needs a person's review.
+- **To reverse:** Setting `ROUTES=judge=anthropic/small`, or the row in [routing.ts](../../src/lib/routing.ts). Cheap for the code, but scores from two judges can't be compared.

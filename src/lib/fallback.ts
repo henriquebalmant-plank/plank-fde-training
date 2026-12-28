@@ -6,13 +6,16 @@ import { APICallError, wrapLanguageModel } from "ai";
 
 import { anthropic, openai } from "./providers";
 import type { ConcreteModel } from "./routing";
+// tracing.ts imports this file too, so use neither while the modules load.
+import { errorLabel, withTrace } from "./tracing";
 
 /**
  * One model that tries these in order. The next one gets the same call when a
  * model is down, overloaded or rate limited. A bad request or key fails at
  * once, since it would fail anywhere, and so does a call the caller gave up
  * on. A stream moves on only before it starts: after that, part of the reply
- * is already on the page. It goes by the first model's id.
+ * is already on the page. It goes by the first model's id. The next call's
+ * trace names the model that failed and why.
  */
 export function chain(models: readonly ConcreteModel[]): ConcreteModel {
   // An empty middleware brings a model of an older version up to this one's.
@@ -29,7 +32,9 @@ export function chain(models: readonly ConcreteModel[]): ConcreteModel {
             return await doGenerate();
           } catch (error) {
             if (!transient(error, params.abortSignal)) throw error;
-            return next.doGenerate(params);
+            return withTrace(failed(model.modelId, error), () =>
+              next.doGenerate(params),
+            );
           }
         },
         async wrapStream({ doStream, params }) {
@@ -37,13 +42,21 @@ export function chain(models: readonly ConcreteModel[]): ConcreteModel {
             return await doStream();
           } catch (error) {
             if (!transient(error, params.abortSignal)) throw error;
-            return next.doStream(params);
+            return withTrace(failed(model.modelId, error), () =>
+              next.doStream(params),
+            );
           }
         },
       },
     }),
   );
 }
+
+/** What the next model's trace says about the one that failed. */
+const failed = (model: string, error: unknown) => ({
+  fallbackFrom: model,
+  fallbackReason: errorLabel(error),
+});
 
 /** Whether another model could answer. The adapters mark 408, 429 and 5xx. */
 function transient(error: unknown, signal: AbortSignal | undefined): boolean {

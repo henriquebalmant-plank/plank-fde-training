@@ -148,4 +148,9 @@ export const SCHEMA: readonly string[] = [
     created_at timestamptz not null default now(),
     primary key (name, version)
   )`,
+  // For a call that took over from a model that failed: that model, and the
+  // failure's label, never its message.
+  `alter table traces
+    add column if not exists fallback_from text,
+    add column if not exists fallback_reason text`,
 ];

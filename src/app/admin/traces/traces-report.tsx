@@ -1,22 +1,22 @@
-import type { ReactNode } from "react";
-
 import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
 import type { TraceSummary } from "@/lib/tracing";
 
+import {
+  CELL,
+  Head,
+  NUMBER,
+  NumberCell,
+  RowHead,
+  Section,
+  TABLE,
+} from "../report-table";
 import { tracesView, type TracesView } from "./trace-view";
-
-const CELL = "py-3 pr-4 pl-0 align-top whitespace-normal last:pr-0";
-const HEAD =
-  "h-auto py-3 pr-4 pl-0 text-[13px] text-muted-foreground last:pr-0";
-const NUMBER = "text-right tabular-nums";
-const TABLE = "table-fixed text-[15px]/5.5";
 
 /** The totals, spend by tenant and by prompt version, and the latest calls. */
 export function TracesReport({ summary }: { summary: TraceSummary }) {
@@ -140,57 +140,4 @@ function CallRow({ call }: { call: TracesView["latest"][number] }) {
       <NumberCell>{call.latency}</NumberCell>
     </TableRow>
   );
-}
-
-function Section({
-  id,
-  title,
-  note,
-  children,
-}: {
-  id: string;
-  title: string;
-  note?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <div>
-        <h2 id={id} className="text-lg/6.5 font-semibold">
-          {title}
-        </h2>
-        {note && <p className="mt-0.5 text-sm text-muted-foreground">{note}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Head({
-  className,
-  children,
-}: {
-  className: string;
-  children: ReactNode;
-}) {
-  return (
-    <TableHead scope="col" className={`${HEAD} ${className}`}>
-      {children}
-    </TableHead>
-  );
-}
-
-function RowHead({ children }: { children: ReactNode }) {
-  return (
-    <TableHead
-      scope="row"
-      className={`${CELL} h-auto font-medium wrap-anywhere`}
-    >
-      {children}
-    </TableHead>
-  );
-}
-
-function NumberCell({ children }: { children: ReactNode }) {
-  return <TableCell className={`${CELL} ${NUMBER}`}>{children}</TableCell>;
 }

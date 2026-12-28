@@ -20,10 +20,11 @@ const FOLDER = path.join(process.cwd(), "content", "eval", "documents");
 const documents = await expectedDocuments();
 const expected = Object.fromEntries(documents);
 
-test("expected.json covers exactly the 18 documents in the folder", () => {
+test("expected.json covers exactly the 30 documents in the folder, with 4 in the smoke set", () => {
   const files = readdirSync(FOLDER).filter((name) => name !== "expected.json");
-  expect(files).toHaveLength(18);
+  expect(files).toHaveLength(30);
   expect(Object.keys(expected).sort()).toEqual(files.sort());
+  expect(documents.filter(([, { smoke }]) => smoke)).toHaveLength(4);
 });
 
 test.each(documents)(
@@ -69,6 +70,8 @@ describe("readDocument", () => {
   const wanted: Expected = {
     kind: "email",
     fields: { from: "Ana", subject: "Late order" },
+    source: "golden",
+    smoke: false,
   };
 
   test("gives the kind, the fields right and the attempts", async () => {
@@ -131,6 +134,8 @@ test("documentScore is the share of the fields right, and 0 for a wrong kind", (
   const wanted: Expected = {
     kind: "email",
     fields: { from: "Ana", to: "Ben" },
+    source: "golden",
+    smoke: false,
   };
   const result: DocumentResult = {
     kind: "email",
