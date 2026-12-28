@@ -34,17 +34,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # The video tests draw recordings with ffmpeg and read them back.
-      # This step once hung for 10 minutes, so each try gets 2. An install takes
-      # under 1.
+      # An install takes under 30 seconds, but the runner's first mirror, Azure's,
+      # is sometimes 100 times slower. So a slow first try ends after a minute,
+      # and the next ones leave that mirror out.
       - name: Install ffmpeg
         run: |
+          limit=60
           for try in 1 2 3; do
-            if sudo timeout --kill-after=10 120 sh -c \
+            if sudo timeout --kill-after=10 "$limit" sh -c \
               'apt-get update && apt-get install -y --no-install-recommends ffmpeg'; then
               exit 0
             fi
-            echo "::warning::Installing ffmpeg failed or took over 2 minutes (try $try of 3)"
+            echo "::warning::Installing ffmpeg failed or took over $limit seconds (try $try of 3)"
             sudo dpkg --configure -a || true
+            sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt || true
+            limit=120
           done
           exit 1
 
