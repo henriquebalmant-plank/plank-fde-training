@@ -7,10 +7,16 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
+const title = "WorkBot | One tracked workflow for your team";
+const description =
+  "WorkBot turns your team's requests, policies and approvals into one tracked workflow.";
+
 export const metadata: Metadata = {
-  title: "WorkBot | One tracked workflow for your team",
-  description:
-    "WorkBot turns your team's requests, policies and approvals into one tracked workflow.",
+  title,
+  description,
+  openGraph: { siteName: "WorkBot", type: "website", title, description },
+  // Next.js takes the card's title and description from openGraph.
+  twitter: { card: "summary" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
