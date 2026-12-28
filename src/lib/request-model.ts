@@ -38,15 +38,24 @@ export const STATUS_LABELS: Record<Status, string> = {
   done: "Done",
 };
 
+/**
+ * Postgres refuses a NUL character, and a browser sends a textarea's line break
+ * as \r\n, which would count twice against a length limit.
+ */
+const clean = (text: string) =>
+  text.replaceAll("\0", "").replace(/\r\n?/g, "\n");
+
 /** What someone submits: from the intake form (FormData) or the API (JSON). */
 export const NewRequestSchema = z.object({
   title: z
     .string()
+    .overwrite(clean)
     .trim()
     .min(1, "Enter a title.")
     .max(120, "Keep the title under 120 characters."),
   details: z
     .string()
+    .overwrite(clean)
     .trim()
     .min(1, "Describe what you need.")
     .max(2000, "Keep the details under 2,000 characters."),
