@@ -281,7 +281,9 @@ export type SearchMode = "meaning" | "words";
  * The chunks that best match `query`, best first. It ranks by meaning when
  * there is an embedder and every chunk carries an embedding, and by words
  * otherwise. The first search on an empty index builds it. When the embedder
- * fails, it warns and ranks by words.
+ * fails, it warns and ranks by words. A failed first build stores no
+ * embeddings, and searches don't retry it, so the index ranks by words until
+ * `indexKnowledge` runs with a working embedder.
  */
 export async function find(
   db: Query,
@@ -356,17 +358,43 @@ export async function find(
   return { mode, matches };
 }
 
-/** The embeddings, or undefined and a warning when the embedder fails. */
+/**
+ * How long a search waits for the question's embedding. The embedder's own
+ * limit suits a batch of documents, and two searches of that would use all of
+ * a chat request's time.
+ */
+const QUERY_EMBED_TIMEOUT_MS = 5_000;
+
+/**
+ * The embeddings, or undefined and a warning when the embedder fails or, for a
+ * question, takes too long.
+ */
 async function tryEmbed(
   embedder: Embedder,
-  ...args: Parameters<Embedder["embed"]>
+  texts: string[],
+  kind: "document" | "query",
 ): Promise<number[][] | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await embedder.embed(...args);
+    const embedding = embedder.embed(texts, kind);
+    if (kind === "document") return await embedding;
+    const late = new Promise<never>((_, reject) => {
+      const seconds = QUERY_EMBED_TIMEOUT_MS / 1_000;
+      timer = setTimeout(
+        () => reject(new Error(`No embedding within ${seconds} seconds.`)),
+        QUERY_EMBED_TIMEOUT_MS,
+      );
+    });
+    return await Promise.race([embedding, late]);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    console.warn(`Searching by words: ${reason}`);
+    // Documents are embedded only by a first build, which keeps none on failure.
+    const until =
+      kind === "document" ? " until `pnpm knowledge:index` runs" : "";
+    console.warn(`Searching by words${until}: ${reason}`);
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
