@@ -76,7 +76,7 @@ describe("Generator", () => {
     expect(html).toContain("root is page");
     expect(html).toContain("Describe a change to this page");
     expect(html).toContain("New page");
-    expect(html).not.toContain('role="status"');
+    expect(html).not.toContain("Updating the page");
     expect(html).not.toContain("Operations dashboard");
   });
 
@@ -102,6 +102,31 @@ describe("Generator", () => {
     expect(html).toContain("The page wasn’t updated.");
     expect(html).toContain("Try again");
     expect(html).toContain("root is page");
+  });
+
+  test("says the page is ready once it finishes", () => {
+    const html = render({ spec: page, editing: true });
+
+    expect(html).toContain("The page is ready.");
+  });
+
+  test("doesn't say ready after a failure", () => {
+    const html = render({ spec: page, editing: true, failed: true });
+
+    expect(html).not.toContain("The page is ready.");
+  });
+
+  test("keeps one status region in every state", () => {
+    const views = [
+      render({}),
+      render({ spec: none, streaming: true }),
+      render({ spec: page, editing: true }),
+      render({ failed: true }),
+    ];
+
+    for (const html of views) {
+      expect(html.match(/role="status"/g)).toHaveLength(1);
+    }
   });
 });
 
