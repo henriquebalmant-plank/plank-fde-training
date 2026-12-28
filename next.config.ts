@@ -4,6 +4,12 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // PGlite loads its extensions from files beside its code. Bundled, it can't
+  // find them, and every page that reads the database fails in development.
+  serverExternalPackages: [
+    "@electric-sql/pglite",
+    "@electric-sql/pglite-pgvector",
+  ],
   // The knowledge tools of the chat and of a request's investigation read
   // these files at run time. Listed here so the deployed functions have them
   // whatever the build traces on its own. /admin/evals reads its files too.
