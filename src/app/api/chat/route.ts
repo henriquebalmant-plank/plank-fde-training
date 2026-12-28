@@ -20,8 +20,8 @@ import {
 import { after } from "next/server";
 import { z } from "zod";
 
+import { MODEL_DOWN } from "@/components/chat/failure";
 import { chatTools } from "@/lib/ai-tools";
-import { chatModel } from "@/lib/chat";
 import { config } from "@/lib/config";
 import { compact } from "@/lib/context";
 import { query } from "@/lib/db";
@@ -33,6 +33,7 @@ import {
   remember,
   type Memory,
 } from "@/lib/memory";
+import { modelFor } from "@/lib/models";
 import { MAX_ROUNDS } from "@/lib/providers";
 import { promptOf, SYSTEM, type LivePrompt } from "@/lib/prompts";
 import { allow } from "@/lib/rate-limit";
@@ -108,7 +109,7 @@ export async function POST(request: Request) {
     readPrompt(tenant),
     visitor ? readMemories(visitor) : [],
     withTrace({ tenant, name: "compact" }, () =>
-      compact(chatModel("small"), validated.data),
+      compact(modelFor("summarize"), validated.data),
     ),
   ]);
   // The prompt is the same for every visitor on its version, so the provider
@@ -138,7 +139,7 @@ export async function POST(request: Request) {
   const context = { tenant, name: "chat", prompt: prompt.label };
   const result = withTrace(context, () =>
     streamText({
-      model: chatModel(),
+      model: modelFor("chat"),
       instructions,
       messages: modelMessages,
       tools,
@@ -151,11 +152,14 @@ export async function POST(request: Request) {
   );
 
   return createUIMessageStreamResponse({
-    // Without an onError here, the SDK masks stream errors ("An error
-    // occurred.") and sends a failed tool's own message, as the model reads it.
+    // The person gets one sentence, never the provider's error: streamText's
+    // onError logs that one. A failed tool still sends its own message, as the
+    // model reads it, which an onError would hide by default.
     stream: toUIMessageStream({
       stream: result.stream,
       tools,
+      onError: () => MODEL_DOWN,
+      redactToolErrors: false,
       onEnd: ({ outcome, finishReason, responseMessage }) => {
         // A reply that was stopped, failed or cut off by a lost connection
         // is not a finished exchange.
@@ -219,7 +223,7 @@ async function keepMemories(
   known: Memory[],
 ): Promise<void> {
   try {
-    const found = await extractMemories(chatModel("small"), exchange, known);
+    const found = await extractMemories(modelFor("extract"), exchange, known);
     await remember(visitor, found);
   } catch (error) {
     logFailure("Keeping memories", error);

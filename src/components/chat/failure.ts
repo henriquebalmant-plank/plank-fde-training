@@ -1,11 +1,16 @@
 import { APICallError } from "ai";
 
+/** What /api/chat sends when no model could answer. */
+export const MODEL_DOWN =
+  "WorkBot cannot reach its model right now. Try again in a minute.";
+
 /**
  * What to tell the person when a reply fails. The route's own words when the
  * chat refused because of its rate limit: they say to wait, and "Try again"
- * right away would fail too.
+ * right away would fail too. The same when no model could be reached.
  */
 export function failureText(error: Error | undefined): string {
+  if (error?.message === MODEL_DOWN) return MODEL_DOWN;
   if (APICallError.isInstance(error) && error.statusCode === 429) {
     try {
       const body: unknown = JSON.parse(error.responseBody ?? "");

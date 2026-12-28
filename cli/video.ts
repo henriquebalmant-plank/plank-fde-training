@@ -3,10 +3,9 @@
 //   node --env-file-if-exists=.env.local --import tsx cli/video.ts
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY itself. It needs ffmpeg and ffprobe.
+// so cli/models.ts reads the keys and ROUTES. It needs ffmpeg and ffprobe.
 import { parseArgs } from "node:util";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { wrapLanguageModel } from "ai";
 
 import { costOf, type Usage } from "../src/lib/providers";
@@ -20,8 +19,7 @@ import {
   LIMIT,
   summarize,
 } from "../src/lib/video";
-
-const MODEL = "claude-haiku-5-5";
+import { modelFor } from "./models";
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -41,13 +39,10 @@ async function main() {
   if (!Number.isFinite(every) || every <= 0) {
     throw new Error("--every must be a number of seconds above 0");
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("Add ANTHROPIC_API_KEY to .env.local.");
-
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
   // Counts the tokens of every call, since the functions return only text.
   const model = wrapLanguageModel({
-    model: createAnthropic({ apiKey })(MODEL),
+    model: modelFor("read"),
     middleware: {
       specificationVersion: "v4",
       async wrapGenerate({ doGenerate }) {
@@ -77,7 +72,7 @@ async function main() {
     n.toLocaleString("en-US"),
   );
   console.log(
-    `\n${input} tokens in, ${output} out, $${costOf(MODEL, usage).toFixed(4)}`,
+    `\n${input} tokens in, ${output} out, $${costOf(model.modelId, usage).toFixed(4)}`,
   );
 }
 

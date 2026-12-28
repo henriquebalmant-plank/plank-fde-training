@@ -5,20 +5,16 @@
 // The marks are kept by hand in docs/retrieval-comparison.md.
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY and VOYAGE_API_KEY itself, and DATABASE_URL
-// through cli/db.ts.
-import { createAnthropic } from "@ai-sdk/anthropic";
-
+// so it reads VOYAGE_API_KEY itself, the model's keys and ROUTES through
+// cli/models.ts, and DATABASE_URL through cli/db.ts.
 import { voyage } from "../src/lib/embeddings";
 import { investigate } from "../src/lib/investigate";
 import { indexKnowledge } from "../src/lib/knowledge";
 import { costOf, type Usage } from "../src/lib/providers";
 import { topFive } from "../src/lib/top-five";
 import { query } from "./db";
+import { modelFor } from "./models";
 import { QUESTIONS } from "./retrieval-questions";
-
-// One model for both, so the comparison measures retrieval, not model size.
-const MODEL = "claude-haiku-5-5";
 
 type Run = { answer: string; usage: Usage; note: string; failed: boolean };
 
@@ -41,25 +37,26 @@ function add(total: Usage, usage: Usage) {
   total.outputTokens += usage.outputTokens;
 }
 
-const dollars = (usage: Usage) => `$${costOf(MODEL, usage).toFixed(4)}`;
+const dollars = (modelId: string, usage: Usage) =>
+  `$${costOf(modelId, usage).toFixed(4)}`;
 
-function format(usage: Usage): string {
+function format(modelId: string, usage: Usage): string {
   const [input, output] = [usage.inputTokens, usage.outputTokens].map((n) =>
     n.toLocaleString("en-US"),
   );
-  return `${input} tokens in, ${output} out, ${dollars(usage)}`;
+  return `${input} tokens in, ${output} out, ${dollars(modelId, usage)}`;
 }
 
-function print(name: string, { answer, usage, note }: Run) {
-  console.log(`\n--- ${name}: ${format(usage)}`);
+function print(modelId: string, name: string, { answer, usage, note }: Run) {
+  console.log(`\n--- ${name}: ${format(modelId, usage)}`);
   if (note) console.log(note);
   console.log(`\n${answer}`);
 }
 
 async function main() {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("Add ANTHROPIC_API_KEY to .env.local.");
-  const model = createAnthropic({ apiKey })(MODEL);
+  // One model for both, so the comparison measures retrieval, not model size.
+  const model = modelFor("read");
+  const { modelId } = model;
   const embedder = voyage(process.env.VOYAGE_API_KEY);
   const knowledge = { db: query, embedder };
 
@@ -101,10 +98,10 @@ async function main() {
     const { top, agent } = await runs[i];
     console.log(`\n=== ${i + 1}. ${question}`);
     console.log(`Expected: ${expected}\nSources: ${sources.join(", ")}`);
-    print("Top 5", top);
-    print("Analyst", agent);
+    print(modelId, "Top 5", top);
+    print(modelId, "Analyst", agent);
     console.log(
-      `\nCost: top 5 ${dollars(top.usage)}, analyst ${dollars(agent.usage)}`,
+      `\nCost: top 5 ${dollars(modelId, top.usage)}, analyst ${dollars(modelId, agent.usage)}`,
     );
     add(totals.top, top.usage);
     add(totals.agent, agent.usage);
@@ -113,9 +110,9 @@ async function main() {
 
   const sum = ({ inputTokens, outputTokens }: Usage) =>
     inputTokens + outputTokens;
-  console.log(`\n=== Totals on ${MODEL}`);
-  console.log(`Top 5: ${format(totals.top)}`);
-  console.log(`Analyst: ${format(totals.agent)}`);
+  console.log(`\n=== Totals on ${modelId}`);
+  console.log(`Top 5: ${format(modelId, totals.top)}`);
+  console.log(`Analyst: ${format(modelId, totals.agent)}`);
   if (sum(totals.top) > 0) {
     const ratio = sum(totals.agent) / sum(totals.top);
     console.log(`The analyst used ${ratio.toFixed(1)} times the tokens.`);

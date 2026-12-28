@@ -4,7 +4,6 @@ import { NonRetriableError } from "inngest";
 
 import { inngest } from "@/inngest/client";
 import { documentReceived, documentReviewed } from "@/inngest/events";
-import { chatModel } from "@/lib/chat";
 import {
   DOCUMENT_LABELS,
   schemas,
@@ -15,6 +14,7 @@ import { classify, toRequest } from "@/lib/documents";
 import { saveDocument } from "@/lib/documents-store";
 import { extract } from "@/lib/extract";
 import { fileOf, getItem, updateItem } from "@/lib/inbox";
+import { modelFor } from "@/lib/models";
 import { notify } from "@/lib/notify";
 import { createRequest } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
@@ -66,7 +66,7 @@ export const documentApproval = inngest.createFunction(
       const file = await read(id);
       const type = await withTrace(
         { tenant: "workflow", name: "classify" },
-        () => classify(file, chatModel("small")),
+        () => classify(file, modelFor("extract")),
       );
       await updateItem(id, { kind: type });
       return type;
@@ -76,7 +76,7 @@ export const documentApproval = inngest.createFunction(
       const file = await read(id);
       const { data, confidence, review } = await withTrace(
         { tenant: "workflow", name: "extract" },
-        () => extract(file, schemas[kind], chatModel("small")),
+        () => extract(file, schemas[kind], modelFor("extract")),
       );
       const record: Record<string, unknown> = data;
       await updateItem(id, { status: "extracted", record, confidence, review });

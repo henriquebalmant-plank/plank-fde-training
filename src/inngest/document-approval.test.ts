@@ -3,16 +3,16 @@ import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { documentApproval } from "@/inngest/document-approval";
-import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
 import { listDocuments } from "@/lib/documents-store";
 import { takeTraces } from "@/lib/fixtures/traces";
 import { getItem, receive } from "@/lib/inbox";
+import { modelFor } from "@/lib/models";
 import { listNotifications } from "@/lib/notify";
 import { listRequests } from "@/lib/requests";
 import { traced } from "@/lib/tracing";
 
-vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
+vi.mock("@/lib/models", () => ({ modelFor: vi.fn() }));
 
 const invoice = {
   vendor: "Acme Supplies Co.",
@@ -97,7 +97,7 @@ const BYTES = new TextEncoder().encode("%PDF-1.7 made up");
 let id: string;
 
 beforeEach(async () => {
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(modelFor).mockReset();
   await query("delete from inbox");
   await query("delete from notifications");
   await query("delete from requests");
@@ -193,7 +193,7 @@ describe("document-approval", () => {
       },
       { data: invoice, confidence: asScores(scores({ terms: 0.4 })) },
     );
-    vi.mocked(chatModel).mockReturnValue(traced(model, query));
+    vi.mocked(modelFor).mockReturnValue(traced(model, query));
     await takeTraces();
 
     await new InngestTestEngine({
@@ -201,7 +201,7 @@ describe("document-approval", () => {
       events: [{ name: "document/received", data: { id } }],
     }).executeStep("review");
 
-    expect(chatModel).toHaveBeenCalledWith("small");
+    expect(modelFor).toHaveBeenCalledWith("extract");
     expect(model.doGenerateCalls).toHaveLength(2);
     expect(await takeTraces()).toEqual([
       { tenant: "workflow", name: "classify", prompt: null },

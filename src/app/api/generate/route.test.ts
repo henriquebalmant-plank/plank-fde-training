@@ -2,9 +2,9 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { chatModel } from "@/lib/chat";
 import { query } from "@/lib/db";
 import { takeTraces } from "@/lib/fixtures/traces";
+import { modelFor } from "@/lib/models";
 import { PAGE_END } from "@/lib/page-end";
 import { createRequest, requestSummary } from "@/lib/requests";
 import { traced } from "@/lib/tracing";
@@ -12,7 +12,7 @@ import { traced } from "@/lib/tracing";
 import { maxDuration, POST } from "./route";
 import { ErrorResponseSchema } from "./types";
 
-vi.mock("@/lib/chat", () => ({ chatModel: vi.fn() }));
+vi.mock("@/lib/models", () => ({ modelFor: vi.fn() }));
 
 const request = vi.hoisted(() => ({
   visitor: undefined as string | undefined,
@@ -55,7 +55,7 @@ function reply(unified: "stop" | "length" = "stop") {
       }),
     }),
   });
-  vi.mocked(chatModel).mockReturnValue(traced(model, query));
+  vi.mocked(modelFor).mockReturnValue(traced(model, query));
   return model;
 }
 
@@ -87,7 +87,7 @@ async function errorOf(response: Response, status: number) {
 }
 
 beforeEach(async () => {
-  vi.mocked(chatModel).mockReset();
+  vi.mocked(modelFor).mockReset();
   await query("delete from requests");
 });
 
@@ -108,6 +108,7 @@ describe("POST /api/generate streams", () => {
     expect(response.headers.get("content-type")).toContain("text/plain");
     expect(await response.text()).toBe(`${PATCHES.join("")}\n${PAGE_END}\n`);
     expect(model.doStreamCalls[0].maxOutputTokens).toBe(8000);
+    expect(modelFor).toHaveBeenCalledExactlyOnceWith("generate");
   });
 
   test("no end mark when the output limit cut the page off", async () => {
@@ -118,7 +119,7 @@ describe("POST /api/generate streams", () => {
 
   test("no end mark when the provider fails after some patches", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(modelFor).mockReturnValue(
       new MockLanguageModelV4({
         doStream: async () => ({
           stream: simulateReadableStream({
@@ -149,7 +150,7 @@ describe("POST /api/generate streams", () => {
 
   test("nothing when the provider fails, logging only the message", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(chatModel).mockReturnValue(
+    vi.mocked(modelFor).mockReturnValue(
       new MockLanguageModelV4({
         doStream: async () => {
           throw new Error("secret detail");
@@ -228,7 +229,7 @@ describe("POST /api/generate refuses", () => {
     ["a body that is not an object", [], "Invalid input"],
   ])("%s", async (_name, body, error) => {
     expect((await errorOf(await post(body), 400)).error).toContain(error);
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(modelFor).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -244,7 +245,7 @@ describe("POST /api/generate refuses", () => {
     const { error, fieldErrors } = await errorOf(await post(body), 400);
     expect(error).toContain(`Invalid ${field}: `);
     expect(Object.keys(fieldErrors ?? {})).toEqual([field]);
-    expect(chatModel).not.toHaveBeenCalled();
+    expect(modelFor).not.toHaveBeenCalled();
   });
 
   test("a body over 256 KB", async () => {

@@ -59,14 +59,14 @@ You don't have to run `pnpm knowledge:index` before the first search: a search o
 
 Copy `.env.example` to `.env.local` and uncomment what you need. The file says what each variable is for. Never commit `.env.local`, and restart `pnpm dev` after changing it.
 
-| Variable                                      | What it turns on                                                                                                             | Costs money |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| `ANTHROPIC_API_KEY`                           | The chat, voice, filing a request from a document, Investigate, recordings, the document workflow and most terminal commands | Yes         |
-| `OPENAI_API_KEY`, with `CHAT_PROVIDER=openai` | The same features of the web app, on OpenAI. In `pnpm chat`, use `--provider openai`                                         | Yes         |
-| `VOYAGE_API_KEY`                              | Search by meaning. Run `pnpm knowledge:index` after setting it                                                               | Can         |
-| `BRAVE_SEARCH_KEY`                            | The chat's web search. Reading a URL works without it                                                                        | Yes         |
-| `POSTHOG_KEY`                                 | Product analytics. Unset, no event is sent                                                                                   | Can         |
-| `DATABASE_URL`                                | Your own Postgres with the pgvector extension, in place of `.data/pg`                                                        | No, locally |
+| Variable                        | What it turns on                                                                                                             | Costs money |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `ANTHROPIC_API_KEY`             | The chat, voice, filing a request from a document, Investigate, recordings, the document workflow and most terminal commands | Yes         |
+| `OPENAI_API_KEY`, with `ROUTES` | OpenAI for the tasks that `ROUTES` sends there, such as `ROUTES=chat=openai/small`. In `pnpm chat`, use `--provider openai`  | Yes         |
+| `VOYAGE_API_KEY`                | Search by meaning. Run `pnpm knowledge:index` after setting it                                                               | Can         |
+| `BRAVE_SEARCH_KEY`              | The chat's web search. Reading a URL works without it                                                                        | Yes         |
+| `POSTHOG_KEY`                   | Product analytics. Unset, no event is sent                                                                                   | Can         |
+| `DATABASE_URL`                  | Your own Postgres with the pgvector extension, in place of `.data/pg`                                                        | No, locally |
 
 The site needs no key. To point its links somewhere other than your local app, copy `site/.env.example` to `site/.env.local` and set `WORKBOT_APP_URL`.
 

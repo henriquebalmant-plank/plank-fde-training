@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import { DEFAULT_LIMITS, runAgent, type AgentOptions } from "./agent";
-import type { ToolCall } from "./providers";
+import { costOf, type ToolCall } from "./providers";
 import { tool } from "./tool";
 
 type Reply = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
@@ -348,6 +348,20 @@ describe("the dollar limit", () => {
       steps: 1,
       dollars: dollars(1),
     });
+  });
+
+  test("prices each call by the model that answered it", async () => {
+    // As a chain does after a fallback: Haiku's id, and Sonnet's reply.
+    const model = scripted({
+      ...reply(text("42")),
+      response: { modelId: "claude-sonnet-5-5-20260901" },
+    });
+    const spend = vi.fn();
+    const usage = { inputTokens: 10, outputTokens: 5 };
+    expect(await run(model, { on: { spend } })).toMatchObject({
+      dollars: costOf("claude-sonnet-5-5", usage),
+    });
+    expect(spend.mock.calls).toEqual([["claude-sonnet-5-5", usage]]);
   });
 
   test("refuses a model without a listed price before the first call", async () => {

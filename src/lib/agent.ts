@@ -10,6 +10,7 @@ import {
   type ToolSet,
 } from "ai";
 
+import { answeredBy } from "./fallback";
 import { priceOf, type ToolCall, type Usage } from "./providers";
 import type { Tool } from "./tool";
 import { runTool } from "./tools";
@@ -113,11 +114,12 @@ export async function runAgent(options: AgentOptions): Promise<AgentResult> {
         inputTokens: reply.usage.inputTokens ?? 0,
         outputTokens: reply.usage.outputTokens ?? 0,
       };
+      const id = answeredBy(reply.response.modelId, model.modelId);
+      const { inputPrice, outputPrice } = priceOf(id) ?? price;
       spent +=
-        (usage.inputTokens * price.inputPrice +
-          usage.outputTokens * price.outputPrice) /
+        (usage.inputTokens * inputPrice + usage.outputTokens * outputPrice) /
         1_000_000;
-      on?.spend?.(model.modelId, usage);
+      on?.spend?.(id, usage);
       if (reply.toolCalls.length === 0) {
         return end("answered", reply.text);
       }

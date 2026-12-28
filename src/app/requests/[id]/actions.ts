@@ -9,11 +9,11 @@ import { notFound } from "next/navigation";
 
 import { track } from "@/lib/analytics";
 import { chromeBrowser } from "@/lib/browser-agent";
-import { chatModel } from "@/lib/chat";
 import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { voyage } from "@/lib/embeddings";
 import { investigate } from "@/lib/investigate";
+import { modelFor } from "@/lib/models";
 import { MAX_QUESTION, type RecordingAnswer } from "@/lib/recording-model";
 import { getRecording, saveRecording } from "@/lib/recordings";
 import { saveReport } from "@/lib/reports";
@@ -69,7 +69,7 @@ export async function investigateRequest(id: string): Promise<void> {
     () =>
       investigate(
         `${request.title}\n\n${request.details}`,
-        { analyst: chatModel(), specialist: chatModel("small") },
+        { analyst: modelFor("research"), specialist: modelFor("read") },
         {
           knowledge: { db: query, embedder: voyage(config.voyageApiKey) },
           browser: chromeBrowser,
@@ -110,7 +110,7 @@ export async function attachRecording(
     const { scenes, summary } = await withTrace(
       { tenant: TENANT, name: "recording" },
       async () => {
-        const model = chatModel("small");
+        const model = modelFor("read");
         const scenes = await describeFrames(frames, model);
         return { scenes, summary: await summarize(scenes, model) };
       },
@@ -143,7 +143,7 @@ export async function askAboutRecording(
   if (!recording) notFound();
 
   const answer = await withTrace({ tenant: TENANT, name: "recording" }, () =>
-    askRecording(recording.scenes, question, chatModel("small")),
+    askRecording(recording.scenes, question, modelFor("read")),
   );
   return { question, answer };
 }

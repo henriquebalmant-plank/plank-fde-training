@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
-import { chatModel } from "@/lib/chat";
 import { fromUpload, ingest } from "@/lib/documents-store";
+import { modelFor } from "@/lib/models";
 import type { NewRequestInput } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
@@ -72,7 +72,7 @@ export async function submitDocument(formData: FormData): Promise<void> {
   const tenant = (await visitorId()) ?? "anonymous";
   const { request, document } = await withTrace(
     { tenant, name: "documents" },
-    () => ingest(upload.source, upload.name, chatModel("small")),
+    () => ingest(upload.source, upload.name, modelFor("extract")),
   );
   await track("request_submitted", {
     requestId: request.id,

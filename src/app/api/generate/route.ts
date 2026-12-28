@@ -12,7 +12,7 @@ import {
 import { z } from "zod";
 
 import { catalog } from "@/lib/catalog";
-import { chatModel } from "@/lib/chat";
+import { modelFor } from "@/lib/models";
 import { PAGE_END } from "@/lib/page-end";
 import { readBody } from "@/lib/read-body";
 import { requestSummary, type RequestSummary } from "@/lib/requests";
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   const system = instructions(await requestSummary(), currentSpec);
   const result = withTrace({ tenant, name: "generate" }, () =>
     streamText({
-      model: chatModel(),
+      model: modelFor("generate"),
       instructions: system,
       prompt,
       maxOutputTokens: MAX_OUTPUT_TOKENS,

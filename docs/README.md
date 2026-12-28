@@ -7,3 +7,4 @@
 - [Framework comparison](frameworks.md): the research agent on 3 agent frameworks, and why the product uses none.
 - [The fleet run](fleet.md): 50 tasks by agents in one afternoon, with the numbers, the failures and what to change.
 - [Retrieval comparison](retrieval-comparison.md): top-5 retrieval against the agent on 10 questions.
+- [Routing](routing.md): which model answers each task, with the measurements.

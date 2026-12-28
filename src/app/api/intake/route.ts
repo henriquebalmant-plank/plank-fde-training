@@ -5,8 +5,8 @@
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
-import { chatModel } from "@/lib/chat";
 import { intake } from "@/lib/intake";
+import { modelFor } from "@/lib/models";
 import { readBody } from "@/lib/read-body";
 import { withTrace } from "@/lib/tracing";
 
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   }
 
   const created = await withTrace({ tenant: "api", name: "intake" }, () =>
-    intake(parsed.data.message, chatModel("small")),
+    intake(parsed.data.message, modelFor("triage")),
   );
   await track("request_submitted", {
     requestId: created.id,

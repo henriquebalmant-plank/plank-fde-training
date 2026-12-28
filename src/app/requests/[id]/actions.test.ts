@@ -36,8 +36,8 @@ vi.mock("@/lib/analytics", () => ({ track }));
 // The agents have their own tests; here only what goes in and comes out.
 const { investigate } = vi.hoisted(() => ({ investigate: vi.fn() }));
 vi.mock("@/lib/investigate", () => ({ investigate }));
-vi.mock("@/lib/chat", () => ({
-  chatModel: (size = "default") => `${size} model`,
+vi.mock("@/lib/models", () => ({
+  modelFor: (task: string) => `${task} model`,
 }));
 // video.ts has its own tests, which need ffmpeg.
 const video = vi.hoisted(() => ({
@@ -130,8 +130,8 @@ describe("investigateRequest", () => {
     expect(question).toContain("New laptop");
     expect(question).toContain("My laptop no longer charges.");
     expect(models).toEqual({
-      analyst: "default model",
-      specialist: "small model",
+      analyst: "research model",
+      specialist: "read model",
     });
     expect(await latestReport(id)).toMatchObject({
       report: "Replace it.",
@@ -198,11 +198,11 @@ describe("attachRecording", () => {
     expect(video.extractFrames).toHaveBeenCalledExactlyOnceWith(path);
     expect(video.describeFrames).toHaveBeenCalledExactlyOnceWith(
       ["frame"],
-      "small model",
+      "read model",
     );
     expect(video.summarize).toHaveBeenCalledExactlyOnceWith(
       scenes,
-      "small model",
+      "read model",
     );
     expect(await listRecordings(id)).toMatchObject([
       { name: "../../station-4.mp4", seconds: 4.2, scenes, summary },
@@ -286,7 +286,7 @@ describe("askAboutRecording", () => {
     expect(video.askRecording).toHaveBeenCalledExactlyOnceWith(
       scenes,
       "When does it open?",
-      "small model",
+      "read model",
     );
   });
 

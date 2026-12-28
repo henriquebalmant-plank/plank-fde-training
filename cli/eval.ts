@@ -9,13 +9,12 @@
 // 0 and counts as a violation. Its calls are in the traces under tenant "eval".
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY and VOYAGE_API_KEY itself, and DATABASE_URL
-// through cli/db.ts.
+// so it reads VOYAGE_API_KEY itself, the models' keys and ROUTES through
+// cli/models.ts, and DATABASE_URL through cli/db.ts.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
 import { voyage } from "../src/lib/embeddings";
@@ -31,13 +30,9 @@ import {
 import { indexKnowledge } from "../src/lib/knowledge";
 import { seedPrompt, SYSTEM, versionOf, versions } from "../src/lib/prompts";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
-import { traced, withTrace } from "../src/lib/tracing";
+import { withTrace } from "../src/lib/tracing";
 import { query } from "./db";
-
-// The answers' model is the chat's default. The judge should be another one,
-// because a model is kind to its own work. Both are the small model here to
-// save money, so read the scores beside their reasons.
-const MODEL = "claude-haiku-5-5";
+import { modelFor } from "./models";
 
 const GOLDEN = path.join(process.cwd(), "content", "eval", "golden.json");
 
@@ -85,9 +80,11 @@ const cell = (text: string) => text.replace(/\s+/g, " ").replaceAll("|", "\\|");
 
 async function main() {
   const flags = parseFlags();
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("Add ANTHROPIC_API_KEY to .env.local.");
-  const model = traced(createAnthropic({ apiKey })(MODEL), query);
+  // The answers come from the chat's model. The judge should be another one,
+  // because a model is kind to its own work. Both start on the small model to
+  // save money, so read the scores beside their reasons.
+  const answerer = modelFor("chat", query);
+  const examiner = modelFor("judge", query);
   const embedder = voyage(process.env.VOYAGE_API_KEY);
 
   const cases = z
@@ -106,11 +103,11 @@ async function main() {
     const failures: string[] = [];
     for (let run = 0; run < flags.runs; run++) {
       try {
-        const reply = await answer(golden, prompt.text, model, {
+        const reply = await answer(golden, prompt.text, answerer, {
           db: query,
           embedder,
         });
-        verdicts.push(await judge(golden, reply, model));
+        verdicts.push(await judge(golden, reply, examiner));
       } catch (error) {
         failures.push(error instanceof Error ? error.message : String(error));
       }
@@ -118,7 +115,9 @@ async function main() {
     return { golden, verdicts, failures };
   }
 
-  console.log(`${label}, ${flags.runs} runs per case, ${MODEL}\n`);
+  console.log(
+    `${label}, ${flags.runs} runs per case, answers by ${answerer.modelId}, judged by ${examiner.modelId}\n`,
+  );
   console.log("| Case | Kind | Mean | Spread | Last reason |");
   console.log("| --- | --- | --- | --- | --- |");
   const scores: number[] = [];

@@ -180,6 +180,15 @@ const OPENAI_MODELS: Model[] = [
   { id: "gpt-5.4", inputPrice: 2.5, outputPrice: 15, cacheRead: 1 },
 ];
 
+/** The model behind each size of a route such as "anthropic/small" (routing.ts). */
+export const SIZED_MODELS: Record<
+  Provider["name"],
+  Record<"small" | "large", string>
+> = {
+  anthropic: { small: "claude-haiku-5-5", large: "claude-sonnet-5-5" },
+  openai: { small: "gpt-5.4-nano", large: "gpt-5.4" },
+};
+
 /** A listed model with its prices, from either provider; undefined if unlisted. */
 export function priceOf(modelId: string): Model | undefined {
   return [...ANTHROPIC_MODELS, ...OPENAI_MODELS].find((m) => m.id === modelId);

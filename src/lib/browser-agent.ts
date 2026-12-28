@@ -9,6 +9,7 @@ import {
 } from "ai";
 import { z } from "zod";
 import { boundedProxy } from "./browser-proxy";
+import { answeredBy } from "./fallback";
 import type { Usage } from "./providers";
 import { isBlockedAddress } from "./web";
 
@@ -285,12 +286,12 @@ export async function browse(
     on?.step?.(step);
   };
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
-  const spend = (tokens: Partial<Usage> = {}) => {
+  const spend = (tokens: Partial<Usage> = {}, answered?: string) => {
     const { inputTokens = 0, outputTokens = 0 } = tokens;
     usage.inputTokens += inputTokens;
     usage.outputTokens += outputTokens;
-    const id = typeof model === "string" ? model : model.modelId;
-    on?.spend?.(id, { inputTokens, outputTokens });
+    const first = typeof model === "string" ? model : model.modelId;
+    on?.spend?.(answeredBy(answered, first), { inputTokens, outputTokens });
   };
 
   const open: Step["action"] = {
@@ -329,11 +330,13 @@ export async function browse(
       maxOutputTokens: MAX_OUTPUT_TOKENS,
     }).catch((error: unknown) => {
       // An answer that isn't an action was still paid for.
-      if (NoObjectGeneratedError.isInstance(error)) spend(error.usage);
+      if (NoObjectGeneratedError.isInstance(error)) {
+        spend(error.usage, error.response?.modelId);
+      }
       throw error;
     });
     // Before reading the output, which throws when the reply has none.
-    spend(reply.usage);
+    spend(reply.usage, reply.response.modelId);
     const action = reply.output;
 
     if (action.type === "done") {

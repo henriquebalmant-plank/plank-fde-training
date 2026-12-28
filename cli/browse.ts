@@ -3,15 +3,12 @@
 //   node --env-file-if-exists=.env.local --import tsx cli/browse.ts
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY itself. Each step is one model call with an
+// so cli/models.ts reads the keys and ROUTES. Each step is one model call with an
 // image.
 import { parseArgs } from "node:util";
 
-import { createAnthropic } from "@ai-sdk/anthropic";
-
 import { browse, chromeBrowser, type Step } from "../src/lib/browser-agent";
-
-const MODEL = "claude-haiku-5-5";
+import { modelFor } from "./models";
 
 /** Such as `click 412,96: Focus the invoice field`. */
 function format({ action, outcome }: Step): string {
@@ -31,9 +28,7 @@ async function main() {
   if (!values.start || !task) {
     throw new Error('Usage: pnpm browse --start <url> "<task>"');
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("Add ANTHROPIC_API_KEY to .env.local.");
-  const model = createAnthropic({ apiKey })(MODEL);
+  const model = modelFor("read");
 
   const browser = await chromeBrowser(values.start);
   try {

@@ -7,7 +7,7 @@ import { createRequest } from "@/lib/requests";
 import { POST } from "./route";
 
 // Calls the real Anthropic API with claude-haiku-5-5 (vitest.live.config.ts
-// sets CHAT_MODEL, and an in-memory database): about $0.02 a run.
+// sets ROUTES, and an in-memory database): about $0.02 a run.
 test("claude-haiku-5-5 streams a dashboard of the real requests", async () => {
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new Error(

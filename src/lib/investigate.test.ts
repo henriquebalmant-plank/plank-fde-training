@@ -7,6 +7,7 @@ import {
   type Entry,
   type InvestigateOptions,
 } from "./investigate";
+import { costOf } from "./providers";
 import type { BrowserFactory } from "./tools/browse-site";
 
 // The fallback of browse_site reads the page itself; no test goes online.
@@ -210,6 +211,16 @@ describe("investigate", () => {
     expect(result.total).toEqual(dollars(5));
     expect(result.log[4]).toMatchObject({ dollars: dollars(3) });
     expect(spend).toHaveBeenCalledTimes(5);
+  });
+
+  test("counts a call at the price of the model that answered it", async () => {
+    const response = { modelId: "claude-sonnet-5-5" };
+    const { result } = await run([{ ...write, response }]);
+    const sonnet = costOf("claude-sonnet-5-5", {
+      inputTokens: 10,
+      outputTokens: 5,
+    });
+    expect(result.cost.analyst).toBeCloseTo(sonnet, 10);
   });
 
   test("gives each agent its own prompt and tools", async () => {
