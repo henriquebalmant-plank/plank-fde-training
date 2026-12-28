@@ -44,6 +44,30 @@ describe("RequestsTable", () => {
     expect(html).not.toContain("No requests yet.");
   });
 
+  test("names each row by its title", () => {
+    const html = renderToStaticMarkup(<RequestsTable requests={requests} />);
+
+    const rowHeaders = html.match(/<th [^>]*scope="row"[^>]*>.*?<\/th>/g);
+    expect(rowHeaders).toHaveLength(requests.length);
+    requests.forEach((request, index) => {
+      expect(rowHeaders?.[index]).toContain(request.title);
+    });
+    expect(html.match(/<th [^>]*scope="col"/g)).toHaveLength(5);
+  });
+
+  test("lets a long title wrap", () => {
+    const html = renderToStaticMarkup(<RequestsTable requests={requests} />);
+
+    const titleCell = html.match(/<th [^>]*scope="row"[^>]*>/)?.[0];
+    expect(titleCell).toMatch(/class="[^"]*\bwhitespace-normal\b/);
+  });
+
+  test("has a caption for screen readers", () => {
+    const html = renderToStaticMarkup(<RequestsTable requests={requests} />);
+
+    expect(html).toMatch(/<caption [^>]*class="[^"]*\bsr-only\b/);
+  });
+
   test("links each title to its request page", () => {
     const html = renderToStaticMarkup(<RequestsTable requests={requests} />);
 

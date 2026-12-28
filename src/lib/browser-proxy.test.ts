@@ -1,6 +1,11 @@
-import { createServer, request, type Server } from "node:http";
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  request,
+  type Server,
+} from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bounds } from "./browser-agent";
 import { boundedProxy } from "./browser-proxy";
 import { guardedLookup } from "./web";
@@ -8,15 +13,22 @@ import { guardedLookup } from "./web";
 const port = (server: Server) => (server.address() as AddressInfo).port;
 
 describe("boundedProxy", () => {
-  const seen: string[] = [];
-  const site = createServer((req, res) => {
-    seen.push(req.headers.host ?? "");
-    res.end("the start site");
-  });
+  const seen: { headers: IncomingHttpHeaders; body: string }[] = [];
+  let site: Server;
   let start: string;
   let proxy: Awaited<ReturnType<typeof boundedProxy>>;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    seen.length = 0;
+    site = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        seen.push({ headers: req.headers, body });
+        res.statusCode = req.method === "POST" ? 201 : 200;
+        res.end("the start site");
+      });
+    });
     await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
     start = `http://127.0.0.1:${port(site)}/`;
     // Every name resolves to this machine, as a hostile DNS server could say.
@@ -25,9 +37,10 @@ describe("boundedProxy", () => {
     );
     proxy = await boundedProxy(start, bounds(start), lookup);
   });
-  afterAll(() => {
+  afterEach(() => {
     proxy.close();
     site.close();
+    site.closeAllConnections();
   });
 
   const get = (address: string) =>
@@ -39,6 +52,29 @@ describe("boundedProxy", () => {
       })
         .on("error", reject)
         .end();
+    });
+
+  const post = (address: string, body: string) =>
+    new Promise<number | undefined>((resolve, reject) => {
+      request(
+        proxy.address,
+        {
+          method: "POST",
+          path: address,
+          headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            "content-length": Buffer.byteLength(body),
+            "proxy-connection": "keep-alive",
+          },
+          agent: false,
+        },
+        (res) => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode));
+        },
+      )
+        .on("error", reject)
+        .end(body);
     });
 
   const tunnel = (target: string) =>
@@ -57,8 +93,18 @@ describe("boundedProxy", () => {
     expect(await tunnel(`127.0.0.1:${port(site)}`)).toBe(200);
   });
 
+  it("forwards a post with its body and status", async () => {
+    expect(await post(start, "name=Ada&plan=team")).toBe(201);
+    expect(seen.map(({ body }) => body)).toEqual(["name=Ada&plan=team"]);
+  });
+
+  it("doesn't pass proxy-connection on", async () => {
+    await post(start, "name=Ada");
+    expect(seen).toHaveLength(1);
+    expect(seen[0].headers).not.toHaveProperty("proxy-connection");
+  });
+
   it("refuses private addresses and names that resolve to one", async () => {
-    seen.length = 0;
     const p = port(site);
     await expect(get(`http://localhost:${p}/`)).rejects.toThrow();
     await expect(get(`http://portal.example.com:${p}/`)).rejects.toThrow();

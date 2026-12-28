@@ -37,6 +37,31 @@ describe("parseTimeline", () => {
     ]);
   });
 
+  test("reads times over an hour", () => {
+    expect(parseTimeline("1:00:05-1:00:20: Long")).toEqual([
+      { span: "1:00:05–1:00:20", text: "Long" },
+    ]);
+  });
+
+  test("reads a span in brackets", () => {
+    expect(parseTimeline("[0:00-0:04] A desk.")).toEqual([
+      { span: "0:00–0:04", text: "A desk." },
+    ]);
+  });
+
+  test("reads a span with each time in brackets", () => {
+    expect(parseTimeline("[0:00] - [0:04]: A desk.")).toEqual([
+      { span: "0:00–0:04", text: "A desk." },
+    ]);
+  });
+
+  test("keeps a span without text as it is", () => {
+    expect(parseTimeline("0:00-0:02")).toEqual([{ text: "0:00-0:02" }]);
+    expect(parseTimeline("[0:00] - [0:04]")).toEqual([
+      { text: "[0:00] - [0:04]" },
+    ]);
+  });
+
   test("keeps a line without a time", () => {
     expect(parseTimeline("Nothing moves.")).toEqual([
       { text: "Nothing moves." },

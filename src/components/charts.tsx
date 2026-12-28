@@ -23,11 +23,22 @@ const compact = new Intl.NumberFormat("en-GB", {
   maximumFractionDigits: 1,
 });
 
-/** The points to draw: no list is an empty one, and a broken value is 0. */
+/** A number, or text that is one. Anything else is 0. */
+function toNumber(value: unknown): number {
+  // Number("") is 0 too, but blank text is as broken as any other.
+  const number =
+    typeof value === "string" && value.trim() ? Number(value) : value;
+  return Number.isFinite(number) ? (number as number) : 0;
+}
+
+/**
+ * The points to draw: no list is an empty one, a missing label is empty, and a
+ * broken value is 0.
+ */
 function toPoints(data: Point[] | null | undefined): Point[] {
   return (data ?? []).map(({ label, value }) => ({
-    label,
-    value: Number.isFinite(value) ? value : 0,
+    label: label ?? "",
+    value: toNumber(value),
   }));
 }
 

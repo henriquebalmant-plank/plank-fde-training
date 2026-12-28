@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 
 import { OverviewContent } from "@/app/admin/overview-content";
+import { STATUS_BADGE } from "@/app/requests/request-badges";
+import { Badge } from "@/components/ui/badge";
 import type { Status, WorkRequest } from "@/lib/request-model";
 
 function request(n: number, status: Status = "open"): WorkRequest {
@@ -57,6 +59,35 @@ describe("OverviewContent", () => {
     expect(html).not.toContain("Request 1<");
     expect(html).toContain("Finance");
     expect(html).not.toContain("No requests yet.");
+  });
+
+  test("links each latest request to its page", () => {
+    const requests = [6, 5, 4, 3, 2, 1].map((n) => request(n));
+    const html = renderToStaticMarkup(<OverviewContent requests={requests} />);
+
+    for (const { id } of requests.slice(0, 5)) {
+      expect(html).toContain(`href="/requests/${id}"`);
+    }
+    expect(html).not.toContain(`href="/requests/${requests[5].id}"`);
+  });
+
+  test("gives each status the badge it has on the requests list", () => {
+    const html = renderToStaticMarkup(
+      <OverviewContent requests={[request(2), request(1, "done")]} />,
+    );
+    const badges = [...html.matchAll(/<span[^>]*data-slot="badge"[^>]*>/g)].map(
+      ([tag]) => tag.match(/class="([^"]*)"/)?.[1],
+    );
+
+    expect(badges).toEqual(
+      (["open", "done"] as const).map(
+        (status) =>
+          renderToStaticMarkup(<Badge variant={STATUS_BADGE[status]} />).match(
+            /class="([^"]*)"/,
+          )?.[1],
+      ),
+    );
+    expect(badges[0]).not.toBe(badges[1]);
   });
 
   test("shows zero counts and an empty state when there are no requests", () => {
