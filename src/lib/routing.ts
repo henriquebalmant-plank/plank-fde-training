@@ -40,7 +40,10 @@ export const allRoutes: readonly Route[] = PROVIDER_NAMES.flatMap((provider) =>
   SIZES.map((size): Route => `${provider}/${size}`),
 );
 
-/** Each task's routes, in order: each is the fallback of the one before. */
+/**
+ * Each task's routes, in order: each is the fallback of the one before. The
+ * judge has none.
+ */
 export const routes: Record<Task, readonly Route[]> = {
   // Answers a person in the web chat.
   chat: ["anthropic/small", "anthropic/large"],
@@ -56,8 +59,9 @@ export const routes: Record<Task, readonly Route[]> = {
   triage: ["anthropic/small", "anthropic/large"],
   // Reads sections, web pages, screenshots and video frames.
   read: ["anthropic/small", "anthropic/large"],
-  // Scores an answer in an eval.
-  judge: ["anthropic/small", "anthropic/large"],
+  // Scores an answer in an eval. No fallback: the small model is the one under
+  // test, and a model is kind to its own work.
+  judge: ["anthropic/large"],
 };
 
 export type Overrides = Partial<Record<Task, Route>>;

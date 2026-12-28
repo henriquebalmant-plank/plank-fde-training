@@ -84,8 +84,9 @@ Every AI SDK call names one of 8 tasks. The table in `src/lib/routing.ts` gives 
 
 | Call                                                        | Default model                                                   | Input / output, $ per million tokens |
 | ----------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------ |
-| Tasks chat, summarize, extract, triage, read and judge      | Small, then large: `claude-haiku-5-5`                           | 0.10 / 0.50                          |
+| Tasks chat, summarize, extract, triage and read             | Small, then large: `claude-haiku-5-5`                           | 0.10 / 0.50                          |
 | Tasks generate and research                                 | Large, then small: `claude-sonnet-5-5`                          | 2.00 / 10.00                         |
+| Task judge, in the evals only                               | Large, with no fallback: `claude-sonnet-5-5`                    | 2.00 / 10.00                         |
 | `/research` extract and write steps                         | `claude-sonnet-5-5` (`gpt-5.4` on OpenAI)                       | 2.00 / 10.00 (2.50 / 15.00)          |
 | `/research` plan step, and the terminal chat                | The provider's first model: `claude-haiku-5-5` (`gpt-5.4-mini`) | 0.10 / 0.50 (0.75 / 4.50)            |
 | `pnpm explain`                                              | `claude-haiku-5-5`                                              | 0.10 / 0.50                          |
