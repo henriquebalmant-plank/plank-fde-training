@@ -131,15 +131,7 @@ export function knowledgeTools(options: KnowledgeOptions): Tool[] {
         const { title, owner, updated, body } = document;
         const about = `${title} (${document.path}, owner: ${owner}, updated ${updated})`;
         if (!target.heading) return `${about}\n\n${body}`;
-        const wanted = target.heading.toLowerCase();
-        const chunk = chunksOf(document).find(
-          ({ heading }) => heading.toLowerCase() === wanted,
-        );
-        if (!chunk) {
-          throw new Error(
-            `${document.path} has no heading "${target.heading}". Use one of:\n${headingsOf(document)}`,
-          );
-        }
+        const chunk = chunkAt(document, target.heading);
         return `${about}\n${document.path}#${chunk.heading}\n\n${chunk.text}`;
       },
     }),
@@ -148,7 +140,8 @@ export function knowledgeTools(options: KnowledgeOptions): Tool[] {
       description:
         "Search the documents' text for an exact phrase or a regular expression. Call it for a figure, a code or a name " +
         "that find may miss, or to see everywhere a term appears. " +
-        'Examples: {"pattern": "\\\\$200"}, {"pattern": "support lead", "path": "policies/refunds"}. ' +
+        'Examples: {"pattern": "\\\\$200"}, {"pattern": "support lead", "path": "policies"}, ' +
+        '{"pattern": "approv", "path": "policies/refunds#Approval limits"}. ' +
         "Returns the matching lines as path#heading: line.",
       input: z.object({
         pattern: z
@@ -159,14 +152,30 @@ export function knowledgeTools(options: KnowledgeOptions): Tool[] {
         path: z
           .string()
           .default("")
-          .describe("Search only this document; leave it out for all of them"),
+          .describe(
+            "Search only this section, document or path#heading; leave it out for everything",
+          ),
       }),
       async run({ pattern, path }) {
-        const target = locate(path).path;
-        const lines = await grep(pattern, {
-          path: target ? (await open(target)).path : undefined,
-          sections,
+        const target = locate(path);
+        const section = sections.find((name) => name === target.path);
+        // Only a document has headings, so a heading anywhere else is refused.
+        const document =
+          target.heading || (target.path && !section)
+            ? await open(target.path)
+            : undefined;
+        const heading =
+          document && target.heading
+            ? chunkAt(document, target.heading).heading
+            : undefined;
+        const found = await grep(pattern, {
+          path: document?.path,
+          sections: section ? [section] : sections,
         });
+        // Narrowed before the cap, so other headings' lines don't use it up.
+        const lines = heading
+          ? found.filter((line) => line.heading === heading)
+          : found;
         if (lines.length === 0) return `No line matches ${pattern}.`;
         const shown: string[] = [];
         let chars = 0;
@@ -198,6 +207,20 @@ function locate(input: string): { path: string; heading?: string } {
     path: path.trim().replace(/^\/+|\/+$/g, ""),
     heading: heading.trim() || undefined,
   };
+}
+
+/** The section of `document` under `heading`, ignoring case. */
+function chunkAt(document: KnowledgeDocument, heading: string) {
+  const wanted = heading.toLowerCase();
+  const chunk = chunksOf(document).find(
+    (candidate) => candidate.heading.toLowerCase() === wanted,
+  );
+  if (!chunk) {
+    throw new Error(
+      `${document.path} has no heading "${heading}". Use one of:\n${headingsOf(document)}`,
+    );
+  }
+  return chunk;
 }
 
 function headingsOf(document: KnowledgeDocument): string {
