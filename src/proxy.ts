@@ -73,10 +73,17 @@ async function isMissing(pathname: string): Promise<boolean> {
   if (section === "policies") return !policySlugs.has(id);
   if (section === "requests") {
     if (id === "new") return false;
-    // Loaded only here, so Proxy on any other page never loads the database
-    // client, even on a cold start.
-    const { requestExists } = await import("@/lib/requests");
-    return !(await requestExists(id));
+    try {
+      // Loaded only here, so Proxy on any other page never loads the database
+      // client, even on a cold start.
+      const { requestExists } = await import("@/lib/requests");
+      return !(await requestExists(id));
+    } catch (error) {
+      // Not known to be missing, so the page gets the request: it reads the
+      // database itself, and its error page can show if that fails too.
+      console.error("Proxy couldn't check whether a request exists:", error);
+      return false;
+    }
   }
   return false;
 }
