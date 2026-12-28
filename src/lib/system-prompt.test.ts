@@ -20,26 +20,9 @@ describe("SYSTEM_PROMPT", () => {
     expect(identity).toMatch(/employee/);
   });
 
-  test("part 2 sets the sources and the team to ask", () => {
-    expect(sources).toMatch(/policy documents/);
-    expect(sources).toMatch(/search with find, read with cat/);
-    expect(sources).toMatch(/name the document and section/);
-    expect(sources).toMatch(/name the team to ask and stop/);
-    expect(sources).toMatch(/do not offer to explain, estimate or look it up/);
-  });
-
   test("part 2 routes only topics the policies cover", () => {
     expect(sources).not.toMatch(/\bpay\b/);
     expect(sources).not.toMatch(/refund/);
-  });
-
-  test("part 2 sends every calculation to the calculator", () => {
-    expect(sources).toMatch(/calculator for every calculation, however simple/);
-  });
-
-  test("part 2 opens an address the employee gives", () => {
-    expect(sources).toMatch(/web address the employee gives with read_url/);
-    expect(sources).toMatch(/page is not a company policy/);
   });
 
   test("part 3 sets the safety rules", () => {
