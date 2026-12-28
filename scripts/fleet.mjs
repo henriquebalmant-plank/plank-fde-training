@@ -6,10 +6,16 @@
 //   node scripts/fleet.mjs status
 //   node scripts/fleet.mjs merge --batch 6
 //   node scripts/fleet.mjs run [--local 6] [--cloud 12] [--batch 6]
-//   node scripts/fleet.mjs report
+//   node scripts/fleet.mjs report [<.fleet.json>] [--json]
 //
-// Run it in a clean checkout of BASE with its packages installed. `merge` also
-// needs .env.local there, for the eval; the agents' worktrees never get one.
+// Run it in a clean checkout of the base branch with its packages installed.
+// `merge` also needs .env.local there, for the eval; the agents' worktrees
+// never get one.
+//
+// --base and --label name the branch and the issues' label. Give each fleet its
+// own label, and the same 2 values to each of its commands: a fleet takes every
+// open issue with its label. `report --json` writes content/eval/fleet.json,
+// from the .fleet.json of the checkout that ran the fleet.
 //
 // The state is in the issues and pull requests on GitHub, plus .fleet.json for
 // what GitHub can't know: sessions, reviewed commits and reverts. Logs are in
@@ -36,20 +42,21 @@ import { parseArgs, stripVTControlCharacters } from "node:util";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The branch the fleet starts from and merges into. */
+/** The branch the fleet starts from and merges into, without --base. */
 export const BASE = "release/day-22";
 
 /** The folder that holds one worktree per local agent. */
 const WORKTREES = path.resolve(ROOT, "..", "..", "workbot-fleet");
 
-const LABEL = "fleet";
+/** The label on the fleet's issues, without --label. */
+export const LABEL = "fleet";
 const MODEL = "sonnet";
 
 /** The CI job a pull request must pass (.github/workflows/check.yml). */
 export const CI_CHECK = "Lint, format, typecheck, test, build";
 
-/** The lowest mean of the eval's answer cases that isn't a breakage. */
-const EVAL_BAR = 0.5;
+/** The eval's gate. It exits with 1 on a hard failure or a mean under its bar. */
+const GATE = ["eval", "--task", "all", "--smoke", "--gate"];
 
 const MINUTE = 60_000;
 const ROUND = 2 * MINUTE;
@@ -73,7 +80,8 @@ const SECTIONS = [
 
 /**
  * What no task may change, tests included. Days 23 and 24 are changing these
- * at the same time, or they are the fleet's own rules.
+ * at the same time, or they are the fleet's own rules. A list can open single
+ * files to its tasks, but the queue still leaves their merge to a person.
  */
 const PROTECTED = {
   folders: [
@@ -242,6 +250,29 @@ function badPath(file) {
 }
 
 /**
+ * The protected files that a list opens to its tasks, in lowercase, from the
+ * lines "- May change: `path`" above its first task.
+ */
+function openedFiles(lines, problems) {
+  const opened = new Set();
+  for (const line of lines) {
+    const text = line.trim();
+    if (!/^[-*]\s*\W*may change\b/i.test(text)) continue;
+    const [, file] = /^- May change: `([^`\s]+)`$/.exec(text) ?? [];
+    if (!file) {
+      problems.push(`"${text}" is not "- May change: \`path\`"`);
+      continue;
+    }
+    const bad = badPath(file);
+    if (bad) problems.push(`May change: ${file} ${bad}`);
+    else if (!protectedBy(file)) {
+      problems.push(`May change: ${file} isn't protected`);
+    } else opened.add(file.toLowerCase());
+  }
+  return opened;
+}
+
+/**
  * Reads the tasks in a Markdown list, with everything wrong with them.
  * @param {string} markdown
  * @returns {{ tasks: { id: string, title: string, body: string, changes: string[] }[], problems: string[] }}
@@ -249,6 +280,7 @@ function badPath(file) {
 export function parseTasks(markdown) {
   const problems = [];
   const raw = [];
+  const intro = [];
   let fenced = false;
   for (const line of markdown.split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
@@ -264,7 +296,10 @@ export function parseTasks(markdown) {
       continue;
     }
     const task = raw.at(-1);
-    if (!task) continue;
+    if (!task) {
+      if (!fenced) intro.push(line);
+      continue;
+    }
     task.lines.push(line);
     if (!fenced && /^### /.test(line)) {
       task.sections.push({ name: line.slice(4).trim(), lines: [] });
@@ -274,6 +309,7 @@ export function parseTasks(markdown) {
   }
   if (raw.length === 0) problems.push("The list has no tasks");
 
+  const opened = openedFiles(intro, problems);
   const ids = new Set();
   const owners = new Map();
   const tasks = raw.map(({ id, title, lines, sections }) => {
@@ -308,7 +344,7 @@ export function parseTasks(markdown) {
       const bad = badPath(file);
       if (bad) problems.push(`${id}: ${file} ${bad}`);
       const guard = protectedBy(file);
-      if (guard) {
+      if (guard && !opened.has(file.toLowerCase())) {
         problems.push(`${id} changes ${file}, which is protected (${guard})`);
       }
       const owner = owners.get(file.toLowerCase());
@@ -337,10 +373,10 @@ function pullRequestBody({ issue, plan, session, checks }) {
 
 /**
  * What an agent is told.
- * @param {{ issue: number, title: string, body: string, lane: "local" | "cloud", session?: string, fix?: { reason: string, text: string, reverted?: boolean } }} task
+ * @param {{ issue: number, title: string, body: string, lane: "local" | "cloud", session?: string, fix?: { reason: string, text: string, reverted?: boolean }, base?: string }} task
  * @returns {string}
  */
-export function brief({ issue, title, body, lane, session, fix }) {
+export function brief({ issue, title, body, lane, session, fix, base = BASE }) {
   const branch = branchOf(issue);
   const steps = [];
   if (lane === "cloud") {
@@ -350,7 +386,7 @@ export function brief({ issue, title, body, lane, session, fix }) {
     );
   } else {
     steps.push(
-      `You are in a worktree of your own, on the branch \`${branch}\`, with the packages installed. Work only in this folder. If \`git log origin/${BASE}..HEAD\` or \`git status\` shows work from an earlier session, continue from it.`,
+      `You are in a worktree of your own, on the branch \`${branch}\`, with the packages installed. Work only in this folder. If \`git log origin/${base}..HEAD\` or \`git status\` shows work from an earlier session, continue from it.`,
     );
   }
   steps.push(
@@ -358,7 +394,7 @@ export function brief({ issue, title, body, lane, session, fix }) {
   );
   if (fix) {
     steps.push(
-      `Run \`git fetch origin\`, then \`git merge origin/${BASE}\`, and resolve any conflict.${fix.reverted ? " Your change was merged and then reverted there; your branch still has it." : ""}`,
+      `Run \`git fetch origin\`, then \`git merge origin/${base}\`, and resolve any conflict.${fix.reverted ? " Your change was merged and then reverted there; your branch still has it." : ""}`,
       "Fix what the findings below name. For a defect in behavior, write the test first and see it fail. If a finding is wrong, say why in the commit message and leave the code.",
     );
   } else {
@@ -380,7 +416,7 @@ export function brief({ issue, title, body, lane, session, fix }) {
     );
   } else {
     steps.push(
-      `Write the pull request's text to \`.fleet-pr.md\`, which git ignores, in the shape below. Then run \`gh pr create --base ${BASE} --head ${branch} --title "<the commit's subject>" --body-file .fleet-pr.md\`. Tick only the checks you did, and add no AI attribution.`,
+      `Write the pull request's text to \`.fleet-pr.md\`, which git ignores, in the shape below. Then run \`gh pr create --base ${base} --head ${branch} --title "<the commit's subject>" --body-file .fleet-pr.md\`. Tick only the checks you did, and add no AI attribution.`,
     );
   }
 
@@ -388,7 +424,7 @@ export function brief({ issue, title, body, lane, session, fix }) {
     `You are one agent of a fleet. Your task is issue #${issue}, "${title}". Nobody is watching, so ask no questions: decide, and explain the decision in the commit message.`,
     `<task>\n${body.trim()}\n</task>`,
     steps.map((step, index) => `${index + 1}. ${step}`).join("\n"),
-    `Pushing this branch and opening its pull request into \`${BASE}\` are already approved, which replaces the rule in AGENTS.md to ask first. Don't merge it. Don't read or write comments on issues or pull requests. Run commands one at a time, without pipes.`,
+    `Pushing this branch and opening its pull request into \`${base}\` are already approved, which replaces the rule in AGENTS.md to ask first. Don't merge it. Don't read or write comments on issues or pull requests. Run commands one at a time, without pipes.`,
   ];
   if (fix) {
     parts.push(
@@ -529,15 +565,21 @@ function agentEnv() {
  * no shell.
  * @param {string} command
  * @param {string[]} args
- * @param {{ cwd?: string, timeout?: number, log?: string, agent?: boolean }} [options]
+ * @param {{ cwd?: string, timeout?: number, log?: string, agent?: boolean, env?: Record<string, string> }} [options]
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
  */
 function run(command, args, options = {}) {
-  const { cwd = ROOT, timeout = 2 * MINUTE, log, agent = false } = options;
+  const {
+    cwd = ROOT,
+    timeout = 2 * MINUTE,
+    log,
+    agent = false,
+    env = {},
+  } = options;
   return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
-      env: agent ? agentEnv() : process.env,
+      env: { ...(agent ? agentEnv() : process.env), ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const file = log ? createWriteStream(log, { flags: "a" }) : null;
@@ -622,10 +664,15 @@ export const machine = {
 /**
  * The fleet's commands, on a machine.
  * @param {typeof machine} world
+ * @param {{ base?: string, label?: string, stateFile?: string }} [options]
  */
-export function createFleet(world) {
+export function createFleet(world, options = {}) {
   const { root, worktrees, print } = world;
-  const stateFile = path.join(root, ".fleet.json");
+  const {
+    base = BASE,
+    label = LABEL,
+    stateFile = path.join(root, ".fleet.json"),
+  } = options;
   const logs = path.join(root, ".fleet", "logs");
   mkdirSync(logs, { recursive: true });
 
@@ -675,7 +722,7 @@ export function createFleet(world) {
   const fleetIssues = async () =>
     JSON.parse(
       await gh(
-        ...["issue", "list", "--label", LABEL, "--author", "@me"],
+        ...["issue", "list", "--label", label, "--author", "@me"],
         ...["--state", "all", "--limit", "1000"],
         ...["--json", "number,title,body,state,createdAt"],
       ),
@@ -683,7 +730,7 @@ export function createFleet(world) {
 
   /** Every task, with its issue, its pull requests and its entry here. */
   async function readTasks() {
-    const pulls = ["pr", "list", "--base", BASE];
+    const pulls = ["pr", "list", "--base", base];
     const common = "number,headRefName,headRefOid,isCrossRepository,body";
     const [issues, open, all] = await Promise.all([
       fleetIssues(),
@@ -752,17 +799,17 @@ export function createFleet(world) {
   /** Brings the checkout to the base branch's newest commit. */
   async function syncBase() {
     const branch = await git("rev-parse", "--abbrev-ref", "HEAD");
-    if (branch !== BASE) {
-      throw new Stop(`Run the fleet on ${BASE}, not on ${branch}`);
+    if (branch !== base) {
+      throw new Stop(`Run the fleet on ${base}, not on ${branch}`);
     }
     if (await git("status", "--porcelain")) {
       throw new Stop(`${root} has uncommitted changes`);
     }
     await git("fetch", "--quiet", "origin");
-    await git("merge", "--quiet", "--ff-only", `origin/${BASE}`);
+    await git("merge", "--quiet", "--ff-only", `origin/${base}`);
     const head = await git("rev-parse", "HEAD");
-    if (head !== (await git("rev-parse", `origin/${BASE}`))) {
-      throw new Stop(`${BASE} has commits here that were never pushed`);
+    if (head !== (await git("rev-parse", `origin/${base}`))) {
+      throw new Stop(`${base} has commits here that were never pushed`);
     }
     return head;
   }
@@ -787,12 +834,12 @@ export function createFleet(world) {
     }
     if (missing.length === 0) return;
     await gh(
-      ...["label", "create", LABEL, "--force", "--color", "1f4fd8"],
+      ...["label", "create", label, "--force", "--color", "1f4fd8"],
       ...["--description", "A task for the coding agent fleet"],
     );
     for (const { id, title, body } of missing) {
       const url = await gh(
-        ...["issue", "create", "--label", LABEL],
+        ...["issue", "create", "--label", label],
         ...["--title", `${id}: ${title}`, "--body", body],
       );
       print(`${id} ${url}`);
@@ -846,7 +893,7 @@ export function createFleet(world) {
       const messages = await git(
         "log",
         "--format=%B",
-        `origin/${BASE}..${sha}`,
+        `origin/${base}..${sha}`,
       );
       if (closes.test(messages)) return { name, sha };
     }
@@ -885,7 +932,7 @@ export function createFleet(world) {
         }
         // A commit that already had a pull request was reverted or refused.
         if (!sha || task.heads.includes(sha)) continue;
-        const range = `origin/${BASE}..${sha}`;
+        const range = `origin/${base}..${sha}`;
         if ((await git("rev-list", "--count", range)) === "0") continue;
         const { subject, body } = squashMessage(
           await git("log", "-1", "--no-merges", "--format=%B", sha),
@@ -893,7 +940,7 @@ export function createFleet(world) {
         );
         const plan = body.replace(/\s*Closes #\d+$/, "");
         await gh(
-          ...["pr", "create", "--base", BASE, "--head", branch],
+          ...["pr", "create", "--base", base, "--head", branch],
           ...["--title", subject, "--body"],
           pullRequestBody({
             issue: number,
@@ -994,7 +1041,7 @@ export function createFleet(world) {
     } else {
       await git(
         ...["worktree", "add", "--no-track", "-B", branch, folder],
-        `origin/${pushed.code === 0 ? branch : BASE}`,
+        `origin/${pushed.code === 0 ? branch : base}`,
       );
     }
     await must("pnpm", ["install", "--frozen-lockfile"], {
@@ -1003,7 +1050,14 @@ export function createFleet(world) {
       log,
     });
     const { fix } = entry;
-    const text = brief({ ...task, issue: number, lane: "local", session, fix });
+    const text = brief({
+      ...task,
+      issue: number,
+      lane: "local",
+      session,
+      fix,
+      base,
+    });
     const pid = await world.start(
       "claude",
       [
@@ -1039,7 +1093,7 @@ export function createFleet(world) {
   async function startCloud(task) {
     const { number, entry } = task;
     const log = path.join(logs, `${number}-cloud-${stamp()}.log`);
-    const text = brief({ ...task, issue: number, lane: "cloud" });
+    const text = brief({ ...task, issue: number, lane: "cloud", base });
     // `claude --cloud` wants a terminal, and script gives it one. These are the
     // arguments of the Mac's script; Linux's takes a shell string instead.
     const result = await world.run(
@@ -1108,8 +1162,8 @@ export function createFleet(world) {
       const { pull, entry } = task;
       if (!pull || entry.run || entry.fix || entry.person) continue;
       if (pull.conflict) {
-        const text = `The branch conflicts with ${BASE}.`;
-        sendBack(task, `conflicts with ${BASE}`, text);
+        const text = `The branch conflicts with ${base}.`;
+        sendBack(task, `conflicts with ${base}`, text);
       } else if (pull.ci === "failed") {
         const job = pull.statusCheckRollup
           .filter(({ name }) => name === CI_CHECK)
@@ -1239,25 +1293,23 @@ export function createFleet(world) {
     if (full.code !== 0) {
       return `pnpm check failed:\n${failingLines(full.stdout + full.stderr)}`;
     }
-    // It exits with 0 on a low score, and with 1 when a single run failed, so
-    // the mean decides. No mean may be an outage, so it gets a second try.
+    // A failure may be an outage, so it gets a second try. memory:// keeps the
+    // eval on the prompt in the code, and its traces out of the shared database.
     let output = "";
     for (let tries = 0; tries < 2; tries++) {
-      const smoke = await world.run("pnpm", ["eval", "--only", "answer"], {
+      const gate = await world.run("pnpm", GATE, {
         cwd: root,
         timeout: 15 * MINUTE,
         log: path.join(logs, `eval-${name}`),
+        env: { DATABASE_URL: "memory://" },
       });
-      output = smoke.stdout + smoke.stderr;
-      const mean = /^Overall mean: (\d+(?:\.\d+)?)/m.exec(output)?.[1];
-      if (mean !== undefined) {
-        say(`Eval mean ${mean}`);
-        return Number(mean) < EVAL_BAR
-          ? `The eval's mean is ${mean}, under ${EVAL_BAR}:\n${output.trim().slice(-3_000)}`
-          : null;
+      if (gate.code === 0) {
+        say("The eval's gate passed");
+        return null;
       }
+      output = gate.stdout + gate.stderr;
     }
-    return `The eval printed no mean:\n${failingLines(output)}`;
+    return `The eval's gate failed twice:\n${output.trim().slice(-3_000)}`;
   }
 
   async function reopen(revert) {
@@ -1285,14 +1337,14 @@ export function createFleet(world) {
       await world.run("git", ["revert", "--abort"], { cwd: root });
       throw new Stop(`${short(merge.sha)} doesn't revert cleanly`);
     }
-    const target = `HEAD:refs/heads/${BASE}`;
+    const target = `HEAD:refs/heads/${base}`;
     const push = await world.run("git", ["push", "origin", target], {
       cwd: root,
     });
     if (push.code !== 0) {
       // Someone else merged in the meantime.
       await git("fetch", "--quiet", "origin");
-      await git("rebase", "--quiet", `origin/${BASE}`);
+      await git("rebase", "--quiet", `origin/${base}`);
       await git("push", "origin", target);
     }
     state.unchecked.pop();
@@ -1327,13 +1379,13 @@ export function createFleet(world) {
         state.green = head;
         state.unchecked = [];
         save();
-        say(`${BASE} is green at ${short(head)}`);
+        say(`${base} is green at ${short(head)}`);
         return;
       }
       const last = state.unchecked.at(-1);
       if (!last) {
         throw new Stop(
-          `${BASE} fails its check with no unchecked merge left to revert. Fix it by hand.\n${failure}`,
+          `${base} fails its check with no unchecked merge left to revert. Fix it by hand.\n${failure}`,
         );
       }
       await undo(last, failure);
@@ -1497,11 +1549,19 @@ export function createFleet(world) {
     await report();
   }
 
-  async function report() {
+  async function report({ json = false } = {}) {
+    if (json && !existsSync(stateFile)) {
+      throw new Stop(
+        `${stateFile} doesn't exist. Name the .fleet.json of the checkout that ran the fleet.`,
+      );
+    }
     const tasks = await readTasks();
     const done = tasks.filter(({ merged }) => merged);
     print(`Tasks merged: ${done.length} of ${tasks.length}`);
-    if (done.length === 0) return;
+    if (done.length === 0) {
+      if (json) throw new Stop("Nothing was written: no task is merged yet");
+      return;
+    }
     const at = done.map(({ merged }) => Date.parse(merged.mergedAt));
     const span = Math.max(...at) - Math.min(...at);
     const hours = span / (60 * MINUTE);
@@ -1524,9 +1584,9 @@ export function createFleet(world) {
       ({ createdAt, merged }) =>
         (Date.parse(merged.mergedAt) - Date.parse(createdAt)) / MINUTE,
     );
-    print(
-      `Brief to merge: median ${Math.round(median(waits))} min, p90 ${Math.round(percentile(waits, 0.9))} min`,
-    );
+    const typical = Math.round(median(waits));
+    const slow = Math.round(percentile(waits, 0.9));
+    print(`Brief to merge: median ${typical} min, p90 ${slow} min`);
     const lane = (name) =>
       done.filter(({ entry }) => entry.lane === name).length;
     print(`Lanes: ${lane("local")} local, ${lane("cloud")} cloud`);
@@ -1536,6 +1596,20 @@ export function createFleet(world) {
     print(
       `Reviews: ${state.reviews}, second sessions: ${state.secondSessions}`,
     );
+    if (!json) return;
+    // The shape that src/lib/scoreboard.ts reads.
+    const numbers = {
+      tasks: { merged: done.length, total: tasks.length },
+      mergesPerHour:
+        hours > 0 ? Number((done.length / hours).toFixed(1)) : null,
+      reverts,
+      secondSessions: state.secondSessions,
+      minutesToMerge: { median: typical, p90: slow },
+    };
+    const target = path.join(root, "content", "eval", "fleet.json");
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, `${JSON.stringify(numbers, null, 2)}\n`);
+    print(`Written to ${path.relative(root, target)}`);
   }
 
   /** Runs a command that changes things, one at a time on this checkout. */
@@ -1581,7 +1655,9 @@ const USAGE = `Usage: node scripts/fleet.mjs <command>
   status
   merge [--batch 6]
   run [--local 6] [--cloud 12] [--batch 6]
-  report`;
+  report [<.fleet.json>] [--json]
+Every command takes --base <release/...> and --label <name>. Without them, they
+are ${BASE} and ${LABEL}.`;
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -1591,14 +1667,19 @@ async function main() {
       local: { type: "string", default: "6" },
       cloud: { type: "string", default: "12" },
       batch: { type: "string", default: "6" },
+      base: { type: "string", default: BASE },
+      label: { type: "string", default: LABEL },
+      json: { type: "boolean", default: false },
     },
   });
-  const [command, list, ...extra] = positionals;
+  const [command, input, ...extra] = positionals;
   const commands = ["file", "dispatch", "status", "merge", "run", "report"];
   if (
     !commands.includes(command) ||
     extra.length > 0 ||
-    (command === "file") !== (list !== undefined)
+    (command === "file" && input === undefined) ||
+    (!["file", "report"].includes(command) && input !== undefined) ||
+    (command !== "report" && values.json)
   ) {
     throw new Stop(USAGE);
   }
@@ -1614,10 +1695,23 @@ async function main() {
     cloud: count("cloud", 0),
     batch: count("batch", 1),
   };
-  const fleet = createFleet(machine);
+  // The queue pushes its reverts straight to the base, so never to main.
+  if (!/^release\/[\w.-]+$/.test(values.base)) {
+    throw new Stop("--base must be a release branch, such as release/day-25");
+  }
+  if (!/^[\w-]+$/.test(values.label)) {
+    throw new Stop("--label must be letters, digits and hyphens");
+  }
+  const fleet = createFleet(machine, {
+    base: values.base,
+    label: values.label,
+    ...(command === "report" && input && { stateFile: path.resolve(input) }),
+  });
   if (command === "file") {
-    const markdown = readFileSync(list, "utf8");
+    const markdown = readFileSync(input, "utf8");
     await fleet.file(markdown, { dryRun: values["dry-run"] });
+  } else if (command === "report") {
+    await fleet.report({ json: values.json });
   } else {
     await fleet[command](options);
   }

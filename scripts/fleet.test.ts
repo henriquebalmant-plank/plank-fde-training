@@ -26,10 +26,16 @@ import {
   squashMessage,
   verdictOf,
 } from "./fleet.mjs";
+import { FleetSchema } from "../src/lib/scoreboard";
 
 const MINUTE = 60_000;
 
-type Options = { cwd?: string; log?: string; agent?: boolean };
+type Options = {
+  cwd?: string;
+  log?: string;
+  agent?: boolean;
+  env?: Record<string, string>;
+};
 type Result = { code: number; stdout: string; stderr: string };
 
 type Issue = {
@@ -86,7 +92,7 @@ function createWorld(root: string) {
     endedAt: 0,
     /** Answers for `pnpm check` and the eval, by the base's commits. */
     check: (() => ok()) as (base: string[]) => Result,
-    eval: (() => ok("Overall mean: 0.75 over 10 answers")) as () => Result,
+    eval: (() => ok()) as () => Result,
     review: (() => ok("Fine.\n\nVerdict: approve\n")) as (
       pull: number,
     ) => Result,
@@ -554,6 +560,72 @@ describe("file", () => {
   });
 });
 
+describe("a list that opens protected files", () => {
+  const WORKFLOW = ".github/workflows/eval.yml";
+  const opening = (...files: string[]) =>
+    `# Tasks\n\n${files.map((file) => `- May change: \`${file}\``).join("\n")}\n\n`;
+
+  test("lets its tasks change those files and no others", () => {
+    const changes = task("F-51", [WORKFLOW]);
+    expect(parseTasks(opening(WORKFLOW) + changes).problems).toEqual([]);
+    expect(
+      parseTasks(opening("src/lib/system-prompt.ts") + changes).problems,
+    ).toEqual([`F-51 changes ${WORKFLOW}, which is protected (.github/)`]);
+  });
+
+  test("is read above the first task only, never from a task", () => {
+    const text = task("F-51", [WORKFLOW], `- May change: \`${WORKFLOW}\`\n`);
+    expect(parseTasks(text).problems).toHaveLength(1);
+  });
+
+  test.each([
+    ["- May change: .github/a.yml", 'is not "- May change: `path`"'],
+    ["- May change: `.github/`", "must name one file"],
+    ["- May change: `.github/*`", "must name one file"],
+    ["- May change: `src/lib/web.ts`", "isn't protected"],
+  ])("refuses %s", (line, problem) => {
+    const { problems } = parseTasks(
+      `${line}\n\n${task("F-51", ["src/lib/web.ts"])}`,
+    );
+    expect(problems).toEqual([expect.stringContaining(problem)]);
+  });
+
+  test("still leaves the merge to a person", async () => {
+    await fleet().file(opening(WORKFLOW) + task("F-51", [WORKFLOW]));
+    const pull = addPull(world, "fleet/1", { files: [WORKFLOW] });
+    await merge();
+    expect(pull.state).toBe("OPEN");
+    expect(saved().tasks[1].person.reason).toContain(WORKFLOW);
+  });
+});
+
+test("a fleet with its own base and label uses them everywhere", async () => {
+  const base = "release/day-25";
+  const own = () =>
+    createFleet(world as never, { base, label: "fleet-day-25" });
+  world.checkedOut = base;
+  await own().file(task("F-51", ["src/lib/web.ts"]));
+  await own().dispatch({ local: 1, cloud: 0 });
+  endAgents();
+  addPull(world, "fleet/1");
+  addIssue(world, 2);
+  addPull(world, "fleet/2");
+  world.check = (commits) =>
+    commits.at(-1) === "squash51" ? failed("FAIL a.test.ts") : ok();
+  await own().merge({ batch: 6 });
+
+  expect(saved().reverts).toHaveLength(1);
+  const said = world.calls.map(({ args }) => args.join(" "));
+  expect(said.join("\n")).not.toContain(BASE);
+  expect(said).toContain(`push origin HEAD:refs/heads/${base}`);
+  expect(calls("claude")[0].args[1]).toContain(`gh pr create --base ${base}`);
+  const labels = calls("gh")
+    .filter(({ args }) => args.includes("--label"))
+    .map(({ args }) => flag(args, "--label"));
+  expect(new Set(labels)).toEqual(new Set(["fleet-day-25"]));
+  expect(calls("gh", "label", "create")[0].args[2]).toBe("fleet-day-25");
+});
+
 describe("dispatch", () => {
   beforeEach(() => [1, 2, 3, 4].forEach((number) => addIssue(world, number)));
 
@@ -705,7 +777,10 @@ describe("merge", () => {
     addPull(world, "fleet/3");
     await merge();
     expect(calls("pnpm", "check")).toHaveLength(3);
-    expect(calls("pnpm", "eval", "--only", "answer")).toHaveLength(3);
+    const gates = calls("pnpm", "eval");
+    expect(gates).toHaveLength(3);
+    expect(gates[0].args.join(" ")).toBe("eval --task all --smoke --gate");
+    expect(gates[0].options.env).toEqual({ DATABASE_URL: "memory://" });
   });
 
   test("takes no more than the batch, and only what passed CI", async () => {
@@ -834,16 +909,26 @@ describe("merge", () => {
     expect(saved().tasks[2].person).toBeUndefined();
   });
 
-  test.each([
-    ["a low mean", ok("Overall mean: 0.49 over 10 answers"), 1],
-    ["no mean, twice", failed("No answer was scored"), 2],
-  ])("reverts on %s", async (_, answer, tries) => {
+  test("reverts when the gate fails twice, whatever it prints", async () => {
     addPull(world, "fleet/1");
     world.eval = () =>
-      world.base.at(-1) === "squash50" ? answer : ok("Overall mean: 0.50 over");
+      world.base.at(-1) === "squash50"
+        ? { code: 1, stdout: "Overall mean: 0.95\nFAIL", stderr: "" }
+        : ok();
     await merge();
     expect(saved().reverts).toHaveLength(1);
-    expect(calls("pnpm", "eval")).toHaveLength(2 + tries);
+    expect(saved().reverts[0].failure).toContain("FAIL");
+    // One before the batch, 2 tries after it, and one after the revert.
+    expect(calls("pnpm", "eval")).toHaveLength(4);
+  });
+
+  test("keeps the batch when the gate passes on its second try", async () => {
+    addPull(world, "fleet/1");
+    let tries = 0;
+    world.eval = () => (++tries === 2 ? failed("503") : ok());
+    await merge();
+    expect(calls("pnpm", "eval")).toHaveLength(3);
+    expect(saved()).toMatchObject({ green: "squash50", reverts: [] });
   });
 
   test("merges nothing onto a branch that already fails", async () => {
@@ -924,6 +1009,50 @@ test("report prints merges per hour, reverts, the median and the p90", async () 
   expect(text).toContain("Brief to merge: median 105 min, p90 180 min");
 });
 
+describe("report --json", () => {
+  const target = () => path.join(root, "content", "eval", "fleet.json");
+  const elsewhere = () => path.join(root, "other.json");
+  const from = (stateFile: string) =>
+    createFleet(world as never, { stateFile }).report({ json: true });
+
+  test("writes the numbers from another checkout's state", async () => {
+    [0, 30, 60, 120].forEach((minutes, index) => {
+      addIssue(world, index + 1);
+      addPull(world, `fleet/${index + 1}`, {
+        state: "MERGED",
+        mergeCommit: { oid: `x${index}` },
+        mergedAt: new Date(world.clock + (60 + minutes) * MINUTE).toISOString(),
+      });
+    });
+    addIssue(world, 5);
+    const state = JSON.stringify({
+      reverts: [{ issue: 9, sha: "gone" }],
+      secondSessions: 3,
+    });
+    writeFileSync(elsewhere(), state);
+    await from(elsewhere());
+
+    expect(
+      FleetSchema.parse(JSON.parse(readFileSync(target(), "utf8"))),
+    ).toEqual({
+      tasks: { merged: 4, total: 5 },
+      mergesPerHour: 2,
+      reverts: 1,
+      secondSessions: 3,
+      minutesToMerge: { median: 105, p90: 180 },
+    });
+    expect(readFileSync(elsewhere(), "utf8")).toBe(state);
+  });
+
+  test("writes nothing without a state file or a merged task", async () => {
+    await expect(from(elsewhere())).rejects.toThrow("doesn't exist");
+    writeFileSync(elsewhere(), "{}");
+    addIssue(world, 1);
+    await expect(from(elsewhere())).rejects.toThrow("no task is merged");
+    expect(existsSync(target())).toBe(false);
+  });
+});
+
 test("only one command changes the fleet at a time", async () => {
   addIssue(world, 1);
   world.agents.set(process.pid, { began: "now", args: [], cwd: "" });
@@ -944,6 +1073,14 @@ describe("the real machine", () => {
     const result = await machine.run(process.execPath, print, { log });
     expect(result).toMatchObject({ code: 0, stdout: `${text}\n` });
     expect(readFileSync(log, "utf8")).toBe(`${text}\n`);
+  });
+
+  test("sets a variable for one command only", async () => {
+    const print = ["-e", "console.log(process.env.DATABASE_URL)"];
+    const env = { DATABASE_URL: "memory://gate" };
+    const result = await machine.run(process.execPath, print, { env });
+    expect(result.stdout).toBe("memory://gate\n");
+    expect(process.env.DATABASE_URL).not.toBe("memory://gate");
   });
 
   test("reports a command that is missing or late", async () => {

@@ -11,10 +11,11 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import { query } from "./db";
-import { SimulatedOutage } from "./fallback";
+import { chain, SimulatedOutage } from "./fallback";
 import { costOf } from "./providers";
 import {
   errorLabel,
+  failovers,
   recordTrace,
   spend,
   traced,
@@ -367,6 +368,129 @@ test("withTrace merges over the outer context, and undefined clears a field", as
     { tenant: "ana", name: "memory", prompt: null },
     chat,
   ]);
+});
+
+describe("failovers", () => {
+  const SONNET = "claude-sonnet-5-5";
+  const busy = new APICallError({
+    message: SECRET,
+    url: "http://localhost",
+    requestBodyValues: {},
+    statusCode: 529,
+    isRetryable: true,
+  });
+  const reply = (id: string): Part[] => [
+    { type: "text-start", id },
+    { type: "text-delta", id, delta: "Hello" },
+    { type: "text-end", id },
+    finish("stop"),
+  ];
+  /** Fails its first `failures` calls, then answers. */
+  function flaky(modelId: string, failures: number, streams = [reply("t")]) {
+    const fails = () => {
+      if (failures-- > 0) throw busy;
+    };
+    return traced(
+      new MockLanguageModelV4({
+        modelId,
+        doGenerate: async () => {
+          fails();
+          return {
+            content: [{ type: "text", text: "Hello" }],
+            finishReason: { unified: "stop", raw: undefined },
+            usage,
+            warnings: [],
+          };
+        },
+        doStream: async () => {
+          fails();
+          return {
+            stream: simulateReadableStream({ chunks: streams.shift()! }),
+          };
+        },
+      }),
+      query,
+    );
+  }
+  const moved = {
+    name: "chat",
+    from: MODEL,
+    to: SONNET,
+    reason: "AI_APICallError 529",
+    calls: 1,
+  };
+  const ask = { prompt: "Hi", maxRetries: 0 };
+
+  test("counts a call that moved, without the error's message", async () => {
+    const model = chain([flaky(MODEL, 2), flaky(SONNET, 0)]);
+    await withTrace(chat, async () => {
+      await generateText({ ...ask, model });
+      await generateText({ ...ask, model });
+      // The first model is back.
+      await generateText({ ...ask, model });
+    });
+
+    const found = await failovers(query, 24);
+    expect(found).toEqual([{ ...moved, calls: 2 }]);
+    expect(JSON.stringify(found)).not.toContain(SECRET);
+    expect(await rows()).toHaveLength(5);
+  });
+
+  test("is empty when the first model answers", async () => {
+    const model = chain([flaky(MODEL, 0), flaky(SONNET, 0)]);
+    await withTrace(chat, () => generateText({ ...ask, model }));
+    expect(await failovers(query, 24)).toEqual([]);
+  });
+
+  test("names the model just before, when 2 fail", async () => {
+    const model = chain([flaky("a", 1), flaky("b", 1), flaky("c", 0)]);
+    await withTrace(chat, () => generateText({ ...ask, model }));
+    expect(await failovers(query, 24)).toEqual([
+      { ...moved, from: "a", to: "b" },
+      { ...moved, from: "b", to: "c" },
+    ]);
+  });
+
+  test("counts only the step of a stream that moved", async () => {
+    const call: Part[] = [
+      { type: "tool-call", toolCallId: "a", toolName: "look", input: "{}" },
+      finish("tool-calls"),
+    ];
+    const model = chain([flaky(MODEL, 1), flaky(SONNET, 0, [call])]);
+    const streamed = withTrace(chat, () =>
+      streamText({
+        ...ask,
+        model,
+        tools: {
+          look: tool({ inputSchema: z.object({}), execute: async () => "ok" }),
+        },
+        stopWhen: isStepCount(5),
+      }),
+    );
+
+    expect(await streamed.text).toBe("Hello");
+    expect(await rows()).toMatchObject([
+      { ...chat, model: MODEL, ok: false },
+      { ...chat, model: SONNET, ok: true },
+      { ...chat, model: MODEL, ok: true },
+    ]);
+    expect(await failovers(query, 24)).toEqual([moved]);
+  });
+
+  test("keeps who the call is for when it starts outside a context", async () => {
+    const model = withTrace(chat, () =>
+      chain([flaky(MODEL, 1), flaky(SONNET, 0)]),
+    );
+    await generateText({ ...ask, model });
+    expect(await rows()).toMatchObject([chat, chat]);
+    expect(await failovers(query, 24)).toEqual([moved]);
+  });
+
+  test("leaves out older calls", async () => {
+    await recordTrace(query, trace({ fallbackFrom: "a", fallbackReason: "b" }));
+    await query("update traces set at = now() - interval '25 hours'");
+    expect(await failovers(query, 24)).toEqual([]);
+  });
 });
 
 const trace = (changes: Partial<Trace>): Trace => ({
