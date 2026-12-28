@@ -33,6 +33,15 @@ describe("SYSTEM_PROMPT", () => {
     expect(sources).not.toMatch(/refund/);
   });
 
+  test("part 2 sends every calculation to the calculator", () => {
+    expect(sources).toMatch(/calculator for every calculation, however simple/);
+  });
+
+  test("part 2 opens an address the employee gives", () => {
+    expect(sources).toMatch(/web address the employee gives with read_url/);
+    expect(sources).toMatch(/page is not a company policy/);
+  });
+
   test("part 3 sets the safety rules", () => {
     expect(safety).toMatch(/limit, amount or deadline/);
     expect(safety).toMatch(/personal details/);
