@@ -4,12 +4,17 @@
 //   node --env-file-if-exists=.env.local --import tsx cli/compare-retrieval.ts
 // The marks are kept by hand in docs/retrieval-comparison.md.
 //
+// Since 2026-12-28 both read only customerSections, as the analyst does in the
+// app. Most of the 10 answers are in other sections, so a new run can't be
+// compared with the marks.
+//
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
 // so it reads VOYAGE_API_KEY itself, the model's keys and ROUTES through
 // cli/models.ts, and DATABASE_URL through cli/db.ts.
 import { voyage } from "../src/lib/embeddings";
 import { investigate } from "../src/lib/investigate";
 import { indexKnowledge } from "../src/lib/knowledge";
+import { customerSections } from "../src/lib/knowledge-tools";
 import { costOf, type Usage } from "../src/lib/providers";
 import { topFive } from "../src/lib/top-five";
 import { query } from "./db";
@@ -58,7 +63,7 @@ async function main() {
   const model = modelFor("read");
   const { modelId } = model;
   const embedder = voyage(process.env.VOYAGE_API_KEY);
-  const knowledge = { db: query, embedder };
+  const knowledge = { db: query, embedder, sections: customerSections };
 
   // Both approaches search the documents as they are now.
   await indexKnowledge(query, embedder);
@@ -74,11 +79,10 @@ async function main() {
         };
       }),
       attempt(async (usage) => {
-        const { report, stopped, log } = await investigate(
-          question,
-          { analyst: model, specialist: model },
-          { knowledge, on: { spend: (_model, spent) => add(usage, spent) } },
-        );
+        const { report, stopped, log } = await investigate(question, model, {
+          knowledge,
+          on: { spend: (_model, spent) => add(usage, spent) },
+        });
         const calls = log.flatMap((e) => (e.kind === "tool" ? [e.name] : []));
         const end = stopped === "answered" ? "" : ` (stopped: ${stopped})`;
         return { answer: report, note: `Calls: ${calls.join(", ")}${end}` };

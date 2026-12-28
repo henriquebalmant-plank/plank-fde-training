@@ -8,11 +8,11 @@ import { refresh } from "next/cache";
 import { notFound } from "next/navigation";
 
 import { track } from "@/lib/analytics";
-import { chromeBrowser } from "@/lib/browser-agent";
 import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { voyage } from "@/lib/embeddings";
 import { investigate } from "@/lib/investigate";
+import { customerSections } from "@/lib/knowledge-tools";
 import { modelFor } from "@/lib/models";
 import { MAX_QUESTION, type RecordingAnswer } from "@/lib/recording-model";
 import { getRecording, saveRecording } from "@/lib/recordings";
@@ -29,7 +29,7 @@ import {
 
 // Public by design until sign-in exists (WB-21): anyone can change a status,
 // start an investigation or ask about a recording, which spends on the
-// provider's key. The agents' step, dollar and time limits bound what one
+// provider's key. The agent's step, dollar and time limits bound what one
 // investigation can cost, and MAX_QUESTION bounds a question.
 
 /** Who these actions' model calls are for, until sign-in says (WB-21). */
@@ -69,10 +69,13 @@ export async function investigateRequest(id: string): Promise<void> {
     () =>
       investigate(
         `${request.title}\n\n${request.details}`,
-        { analyst: modelFor("research"), specialist: modelFor("read") },
+        modelFor("research"),
         {
-          knowledge: { db: query, embedder: voyage(config.voyageApiKey) },
-          browser: chromeBrowser,
+          knowledge: {
+            db: query,
+            embedder: voyage(config.voyageApiKey),
+            sections: customerSections,
+          },
         },
       ),
   );
