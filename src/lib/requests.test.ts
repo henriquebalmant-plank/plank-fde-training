@@ -38,6 +38,16 @@ describe("createRequest", () => {
     expect(result.request.details).toBe("My laptop no longer charges.");
   });
 
+  test("stores a request whose text held a NUL character", async () => {
+    const result = await createRequest({
+      ...valid,
+      title: "New\0 laptop",
+      details: "My laptop\0 no longer charges.",
+    });
+
+    expect(result.success).toBe(true);
+  });
+
   test("adds an id, a creation time and status open", async () => {
     const result = await createRequest(valid);
 

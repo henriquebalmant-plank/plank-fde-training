@@ -1,6 +1,45 @@
 import { describe, expect, test } from "vitest";
 
-import { RequestFilterSchema } from "@/lib/request-model";
+import { NewRequestSchema, RequestFilterSchema } from "@/lib/request-model";
+
+describe("NewRequestSchema", () => {
+  const valid = {
+    title: "New laptop",
+    details: "My laptop no longer charges.",
+    team: "operations",
+  };
+
+  test("counts a line break as one character", () => {
+    const details = "a\n".repeat(20) + "a".repeat(1950);
+    expect(details).toHaveLength(1990);
+
+    const result = NewRequestSchema.safeParse({
+      ...valid,
+      details: details.replaceAll("\n", "\r\n"),
+    });
+
+    expect(result.data?.details).toBe(details);
+  });
+
+  test("removes NUL characters from the title and details", () => {
+    const result = NewRequestSchema.parse({
+      ...valid,
+      title: "a\0b",
+      details: "a\0b",
+    });
+
+    expect(result.title).toBe("ab");
+    expect(result.details).toBe("ab");
+  });
+
+  test("refuses a title that is only NUL characters", () => {
+    const result = NewRequestSchema.safeParse({ ...valid, title: "\0\0" });
+
+    expect(result.error?.issues).toMatchObject([
+      { path: ["title"], message: "Enter a title." },
+    ]);
+  });
+});
 
 describe("RequestFilterSchema", () => {
   test("keeps a valid team or status", () => {
