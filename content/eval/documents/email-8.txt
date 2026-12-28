@@ -1,0 +1,11 @@
+From: Tessaly Brandt <t.brandt@quillonfreight.example>
+To: Receiving Desk <orders@workbot-industries.example>
+Subject: Delivery window for order 55102
+
+Hello,
+
+I am writing on 14 November 2026 to ask which delivery window WorkBot Industries wants for order 55102, which is 24 pallets of conveyor belting. Our truck can arrive either on Tuesday 1 December in the morning or on Thursday 3 December in the afternoon. Could you tell us which one suits your dock?
+
+Kind regards,
+Tessaly Brandt
+Dispatch Coordinator, Quillon Freight

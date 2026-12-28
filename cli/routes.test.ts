@@ -7,6 +7,9 @@ import { traced } from "../src/lib/tracing";
 import { query } from "./db";
 import { compare, parseFlags, type Options } from "./routes";
 
+/** As inside a JSON string. The message is JSON in a prompt that is JSON too. */
+const escaped = (text: string) => JSON.stringify(text).slice(1, -1);
+
 const IDS: Record<Route, string> = {
   "anthropic/small": "claude-haiku-5-5",
   "anthropic/large": "claude-sonnet-5-5",
@@ -40,7 +43,7 @@ function saying(modelId: string, reply: (prompt: string) => string) {
 const triaging = (route: Route) =>
   saying(IDS[route], (prompt) => {
     const found = messages.find(({ message }) =>
-      prompt.includes(message.slice(0, 40)),
+      prompt.includes(escaped(escaped(message.slice(0, 40)))),
     );
     return JSON.stringify({
       title: "A title",
@@ -91,17 +94,17 @@ describe("compare", () => {
     const { lines, error } = await run({ runs: 2 });
 
     expect(error).toBeUndefined();
-    // Every team and a third of the priorities are right: 8 scores of 1 and 16
+    // Every team and 10 of the 32 priorities are right: 20 scores of 1 and 44
     // of 0.5. Haiku costs $0.0015 a call.
     expect(rowsOf(lines)).toEqual([
-      "| triage | anthropic | small | claude-haiku-5-5 | 0.67 | 0.24 | $0.0015 | 0.0 s |",
+      "| triage | anthropic | small | claude-haiku-5-5 | 0.66 | 0.23 | $0.0015 | 0.0 s |",
       expect.stringMatching(
-        /^\| triage \| anthropic \| large \| claude-sonnet-5-5 \| 0\.67 \| 0\.24 \| \$0\.\d{4} \| 0\.0 s \|$/,
+        /^\| triage \| anthropic \| large \| claude-sonnet-5-5 \| 0\.66 \| 0\.23 \| \$0\.\d{4} \| 0\.0 s \|$/,
       ),
       "| triage | openai | small | gpt-5.4-nano | no key | no key | no key | no key |",
       "| triage | openai | large | gpt-5.4 | no key | no key | no key | no key |",
     ]);
-    expect(lines.at(-1)).toMatch(/^\n48 model calls, \$0\.\d{4}$/);
+    expect(lines.at(-1)).toMatch(/^\n128 model calls, \$2\.\d{4}$/);
     expect(
       await query(
         `select tenant, name, count(*)::int as calls from traces
@@ -109,8 +112,8 @@ describe("compare", () => {
          group by tenant, name order by name desc`,
       ),
     ).toEqual([
-      { tenant: "routes", name: "triage anthropic/small", calls: 24 },
-      { tenant: "routes", name: "triage anthropic/large", calls: 24 },
+      { tenant: "routes", name: "triage anthropic/small", calls: 64 },
+      { tenant: "routes", name: "triage anthropic/large", calls: 64 },
     ]);
   });
 
@@ -126,8 +129,9 @@ describe("compare", () => {
     });
 
     expect(error).toBeUndefined();
+    // The 4 cases that need a tool score 0 without the judge: 30 of 34 get 0.75.
     expect(rowsOf(lines)[0]).toMatch(
-      /^\| chat \| anthropic \| small \| claude-haiku-5-5 \| 0\.75 \| 0\.00 \|/,
+      /^\| chat \| anthropic \| small \| claude-haiku-5-5 \| 0\.66 \| 0\.25 \|/,
     );
     expect(
       await query(
@@ -139,17 +143,17 @@ describe("compare", () => {
         name: "chat anthropic/large",
         prompt: null,
         model: "claude-sonnet-5-5",
-        calls: 12,
+        calls: 34,
       },
       {
         name: "chat anthropic/small",
         prompt: null,
         model: "claude-haiku-5-5",
-        calls: 12,
+        calls: 34,
       },
-      { name: "judge", prompt: null, model: "claude-sonnet-5-5", calls: 24 },
+      { name: "judge", prompt: null, model: "claude-sonnet-5-5", calls: 60 },
     ]);
-    expect(lines.at(-1)).toContain("48 model calls");
+    expect(lines.at(-1)).toContain("128 model calls");
   });
 
   test("a failure that isn't a missing key ends the run, with the bill so far", async () => {
@@ -169,7 +173,7 @@ describe("compare", () => {
 
     expect(error).toEqual(new Error("The provider is down"));
     expect(rowsOf(lines)).toHaveLength(1);
-    expect(lines.at(-1)).toContain("16 model calls");
+    expect(lines.at(-1)).toContain("36 model calls");
   });
 
   test("with no key at all, it makes no call and leaves the database closed", async () => {

@@ -45,7 +45,7 @@
     "team": "operations",
     "priority": "medium",
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "sander-refund",
@@ -85,7 +85,7 @@
     "team": "finance",
     "priority": "low",
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "supplier-contract-template",
@@ -93,6 +93,166 @@
     "team": "finance",
     "priority": "low",
     "source": "golden",
+    "smoke": false
+  },
+  {
+    "id": "lease-renewal",
+    "message": "Greystone Property Management offers WorkBot Industries a new three-year lease for Suite 300 starting March 1, 2027, at a monthly rent of $6,450.00, as the current lease ends February 28, 2027. WorkBot must sign and return the enclosed agreement by January 15, 2027 to renew.\nFrom: Robert Ainsley, Greystone Property Management\nTo: WorkBot Industries, Attention: Lucia Ferrante, Office Manager\nDate: 2026-11-09\nAsks for:\n- Sign the enclosed lease renewal agreement and return it to the office by January 15, 2027.\n- Send a current certificate of insurance.",
+    "team": "operations",
+    "priority": "medium",
+    "source": "trace",
+    "smoke": false
+  },
+  {
+    "id": "acme-invoice",
+    "message": "Invoice from Acme Supplies Co.\nNumber: INV-4471\nDate: 2026-12-01\nDue: 2026-12-31\nSubtotal: USD 1,433.12\nTax: USD 118.23\nTotal: USD 1,551.35\nLines:\n- Pallet wrap, 18 in roll, USD 740.00\n- Thermal labels, box, USD 513.12\n- Freight, USD 180.00",
+    "team": "finance",
+    "priority": "medium",
+    "source": "trace",
+    "smoke": false
+  },
+  {
+    "id": "seasonal-font-idea",
+    "message": "Has anyone thought about trying a rounded typeface for the autumn catalogue? It is only an idea and nothing needs to happen before next quarter.",
+    "team": "design",
+    "priority": "low",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "drill-photo-colour",
+    "message": "The photo for the cordless drill listing has a yellow colour cast. We can keep the current image live until the corrected version is ready.",
+    "team": "design",
+    "priority": "medium",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "weekend-sale-banners",
+    "message": "The sale banners for the weekend promotion are needed by tomorrow noon. Three sizes are still missing, and the web team cannot upload anything until they arrive.",
+    "team": "design",
+    "priority": "high",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "dark-mode-catalogue-idea",
+    "message": "Could the team look into a dark mode version of the catalogue layout sometime later this year? It is a nice idea with no deadline attached.",
+    "team": "design",
+    "priority": "low",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "flyer-phone-number-wrong",
+    "message": "The flyers for the regional expo go to the printer tomorrow, and the artwork has the wrong phone number on it. The printer will not start the job until the files are corrected.",
+    "team": "design",
+    "priority": "high",
+    "source": "synthetic",
+    "smoke": true
+  },
+  {
+    "id": "trade-show-banner-size",
+    "message": "The trade show banner must be printed by tomorrow to be delivered in time. The file is the wrong size, so the printer cannot start work.",
+    "team": "design",
+    "priority": "high",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "monthly-learning-hour-idea",
+    "message": "Would it be worth starting a monthly learning hour for the team? I have a few topics in mind and there is no hurry to decide.",
+    "team": "people",
+    "priority": "low",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "leave-clashing-with-launch",
+    "message": "Five people have asked for leave for next week, when our new range goes live, and packing shifts will not be covered. We need a decision by tomorrow.",
+    "team": "people",
+    "priority": "high",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "threat-made-by-colleague",
+    "message": "A staff member says a coworker threatened them in the office yesterday and they are frightened to come in tomorrow. They want to talk to someone before they decide whether to attend.",
+    "team": "people",
+    "priority": "urgent",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "four-day-week-request",
+    "message": "One colleague has asked to move to a four day week starting next month. Their manager is open to talking it through when there is a free slot.",
+    "team": "people",
+    "priority": "medium",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "unsigned-starter-contracts",
+    "message": "Three new starters begin tomorrow, but their contracts are still unsigned and their accounts cannot be set up without them. We need signed copies back today.",
+    "team": "people",
+    "priority": "high",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "wellbeing-session-idea",
+    "message": "Could we add a short wellbeing session to the next onboarding plan? It is only a suggestion and it can wait a couple of months.",
+    "team": "people",
+    "priority": "low",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "working-from-home-request",
+    "message": "A team member would like to work from home two days a week after their move. Their manager is happy to consider it and the request can be discussed at the next check in.",
+    "team": "people",
+    "priority": "medium",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "admin-password-exposed-online",
+    "message": "A password for our store admin account appeared on a public paste site this morning. I have not been able to change it yet and nobody has confirmed whether it was used.",
+    "team": "engineering",
+    "priority": "urgent",
+    "source": "synthetic",
+    "smoke": true
+  },
+  {
+    "id": "checkout-error-for-customers",
+    "message": "The checkout page returns an error for every customer, so nobody can complete an order. We have no fallback in place and sales are stopped.",
+    "team": "engineering",
+    "priority": "urgent",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "warehouse-scanner-stopped",
+    "message": "The main warehouse scanner has stopped reading barcodes, so the packing line is at a standstill. There is no spare scanner on site and orders cannot leave the building today.",
+    "team": "operations",
+    "priority": "urgent",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "badge-readers-locked-out",
+    "message": "The badge readers at the warehouse door have failed and nobody can get in. The packing crew has been sent home and today's dispatch is stopped.",
+    "team": "operations",
+    "priority": "urgent",
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "supplier-transfer-rejected",
+    "message": "The bank transfer to our stock supplier was rejected and the invoice is due by close of business today. They have said they will not ship until the payment clears.",
+    "team": "finance",
+    "priority": "high",
+    "source": "synthetic",
     "smoke": false
   }
 ]

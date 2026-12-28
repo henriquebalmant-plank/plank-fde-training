@@ -16,7 +16,7 @@ WorkBot routes requests to 5 teams, listed in [request-model.ts](../../src/lib/r
 | `faq`                     | Customers   | Yes                                         |
 | `manuals`, `it`, `people` | Employees   | No                                          |
 
-It also receives documents: supplier invoices, customer emails, letters and job postings. The 18 samples in [content/eval/documents](../../content/eval/documents) are made up.
+It also receives documents: supplier invoices, customer emails, letters and job postings. The 30 samples in [content/eval/documents](../../content/eval/documents) are made up.
 
 ## What it asked for
 
