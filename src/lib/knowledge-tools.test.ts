@@ -130,6 +130,36 @@ describe("grep", () => {
     }
   });
 
+  test("greps only the heading named in the path", async () => {
+    const result = await ok(all, "grep", {
+      pattern: "refund",
+      path: "policies/refunds#Approval limits",
+    });
+    for (const line of result.split("\n")) {
+      expect(line).toMatch(/^policies\/refunds#Approval limits:/);
+    }
+  });
+
+  test("greps one section when the path is a section", async () => {
+    const result = await ok(all, "grep", {
+      pattern: "refund",
+      path: "policies",
+    });
+    for (const line of result.split("\n")) {
+      expect(line).toMatch(/^policies\//);
+    }
+  });
+
+  test("lists the headings when grep's heading is wrong", async () => {
+    const { result, failed } = await run(all, "grep", {
+      pattern: "refund",
+      path: "policies/refunds#Limits",
+    });
+    expect(failed).toBe(true);
+    expect(result).toContain('policies/refunds has no heading "Limits"');
+    expect(result).toContain("policies/refunds#Approval limits");
+  });
+
   test("searches only the allowed sections", async () => {
     const grep = vi.spyOn(knowledge, "grep");
     const pattern = "support lead approves";

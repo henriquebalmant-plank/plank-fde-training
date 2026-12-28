@@ -1,3 +1,5 @@
+import { inspect } from "node:util";
+
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
@@ -94,6 +96,23 @@ describe("saveSplit", () => {
     },
   );
 
+  test("reports a split for a version that doesn't exist", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const state = await saveSplit(
+      {},
+      form({ "share-1": "50", "share-7": "50" }),
+    );
+
+    expect(state).toEqual({
+      error: "The split wasn't saved. Reload the page and try again.",
+      values: { 1: "50", 7: "50" },
+    });
+    expect(await shares()).toEqual({ 1: 100, 2: 0 });
+    expect(refresh).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
   test("changes nothing on production", async () => {
     env.current = "production";
     const state = await saveSplit(
@@ -147,6 +166,50 @@ describe("createVersion", () => {
       text: ["Use 8,000 characters or fewer."],
     });
     expect(await versions(query, SYSTEM)).toHaveLength(2);
+  });
+
+  /** Runs `run` while every query on the prompts table fails. */
+  async function withoutPrompts<T>(run: () => Promise<T>): Promise<T> {
+    await query("alter table prompts rename to prompts_away");
+    try {
+      return await run();
+    } finally {
+      await query("alter table prompts_away rename to prompts");
+    }
+  }
+
+  test("gives back the typed version when it can't be saved", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const typed = { note: "Shorter.", text: "Answer in one line." };
+
+    const state = await withoutPrompts(() => createVersion({}, form(typed)));
+
+    expect(state).toEqual({
+      error: "The version wasn't saved. Try again.",
+      values: typed,
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  test("doesn't log the prompt's text when saving fails", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const text = "Never quote the salary bands.";
+    // Only the insert of version 3 fails, so the database's error is about a
+    // query that holds the text. A renamed table fails before the text is sent.
+    await query(
+      "alter table prompts add constraint no_new_versions check (version < 3)",
+    );
+    try {
+      await createVersion({}, form({ note: "Adds a rule.", text }));
+    } finally {
+      await query("alter table prompts drop constraint no_new_versions");
+    }
+
+    expect(error).toHaveBeenCalledOnce();
+    // inspect, unlike JSON.stringify, also reads an Error's message and cause.
+    expect(inspect(error.mock.calls, { depth: null })).not.toContain(text);
+    error.mockRestore();
   });
 
   test("adds nothing on production", async () => {
