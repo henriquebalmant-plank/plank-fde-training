@@ -1,4 +1,4 @@
-// Reads the 18 sample documents in content/eval/documents and compares each
+// Reads the 30 sample documents in content/eval/documents and compares each
 // one's kind and fields with expected.json. Prints a Markdown table. Run it
 // with `pnpm extract:eval`, which is:
 //   node --env-file-if-exists=.env.local --import tsx cli/extract-eval.ts
