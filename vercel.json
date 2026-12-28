@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "fleet/*": false
+    }
+  },
   "functions": {
     "src/app/api/chat/route.ts": {
       "supportsCancellation": true

@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -65,26 +66,33 @@ export function RequestsTable({
 
   return (
     <Table>
+      <TableCaption className="sr-only">Requests</TableCaption>
       <TableHeader>
         <TableRow>
-          <TableHead>Title</TableHead>
-          <TableHead>Team</TableHead>
-          <TableHead>Priority</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Created</TableHead>
+          <TableHead scope="col">Title</TableHead>
+          <TableHead scope="col">Team</TableHead>
+          <TableHead scope="col">Priority</TableHead>
+          <TableHead scope="col">Status</TableHead>
+          <TableHead scope="col">Created</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {requests.map((request) => (
           <TableRow key={request.id}>
-            <TableCell className="font-medium">
-              <Link
-                href={`/requests/${request.id}`}
-                className="underline-offset-4 hover:underline"
-              >
-                {request.title}
-              </Link>
-            </TableCell>
+            <TableHead
+              scope="row"
+              className="h-auto p-2 whitespace-normal wrap-anywhere"
+            >
+              {/* The width is on a block inside: a cell may ignore min-width. */}
+              <div className="min-w-48">
+                <Link
+                  href={`/requests/${request.id}`}
+                  className="underline-offset-4 hover:underline"
+                >
+                  {request.title}
+                </Link>
+              </div>
+            </TableHead>
             <TableCell>{TEAM_LABELS[request.team]}</TableCell>
             <TableCell>
               <Badge variant={PRIORITY_BADGE[request.priority]}>

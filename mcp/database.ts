@@ -9,6 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import postgres from "postgres";
 
 import { databaseServer } from "../src/mcp/database";
+import { readOnlyQuery } from "../src/mcp/read-only";
 
 const url = process.env.DATABASE_URL ?? "";
 
@@ -21,8 +22,9 @@ if (!/^postgres(ql)?:\/\//.test(url)) {
   process.exit(1);
 }
 
-// Read only is enforced here, by the connection: every transaction starts
-// read-only, so Postgres itself refuses insert, update, delete and DDL.
+// Read only is enforced by Postgres, which refuses insert, update, delete and
+// DDL: every query runs in a read-only transaction of its own (readOnlyQuery).
+// The connection's default is a second guard; a query can turn it off.
 const sql = postgres(url, {
   connection: { default_transaction_read_only: true },
   max: 1,
@@ -30,8 +32,9 @@ const sql = postgres(url, {
   onnotice: () => {},
 });
 
-const server = databaseServer((text, params = []) =>
-  sql.unsafe(text, params as postgres.ParameterOrJSON<never>[]),
+// The arrow picks the overload of sql.begin that takes a mode.
+const server = databaseServer(
+  readOnlyQuery((mode, body) => sql.begin(mode, body)),
 );
 
 // No top-level await: this package isn't an ES module, so tsx compiles the

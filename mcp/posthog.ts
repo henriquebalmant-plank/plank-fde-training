@@ -10,20 +10,25 @@ import { posthogServer } from "@/mcp/posthog";
 // not the us.i.posthog.com capture host.
 const API_HOST = "https://us.posthog.com";
 
-function required(name: string, value: string | undefined): string {
-  if (!value) {
-    throw new Error(`${name} is not set. Add it to .env.local.`);
-  }
-  return value;
+const projectId = process.env.POSTHOG_PROJECT_ID ?? "";
+const personalKey = process.env.POSTHOG_PERSONAL_KEY ?? "";
+
+// Name every missing variable at once, so one run is enough to fix them all.
+if (!projectId || !personalKey) {
+  const missing = [
+    !projectId && "POSTHOG_PROJECT_ID",
+    !personalKey && "POSTHOG_PERSONAL_KEY",
+  ].filter(Boolean);
+  console.error(
+    `The PostHog MCP server needs ${missing.join(" and ")} set (see .env.example).`,
+  );
+  process.exit(1);
 }
 
 const server = posthogServer({
   host: API_HOST,
-  projectId: required("POSTHOG_PROJECT_ID", process.env.POSTHOG_PROJECT_ID),
-  personalKey: required(
-    "POSTHOG_PERSONAL_KEY",
-    process.env.POSTHOG_PERSONAL_KEY,
-  ),
+  projectId,
+  personalKey,
   fetch,
 });
 

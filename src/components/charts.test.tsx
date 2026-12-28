@@ -66,6 +66,27 @@ describe.each([
 });
 
 describe("BarChart", () => {
+  test("reads a number sent as text", () => {
+    const data = TEAMS.map(({ label, value }) => ({
+      label,
+      value: String(value) as unknown as number,
+    }));
+    const html = renderToStaticMarkup(<BarChart data={data} />);
+    expect(html).toContain("width:100%");
+    expect(html).toContain("width:50%");
+    expect(html).toContain(">6<");
+  });
+
+  test("keeps a value that isn't a number at 0", () => {
+    const data = ["n/a", "", " ", null].map((value) => ({
+      label: "Broken",
+      value: value as unknown as number,
+    }));
+    const html = renderToStaticMarkup(<BarChart data={data} />);
+    expect(count(html, />0</g)).toBe(4);
+    expect(html).not.toContain("NaN");
+  });
+
   test("sizes each bar against the largest", () => {
     const html = renderToStaticMarkup(<BarChart data={TEAMS} />);
     expect(html).toContain("width:100%");
@@ -86,6 +107,12 @@ describe("LineChart", () => {
 
   test("runs from the first point to the last, measured from zero", () => {
     expect(path(TEAMS)).toBe("M0 0 L100 50");
+  });
+
+  test("doesn't print undefined for a missing label", () => {
+    const data = [TEAMS[0], { value: 3 } as Point];
+    const html = renderToStaticMarkup(<LineChart data={data} />);
+    expect(html).not.toContain("undefined");
   });
 
   test("puts zeros on the baseline and one point in the middle", () => {
