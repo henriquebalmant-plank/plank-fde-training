@@ -21,6 +21,8 @@ export type Query = (
 /** The most rows the query tool returns, so one answer can't flood the context. */
 export const MAX_ROWS = 100;
 const SAMPLE_ROWS = 5;
+/** The longest string an answer keeps whole: a request's longest details. */
+const MAX_CHARS = 2000;
 
 export function databaseServer(query: Query): McpServer {
   const server = new McpServer({ name: "workbot-database", version: "1.0.0" });
@@ -169,11 +171,24 @@ async function run(body: () => Promise<unknown>): Promise<CallToolResult> {
   }
 }
 
-/** JSON that also handles bigint (Postgres int8), which JSON.stringify rejects. */
+/**
+ * JSON for an agent's context: bigint (Postgres int8), which JSON.stringify
+ * rejects, becomes a string, bytes become their size, and long strings are cut.
+ */
 function toJson(value: unknown): string {
   return JSON.stringify(
     value,
-    (_key, v: unknown) => (typeof v === "bigint" ? v.toString() : v),
+    function (this: Record<string, unknown>, key, v: unknown) {
+      // v has already been through toJSON, which turns a Buffer (postgres.js)
+      // into an array of numbers; this[key] is the value before that.
+      const raw = this[key];
+      if (raw instanceof Uint8Array) return `<${raw.byteLength} bytes>`;
+      if (typeof v === "bigint") return v.toString();
+      if (typeof v === "string" && v.length > MAX_CHARS) {
+        return `${v.slice(0, MAX_CHARS)}… (cut, ${v.length} characters in all)`;
+      }
+      return v;
+    },
     2,
   );
 }

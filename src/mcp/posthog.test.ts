@@ -86,6 +86,61 @@ describe("posthogServer", () => {
     ]);
   });
 
+  it("marks its three tools as read-only", async () => {
+    const c = await connect(fakeFetch().fetch);
+    const { tools } = await c.listTools();
+    expect(tools.map((tool) => tool.annotations?.readOnlyHint)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  describe("errors", () => {
+    it("includes PostHog's detail in the error", async () => {
+      const { fetch } = fakeFetch({
+        status: 403,
+        body: { detail: "API key missing required scope" },
+      });
+      const { isError, text } = await call(fetch, "get-events");
+      expect(isError).toBe(true);
+      expect(text).toContain("403");
+      expect(text).toContain("API key missing required scope");
+      expect(text).not.toContain("phx_test");
+    });
+
+    it("hides the personal key if PostHog's detail repeats it", async () => {
+      const { fetch } = fakeFetch({
+        status: 401,
+        // The key straddles the cut, so cutting first would leave part of it.
+        body: { detail: `${"x".repeat(295)}phx_test` },
+      });
+      const { text } = await call(fetch, "get-events");
+      expect(text).not.toContain("phx_");
+    });
+
+    it("cuts a long detail", async () => {
+      const { fetch } = fakeFetch({
+        status: 403,
+        body: { detail: "x".repeat(5000) },
+      });
+      const { text } = await call(fetch, "get-events");
+      expect(text).toContain("xxx");
+      expect(text.length).toBeLessThan(600);
+    });
+
+    it("reports an answer that isn't the expected JSON", async () => {
+      const html = async () => new Response("<!doctype html><p>Log in</p>");
+      const answers = [html, fakeFetch({ body: {} }).fetch];
+      for (const fetch of answers) {
+        const { isError, text } = await call(fetch, "get-events");
+        expect(isError).toBe(true);
+        expect(text).toContain("wasn't the JSON expected");
+        await client?.close();
+      }
+    });
+  });
+
   describe("get-events", () => {
     it("builds the events URL from every filter and sends the personal key", async () => {
       const { fetch, calls } = fakeFetch({ body: { results: [] } });

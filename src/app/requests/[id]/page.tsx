@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -13,10 +13,19 @@ import { getRequest } from "@/lib/requests";
 
 import { RequestDetail } from "./request-detail";
 
-export const metadata: Metadata = {
-  title: "Request",
-  description: "A work request filed in WorkBot.",
-};
+// The metadata and the page both need the request: cache() makes that one read
+// per render.
+const readRequest = cache(getRequest);
+
+export async function generateMetadata({
+  params,
+}: Pick<PageProps<"/requests/[id]">, "params">): Promise<Metadata> {
+  const request = await readRequest((await params).id);
+  return {
+    title: request?.title ?? "Request",
+    description: "A work request filed in WorkBot.",
+  };
+}
 
 /** Seconds the page's actions may take: some run for minutes. */
 export const maxDuration = 300;
@@ -48,7 +57,7 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 
 async function RequestContent({ id }: { id: string }) {
   const [request, report, documents, recordings] = await Promise.all([
-    getRequest(id),
+    readRequest(id),
     latestReport(id),
     listDocuments(id),
     listRecordings(id),

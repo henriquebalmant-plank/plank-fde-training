@@ -909,6 +909,21 @@ describe("merge", () => {
     expect(saved().tasks[2].person).toBeUndefined();
   });
 
+  test("reverts nothing when a failed check passes the second time", async () => {
+    const pull = addPull(world, "fleet/1");
+    let failures = 1;
+    world.check = (base) =>
+      base.includes("squash50") && failures-- > 0
+        ? failed("TestTimeoutError: Test timed out in 5000ms.")
+        : ok();
+    await merge();
+    expect(pull.state).toBe("MERGED");
+    // One before the batch, and two after it.
+    expect(calls("pnpm", "check")).toHaveLength(3);
+    expect(saved()).toMatchObject({ green: "squash50", unchecked: [] });
+    expect(calls("git", "revert")).toEqual([]);
+  });
+
   test("reverts when the gate fails twice, whatever it prints", async () => {
     addPull(world, "fleet/1");
     world.eval = () =>

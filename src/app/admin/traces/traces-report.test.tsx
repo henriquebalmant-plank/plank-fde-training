@@ -83,6 +83,26 @@ describe("TracesReport", () => {
     expect(html).toContain('dateTime="2026-12-23T10:42:07.000Z"');
   });
 
+  test("names each table by its heading", () => {
+    const html = render(summary);
+
+    for (const id of ["tenants", "prompts", "latest"]) {
+      expect(html).toMatch(
+        new RegExp(`<table\\b[^>]*\\saria-labelledby="${id}"`),
+      );
+      expect(html).toMatch(new RegExp(`<h2\\b[^>]*\\sid="${id}"`));
+    }
+  });
+
+  test("gives every column and row a header", () => {
+    const headers = render(summary).match(/<th\b[^>]*>/g) ?? [];
+
+    expect(headers.length).toBeGreaterThan(0);
+    for (const header of headers) {
+      expect(header).toMatch(/\sscope="(col|row)"/);
+    }
+  });
+
   test("lists each prompt version, and leaves the table out without any", () => {
     expect(render(summary)).toContain("workbot/system@2");
     expect(render({ ...summary, prompts: [] })).not.toContain(

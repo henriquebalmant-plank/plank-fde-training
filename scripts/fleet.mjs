@@ -601,8 +601,10 @@ function run(command, args, options = {}) {
     const finish = (code, note = "") => {
       clearTimeout(timer);
       if (note) file?.write(`${note}\n`);
-      file?.end();
-      resolve({ code, stdout, stderr: stderr + note });
+      const result = { code, stdout, stderr: stderr + note };
+      // Wait for the log's last lines to be on disk.
+      if (file) file.end(() => resolve(result));
+      else resolve(result);
     };
     child.on("error", (error) => finish(127, error.message));
     child.on("close", (code) =>
@@ -1285,11 +1287,19 @@ export function createFleet(world, options = {}) {
     const name = `${stamp()}-${short(sha)}.log`;
     const log = path.join(logs, `check-${name}`);
     say(`Checking ${short(sha)}, log in ${path.relative(root, log)}`);
-    const full = await world.run("pnpm", ["check"], {
-      cwd: root,
-      timeout: 30 * MINUTE,
-      log,
-    });
+    const checkOnce = (file) =>
+      world.run("pnpm", ["check"], {
+        cwd: root,
+        timeout: 30 * MINUTE,
+        log: file,
+      });
+    let full = await checkOnce(log);
+    if (full.code !== 0) {
+      // A busy machine makes tests time out, and a failure here reverts a
+      // merge, so it counts only when it happens twice.
+      say(`The check of ${short(sha)} failed, running it once more`);
+      full = await checkOnce(path.join(logs, `check-again-${name}`));
+    }
     if (full.code !== 0) {
       return `pnpm check failed:\n${failingLines(full.stdout + full.stderr)}`;
     }

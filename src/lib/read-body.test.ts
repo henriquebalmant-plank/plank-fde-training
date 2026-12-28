@@ -43,6 +43,23 @@ test("stops reading once the limit is passed", async () => {
   expect(cancel).toHaveBeenCalled();
 });
 
+test("returns null when the stream can't be cancelled", async () => {
+  const stream = new ReadableStream({
+    pull: (controller) => controller.enqueue(new Uint8Array(4)),
+    cancel: () => {
+      throw new Error("cancel failed");
+    },
+  });
+  await expect(readBytes(post(stream), 10)).resolves.toBeNull();
+});
+
+test("still reports a body that breaks off", async () => {
+  const stream = new ReadableStream({
+    pull: (controller) => controller.error(new Error("connection lost")),
+  });
+  await expect(readBytes(post(stream), 10)).rejects.toThrow("connection lost");
+});
+
 test("reads bytes that aren't text", async () => {
   const bytes = new Uint8Array([0x25, 0xff, 0x00]);
   expect(Uint8Array.from((await readBytes(post(bytes), 3))!)).toEqual(bytes);

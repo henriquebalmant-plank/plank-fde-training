@@ -121,6 +121,11 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-118 | Feature proposal and pitch for Brief A                  | S    | 20  | Done    |
 | WB-119 | Verify the design documents and update the backlog      | S    | 20  | Done    |
 | WB-120 | One policy for 3 coding CLIs, a brain and a guide       | M    | 21  | Done    |
+| WB-124 | Tasks for the fleet                                     | M    | 22  | Done    |
+| WB-125 | Fleet script                                            | L    | 22  | Done    |
+| WB-126 | Review fleet                                            | S    | 22  | Done    |
+| WB-130 | Fleet run and retrospective                             | L    | 22  | Done    |
+| WB-137 | Close three gaps in the coding agents' setup            | S    | 22  | Done    |
 | WB-121 | Add the packages for the 3 agent frameworks             | S    | 23  | Done    |
 | WB-129 | Shared tools and questions for the 3 frameworks         | M    | 23  | Done    |
 | WB-132 | The research agent on LangGraph.js                      | M    | 23  | Done    |
@@ -838,6 +843,32 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - `docs/agentic-development.md` has a row for each task.
 - The backlog lists this ticket.
 
+### WB-124: Tasks for the fleet
+
+- `docs/fleet-tasks.md` has 50 tasks, each with a goal, criteria that name a test, and the files it may change.
+- No two tasks change the same file.
+
+### WB-125: Fleet script
+
+- `scripts/fleet.mjs` files the issues, starts local and cloud agents, shows a board, merges in batches and prints a report.
+- After each batch it runs `pnpm check` and the eval, and reverts the last merge when the check fails twice.
+
+### WB-126: Review fleet
+
+- `/pr-review` runs 4 reviewers in parallel. The brief reviewer says which criteria are met and tested.
+- A review ends with one verdict line, which the merge queue reads.
+
+### WB-130: Fleet run and retrospective
+
+- The 50 tasks are merged into `release/day-22`, which passes `pnpm check`.
+- `docs/fleet.md` gives merges per hour, reverts and brief-to-merge time, and what failed.
+
+### WB-137: Close three gaps in the coding agents' setup
+
+- Git commands that can write a file or print an env file are no longer allowed without asking.
+- OpenCode asks before every MCP tool, and no skill uses numbered arguments.
+- `scripts/agent-config.test.ts` checks all three.
+
 ### WB-121: Add the packages for the 3 agent frameworks
 
 - `pnpm check` passes with the 6 packages, pinned to exact versions, as development dependencies.
@@ -939,5 +970,4 @@ Found while documenting WorkBot (WB-116). The reasons are in [architecture.md](a
 - **Transcripts:** store conversations on the server, with an owner and a retention period. Needs WB-21.
 - **Corrections in review:** let a reviewer correct a document's fields in the inbox.
 - **Delivery of notices:** send the outbox by email or chat.
-- **Word search when Voyage AI is down:** `find` falls back to words instead of failing.
 - **Retention:** delete old files in `inbox` and old rows in `traces`.
