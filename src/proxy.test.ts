@@ -4,12 +4,15 @@ import {
   isRewrite,
   unstable_doesMiddlewareMatch,
 } from "next/experimental/testing/server";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
 import { createRequest } from "@/lib/requests";
 
 import { config, proxy } from "./proxy";
+
+// Keep the real query, but let a test make it fail.
+vi.mock("@/lib/db", { spy: true });
 
 const VISITOR = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
 const NOT_FOUND = "http://localhost/404-not-found";
@@ -34,6 +37,17 @@ async function storedRequestId(): Promise<string> {
 beforeEach(async () => {
   await query("delete from requests");
 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const UNKNOWN_ID = "3f2b8a3e-6a2f-4c1e-9b7d-2f5c8e1a4d6b";
+
+function breakDatabase() {
+  vi.mocked(query).mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+  return vi.spyOn(console, "error").mockImplementation(() => {});
+}
 
 describe("proxy", () => {
   test("runs on every page but not on API routes, assets or the favicon", () => {
@@ -141,5 +155,23 @@ describe("proxy", () => {
     const response = await run("/requests/not-a-uuid");
     expect(getRewrittenUrl(response)).toBe(NOT_FOUND);
     expect(response.cookies.get("visitor")).toBeDefined();
+  });
+
+  test("lets a request page through when the database is unreachable", async () => {
+    const error = breakDatabase();
+
+    const response = await runKnown(`/requests/${UNKNOWN_ID}`);
+
+    expect(isRewrite(response)).toBe(false);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls.join()).not.toContain(VISITOR);
+  });
+
+  test("still gives a new browser its visitor id when the database is unreachable", async () => {
+    breakDatabase();
+
+    const response = await run(`/requests/${UNKNOWN_ID}`);
+
+    expect(response.cookies.get("visitor")?.value).toMatch(/^[0-9a-f-]{36}$/);
   });
 });

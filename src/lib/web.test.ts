@@ -341,6 +341,58 @@ describe("readPage bodies", () => {
     ).rejects.toThrow("HTTP 404");
   });
 
+  const latin1Cafe = (contentType: string) =>
+    new Response(new Uint8Array([0x63, 0x61, 0x66, 0xe9]), {
+      headers: { "content-type": contentType },
+    });
+
+  test("decodes a page in the charset its Content-Type names", async () => {
+    const { fetch } = fakeFetch(latin1Cafe("text/html; charset=iso-8859-1"));
+    expect(
+      await readPage("https://example.com/", { fetch, resolve: publicDns }),
+    ).toContain("café");
+  });
+
+  test("reads a page with an unknown charset as UTF-8", async () => {
+    const { fetch } = fakeFetch(
+      new Response("café", {
+        headers: { "content-type": "text/html; charset=nope" },
+      }),
+    );
+    expect(
+      await readPage("https://example.com/", { fetch, resolve: publicDns }),
+    ).toBe("café");
+  });
+
+  test("refuses a Word document by its content type", async () => {
+    const { fetch } = fakeFetch(
+      new Response("PK", {
+        headers: {
+          "content-type":
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        },
+      }),
+    );
+    await expect(
+      readPage("https://example.com/a.docx", { fetch, resolve: publicDns }),
+    ).rejects.toThrow("not a web page");
+  });
+
+  test.each([
+    "application/xhtml+xml",
+    "application/xml",
+    "application/json; charset=utf-8",
+    "application/rss+xml",
+    "application/ld+json",
+  ])("reads a body of type %s", async (contentType) => {
+    const { fetch } = fakeFetch(
+      new Response("ok", { headers: { "content-type": contentType } }),
+    );
+    expect(
+      await readPage("https://example.com/", { fetch, resolve: publicDns }),
+    ).toBe("ok");
+  });
+
   test("refuses a body that is not text", async () => {
     const { fetch } = fakeFetch(
       new Response("%PDF", { headers: { "content-type": "application/pdf" } }),
@@ -379,6 +431,12 @@ describe("extractText", () => {
         "<p>Tom &amp; Jerry &lt;3 &quot;cheese&quot; &#39;s &#x41; &amp;lt;</p>",
       ),
     ).toBe(`Tom & Jerry <3 "cheese" 's A &lt;`);
+  });
+
+  test("decodes currency entities and leaves unknown names alone", () => {
+    expect(extractText("&euro;5 &pound;3 &constructor;")).toBe(
+      "€5 £3 &constructor;",
+    );
   });
 
   test("collapses whitespace and drops empty lines", () => {

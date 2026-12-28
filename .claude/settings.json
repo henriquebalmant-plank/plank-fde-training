@@ -12,13 +12,10 @@
       "Bash(git status)",
       "Bash(git status *)",
       "Bash(git diff)",
-      "Bash(git diff *)",
       "Bash(git log)",
-      "Bash(git log *)",
-      "Bash(git show)",
-      "Bash(git show *)"
+      "Bash(git show)"
     ],
-    "deny": ["Read(**/.env.local)", "Bash(rm -rf *)"]
+    "deny": ["Read(**/.env.local)", "Bash(rm -rf *)", "Bash(git *--no-index*)"]
   },
   "hooks": {
     "PostToolUse": [
