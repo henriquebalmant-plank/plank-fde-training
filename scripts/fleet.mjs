@@ -559,8 +559,10 @@ function run(command, args, options = {}) {
     const finish = (code, note = "") => {
       clearTimeout(timer);
       if (note) file?.write(`${note}\n`);
-      file?.end();
-      resolve({ code, stdout, stderr: stderr + note });
+      const result = { code, stdout, stderr: stderr + note };
+      // Wait for the log's last lines to be on disk.
+      if (file) file.end(() => resolve(result));
+      else resolve(result);
     };
     child.on("error", (error) => finish(127, error.message));
     child.on("close", (code) =>
