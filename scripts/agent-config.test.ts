@@ -72,6 +72,7 @@ function parseJsonc(text: string): unknown {
 const opencode = parseJsonc(read("opencode.jsonc")) as {
   instructions: string[];
   mcp: Record<string, unknown>;
+  permission: Record<string, unknown>;
 };
 
 describe("agent configuration", () => {
@@ -88,6 +89,25 @@ describe("agent configuration", () => {
     const expected = Object.keys(claude.mcpServers).sort();
     expect(Object.keys(opencode.mcp).sort()).toEqual(expected);
     expect(codex.sort()).toEqual(expected);
+  });
+
+  test("has OpenCode ask before it uses an MCP server's tools", () => {
+    for (const server of Object.keys(opencode.mcp)) {
+      expect(opencode.permission[`${server}_*`]).toBe("ask");
+    }
+  });
+
+  // With any argument allowed, `--output` writes any file without asking.
+  // `git diff --no-index` on a folder prints the env files in it, and Claude
+  // Code allows that by itself, so it needs a deny rule.
+  test("keeps git from writing files or reading env files", () => {
+    const { permissions } = JSON.parse(read(".claude", "settings.json")) as {
+      permissions: { allow: string[]; deny: string[] };
+    };
+    for (const rule of permissions.allow) {
+      expect(rule).not.toMatch(/^Bash\(git (diff|log|show)\b.*\*/);
+    }
+    expect(permissions.deny).toContain("Bash(git *--no-index*)");
   });
 
   test("makes every nested AGENTS.md an OpenCode instruction with a CLAUDE.md", () => {
@@ -126,6 +146,13 @@ describe("agent configuration", () => {
 
     for (const name of skillNames()) {
       expect(configured).toContain(name);
+    }
+  });
+
+  // Claude Code counts arguments from $0 and OpenCode from $1.
+  test("uses no numbered arguments in a skill", () => {
+    for (const name of skillNames()) {
+      expect(commandFor(name)).not.toMatch(/\$\d/);
     }
   });
 
