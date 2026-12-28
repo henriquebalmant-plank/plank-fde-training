@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { STATUSES, STATUS_LABELS, type Status } from "@/lib/request-model";
 
 import { setStatus } from "./actions";
@@ -9,22 +9,20 @@ type StatusButtonsProps = {
 };
 
 /**
- * One button per status the request is not in. A plain form posting to a
- * Server Action, so it works before (or without) JavaScript.
+ * One button per status the request is not in. Each is a plain form posting to
+ * a Server Action, so it works before (or without) JavaScript, and only the
+ * pressed button shows that its change is running.
  */
 export function StatusButtons({ requestId, current }: StatusButtonsProps) {
   return (
-    <form className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2">
       {STATUSES.filter((status) => status !== current).map((status) => (
-        <Button
-          key={status}
-          type="submit"
-          variant="outline"
-          formAction={setStatus.bind(null, requestId, status)}
-        >
-          Mark as {STATUS_LABELS[status]}
-        </Button>
+        <form key={status} action={setStatus.bind(null, requestId, status)}>
+          <PendingButton busy="Saving…" variant="outline">
+            Mark as {STATUS_LABELS[status]}
+          </PendingButton>
+        </form>
       ))}
-    </form>
+    </div>
   );
 }

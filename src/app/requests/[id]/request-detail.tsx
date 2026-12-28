@@ -38,6 +38,10 @@ const costFormat = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 4,
 });
 
+// Under the 50 MB at which next.config.ts stops a Server Action, which covers
+// the whole form and not only the file.
+const MAX_RECORDING_BYTES = 49 * 1024 * 1024;
+
 type RequestDetailProps = {
   request: WorkRequest;
   /** The latest research report, when there is one. */
@@ -60,7 +64,7 @@ export function RequestDetail({
   return (
     <article className="flex flex-col gap-6">
       <header className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">
           {request.title}
         </h1>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -80,7 +84,7 @@ export function RequestDetail({
         </div>
       </header>
 
-      <p className="whitespace-pre-wrap">{request.details}</p>
+      <p className="wrap-anywhere whitespace-pre-wrap">{request.details}</p>
 
       {/* Only a document that filed the request has a place here, so most
           requests have none. */}
@@ -200,6 +204,7 @@ function Recordings({
             accept="video/*"
             label="Attach a recording"
             busy="Reading the recording…"
+            maxBytes={MAX_RECORDING_BYTES}
           />
         )}
       </div>

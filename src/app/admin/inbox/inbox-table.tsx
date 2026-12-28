@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -36,6 +37,9 @@ const STATUS_BADGE: Record<
   failed: { className: "bg-chat-danger/6 text-chat-danger" },
 };
 
+/** Filed or closed: nobody has anything left to check. */
+const DONE: readonly InboxStatus[] = ["stored", "rejected", "expired"];
+
 const CELL = "py-3 pr-4 pl-0 align-top whitespace-normal";
 const HEAD = "h-auto py-3 pr-4 pl-0 text-[13px] text-muted-foreground";
 
@@ -50,6 +54,7 @@ export function InboxTable({ items }: { items: readonly InboxItem[] }) {
   }
   return (
     <Table className="min-w-[720px] table-fixed text-[15px]/5.5">
+      <TableCaption className="sr-only">Uploaded documents</TableCaption>
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead scope="col" className={`${HEAD} w-[28%]`}>
@@ -80,8 +85,7 @@ export function InboxTable({ items }: { items: readonly InboxItem[] }) {
 
 function InboxRow({ item }: { item: InboxItem }) {
   const { variant, className } = STATUS_BADGE[item.status];
-  // Once filed, nothing is left to check.
-  const toCheck = item.status === "stored" ? [] : item.review;
+  const toCheck = DONE.includes(item.status) ? [] : item.review;
   return (
     <TableRow data-status={item.status} className="hover:bg-transparent">
       <TableHead scope="row" className={`${CELL} h-auto font-normal`}>
@@ -140,6 +144,16 @@ function Outcome({ item }: { item: InboxItem }) {
           </PendingButton>
         </form>
       </div>
+    );
+  }
+  if (item.status === "rejected") {
+    return <p className="text-sm text-muted-foreground">Nothing was filed.</p>;
+  }
+  if (item.status === "expired") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Nobody reviewed it in time. Nothing was filed.
+      </p>
     );
   }
   if (item.status === "failed") {
