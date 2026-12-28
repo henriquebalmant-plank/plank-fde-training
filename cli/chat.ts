@@ -12,22 +12,20 @@ import { parseArgs, styleText } from "node:util";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 
+import type { AgentOptions } from "../src/lib/agent";
 import {
   anthropic,
-  cheapest,
   openai,
   type Effort,
   type Provider,
   type ToolCall,
 } from "../src/lib/providers";
-import type { KnowledgeOptions } from "../src/lib/knowledge-tools";
-import { voyage } from "../src/lib/embeddings";
 import {
-  investigate,
-  type Entry,
-  type Investigation,
-  type Models,
-} from "../src/lib/investigate";
+  customerSections,
+  type KnowledgeOptions,
+} from "../src/lib/knowledge-tools";
+import { voyage } from "../src/lib/embeddings";
+import { investigate, type Entry } from "../src/lib/investigate";
 import { policySource } from "../src/lib/policy-files";
 import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
@@ -43,9 +41,9 @@ const HELP = `Commands:
   /model <model>             switch model on the current provider
   /research <question>       answer from the policies (and the web, with
                              BRAVE_SEARCH_KEY), citing sources
-  /investigate <question>    let an analyst look into it with a knowledge and
-                             a web specialist: it shows each step, then
-                             reports with sources and the cost by agent
+  /investigate <question>    let an analyst look into it in the documents and
+                             on the web: it shows each step, then reports
+                             with sources and the cost
   /system [text]             show the system prompt, or replace it
   /cost                      tokens and dollars so far
   /help                      this list
@@ -184,17 +182,13 @@ async function runResearch(
   );
 }
 
-/**
- * The models of /investigate, for the AI SDK, which the agent loop runs on:
- * the session's for the analyst, its provider's cheapest for the specialists.
- */
-function agentModels(session: Session): Models {
-  const small = cheapest(session.provider.models).id;
-  const create: (id: string) => Models["analyst"] =
+/** The session's model for the AI SDK, which the agent loop runs on. */
+function agentModel(session: Session): AgentOptions["model"] {
+  const create: (id: string) => AgentOptions["model"] =
     session.provider.name === "openai"
       ? createOpenAI({ apiKey: process.env.OPENAI_API_KEY })
       : createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  return { analyst: create(session.model), specialist: create(small) };
+  return create(session.model);
 }
 
 const usd = (dollars: number) => `$${dollars.toFixed(4)}`;
@@ -202,7 +196,7 @@ const usd = (dollars: number) => `$${dollars.toFixed(4)}`;
 /** An entry of the investigation's log as one dimmed line. */
 function formatEntry(entry: Entry): string {
   const clock = entry.at.toLocaleTimeString("en-GB");
-  const start = dim(`${clock} ${entry.agent.padEnd(9)} `);
+  const start = dim(`${clock} `);
   switch (entry.kind) {
     case "thought":
       return start + dim(`· ${shorten(entry.text)}`);
@@ -216,17 +210,11 @@ function formatEntry(entry: Entry): string {
   }
 }
 
-/** The last line of /investigate: dollars by agent, then the total. */
-function formatAgentCost({ cost, total }: Investigation): string {
-  const agents = Object.entries(cost).map(([name, d]) => `${name} ${usd(d)}`);
-  return dim(`Cost: ${agents.join(", ")}, total ${usd(total)}`);
-}
-
 /**
- * Runs the investigation's analyst on the current model. Each model call goes
- * into /cost as it returns, so a run that fails halfway still counts. The
- * question and report enter the history, also when a limit ended the run: the
- * report then says so and lists the findings.
+ * Investigates on the current model. Each model call goes into /cost as it
+ * returns, so a run that fails halfway still counts. The question and report
+ * enter the history, also when a limit ended the run: the report then says so
+ * and lists the findings.
  */
 async function runInvestigation(
   session: Session,
@@ -234,17 +222,16 @@ async function runInvestigation(
   out: ReturnType<typeof output>,
 ): Promise<void> {
   if (!question) throw new Error("Usage: /investigate <question>");
-  const investigation = await investigate(question, agentModels(session), {
-    knowledge,
+  const { report, total } = await investigate(question, agentModel(session), {
+    knowledge: { ...knowledge, sections: customerSections },
     braveKey: process.env.BRAVE_SEARCH_KEY,
     on: {
       log: (entry) => out.line(formatEntry(entry)),
       spend: (model, usage) => session.record(model, usage),
     },
   });
-  const { report } = investigation;
   out.text(report);
-  out.line(`\n${formatAgentCost(investigation)}`);
+  out.line(`\n${dim(`Cost: ${usd(total)}`)}`);
   session.history.push(
     { role: "user", content: question },
     { role: "assistant", content: report },

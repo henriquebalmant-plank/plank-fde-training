@@ -33,7 +33,7 @@ vi.mock("next/cache", async (importOriginal) => ({
 vi.mock("next/navigation", () => ({ notFound }));
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track }));
-// The agents have their own tests; here only what goes in and comes out.
+// The agent has its own tests; here only what goes in and comes out.
 const { investigate } = vi.hoisted(() => ({ investigate: vi.fn() }));
 vi.mock("@/lib/investigate", () => ({ investigate }));
 vi.mock("@/lib/models", () => ({
@@ -126,13 +126,13 @@ describe("investigateRequest", () => {
 
     await investigateRequest(id);
 
-    const [question, models] = investigate.mock.calls[0];
+    const [question, model, options] = investigate.mock.calls[0];
     expect(question).toContain("New laptop");
     expect(question).toContain("My laptop no longer charges.");
-    expect(models).toEqual({
-      analyst: "research model",
-      specialist: "read model",
-    });
+    expect(model).toBe("research model");
+    // Only what a customer may read, and browse_site's own public browser.
+    expect(options.knowledge.sections).toEqual(["faq", "policies"]);
+    expect(options).not.toHaveProperty("browser");
     expect(await latestReport(id)).toMatchObject({
       report: "Replace it.",
       findings,

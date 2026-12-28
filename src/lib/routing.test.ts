@@ -55,9 +55,9 @@ describe("routes", () => {
     expect(alone).toEqual(["judge"]);
   });
 
-  test("only pages, reports and the judge start on the large model", () => {
+  test("only pages and the judge start on the large model", () => {
     const large = TASKS.filter((task) => routes[task][0].endsWith("/large"));
-    expect(large).toEqual(["generate", "research", "judge"]);
+    expect(large).toEqual(["generate", "judge"]);
   });
 
   test("the judge never runs on the chat's first model", () => {

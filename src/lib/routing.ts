@@ -49,8 +49,9 @@ export const routes: Record<Task, readonly Route[]> = {
   chat: ["anthropic/small", "anthropic/large"],
   // Lays out a dashboard.
   generate: ["anthropic/large", "anthropic/small"],
-  // Plans an investigation and writes its report.
-  research: ["anthropic/large", "anthropic/small"],
+  // Reads for an investigation and writes its report. One small agent scored
+  // 0.92 and one large 0.71, by the course's figures: see docs/routing.md.
+  research: ["anthropic/small", "anthropic/large"],
   // Shortens a long conversation.
   summarize: ["anthropic/small", "anthropic/large"],
   // Takes facts and records out of text and documents.

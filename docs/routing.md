@@ -6,20 +6,20 @@ Every model call names a task, and one table, `routes` in [routing.ts](../src/li
 
 A route is a provider and a size, such as `anthropic/small`. The second route is the fallback of the first; the judge has none.
 
-| Task      | First route       | Fallback          | Used for                             | Why                                                                                                                                                                                           |
-| --------- | ----------------- | ----------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| chat      | `anthropic/small` | `anthropic/large` | Web chat replies                     | Measured. The scores are 0.95 and 0.96, closer than the judge can tell apart. Large costs 17 times as much per case.                                                                          |
-| extract   | `anthropic/small` | `anthropic/large` | Documents, memories, supplier pages  | Measured. Both sizes read every field of the 18 documents right. Large costs 18 times as much per document.                                                                                   |
-| triage    | `anthropic/small` | `anthropic/large` | Message intake, voice                | Measured. The scores are 0.96 and 0.98, one half point apart over 24 answers. Large costs 20 times as much per message.                                                                       |
-| summarize | `anthropic/small` | `anthropic/large` | The older part of a long chat        | Not measured. It follows extraction, the nearest measured task: both keep the facts of a text. A failed summary is left out, so a mistake costs little.                                       |
-| read      | `anthropic/small` | `anthropic/large` | Specialists, screenshots, recordings | Not measured. It follows extraction, which also reads images and PDFs. It makes the most calls per job, so its price counts most.                                                             |
-| judge     | `anthropic/large` | None              | Scoring answers in the evals         | Not the model under test: the chat runs on small, and a model can be kind to its own work. For the same reason it has no fallback. It runs only in evals and `pnpm routes`, never in the app. |
-| generate  | `anthropic/large` | `anthropic/small` | Dashboards                           | Not measured, and no measured task is close. The course puts page layout on the large model. One dashboard cost $0.03 and took 9.4 s.                                                         |
-| research  | `anthropic/large` | `anthropic/small` | The research analyst                 | Not measured, and no measured task is close. The course puts report writing on the large model. The analyst's $0.50 limit caps what one investigation spends on it.                           |
+| Task      | First route       | Fallback          | Used for                            | Why                                                                                                                                                                                                    |
+| --------- | ----------------- | ----------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| chat      | `anthropic/small` | `anthropic/large` | Web chat replies                    | Measured. The scores are 0.95 and 0.96, closer than the judge can tell apart. Large costs 17 times as much per case.                                                                                   |
+| extract   | `anthropic/small` | `anthropic/large` | Documents, memories, supplier pages | Measured. Both sizes read every field of the 18 documents right. Large costs 18 times as much per document.                                                                                            |
+| triage    | `anthropic/small` | `anthropic/large` | Message intake, voice               | Measured. The scores are 0.96 and 0.98, one half point apart over 24 answers. Large costs 20 times as much per message.                                                                                |
+| summarize | `anthropic/small` | `anthropic/large` | The older part of a long chat       | Not measured. It follows extraction, the nearest measured task: both keep the facts of a text. A failed summary is left out, so a mistake costs little.                                                |
+| read      | `anthropic/small` | `anthropic/large` | Screenshots, recordings             | Not measured. It follows extraction, which also reads images and PDFs. It makes the most calls per job, so its price counts most.                                                                      |
+| judge     | `anthropic/large` | None              | Scoring answers in the evals        | Not the model under test: the chat runs on small, and a model can be kind to its own work. For the same reason it has no fallback. It runs only in evals and `pnpm routes`, never in the app.          |
+| generate  | `anthropic/large` | `anthropic/small` | Dashboards                          | Not measured, and no measured task is close. The course puts page layout on the large model. One dashboard cost $0.03 and took 9.4 s.                                                                  |
+| research  | `anthropic/small` | `anthropic/large` | The research analyst                | Measured by the course, not here: [one agent against several](#one-research-agent-against-several). One small agent scored 0.92, against 0.71 for one large, which cost 17 times as much per question. |
 
 `ROUTES` replaces a task's first route and keeps the rest. `ROUTES=judge=anthropic/large` was the way to a stricter judge until 2026-12-28; it is now the default. To put the chat on `anthropic/large`, give the judge another model too.
 
-Vercel should have `ROUTES=generate=anthropic/small,research=anthropic/small`: `/dashboards` and Investigate are open to anyone until sign-in exists (WB-21), and Sonnet costs 20 times Haiku per token.
+Vercel should have `ROUTES=generate=anthropic/small`: `/dashboards` is open to anyone until sign-in exists (WB-21), and Sonnet costs 20 times Haiku per token.
 
 Three programs choose their own model: the terminal chat, its `/research` chain and `pnpm explain`.
 
@@ -48,6 +48,20 @@ Three programs choose their own model: the terminal chat, its `/research` chain 
 - **These sets are too easy to separate the sizes.** Extraction is at the maximum for both. The result shows that the small model is enough for these cases, not that the two are equal. Harder cases are the next step.
 - The small model also judged its own answers, and a model can be kind to its own work. Since 2026-12-28 the large model judges ([D16](../brain/architecture/decisions.md)), so a new run is not comparable with this table. `pnpm eval:calibrate` compares the judge with a person.
 - **The large judge accepts good replies; whether it catches bad ones is not tested.** On 2026-12-28 it was within 0.25 of a person on 20 of 20 replies, 2 of them exactly 0.25 away, and 0.06 below the person on average. The person gave all 20 full marks. The next calibration should use the replies with the lowest scores.
+
+## One research agent against several
+
+The research analyst was a large agent with 2 small specialists. The course ran 17 golden cases of kind "answer" through that design and through one agent with the same tools, on each size. A judge scored the reports. **These are [the course's published figures](https://joinplank.com/ai-fde-course/architecture-principles-day-26), not a run of this repository:**
+
+| Design                       | Mean score | Standard deviation | Dollars per question | Seconds per question |
+| ---------------------------- | ---------- | ------------------ | -------------------- | -------------------- |
+| Large analyst, 2 specialists | 0.73       | 0.20               | $0.018               | 18                   |
+| One agent, large             | 0.71       | Not published      | $0.028               | 8                    |
+| One agent, small             | 0.92       | 0.16               | $0.0016              | 6                    |
+
+- **The rule, fixed before any run:** a difference below the detectable change, `1.96 * sd * sqrt(2 / n)` with the larger deviation, goes to the cheaper design; above it, the better score wins.
+- **The result:** the small agent beats the specialists by 0.19, over a detectable 0.13, and costs 11 times less.
+- **Our own run on 2026-12-28 was cut short,** because the API account ran out of credit. It scored the old design at 0.89 (deviation 0.18, $0.018 a question) on the first 7 cases, and no other design. So the gap here may be smaller than the course's, and one agent's score on these cases is unknown.
 
 ## What an OpenAI key would change
 
