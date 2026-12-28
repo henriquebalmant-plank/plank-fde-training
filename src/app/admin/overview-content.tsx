@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { countByStatus } from "@/app/admin/count-by-status";
+import { STATUS_BADGE } from "@/app/requests/request-badges";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -72,12 +73,19 @@ export function OverviewContent({
                 className="flex items-center justify-between gap-4 px-4 py-3"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{request.title}</p>
+                  <p className="truncate font-medium">
+                    <Link
+                      href={`/requests/${request.id}`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {request.title}
+                    </Link>
+                  </p>
                   <p className="text-sm text-muted-foreground">
                     {TEAM_LABELS[request.team]}
                   </p>
                 </div>
-                <Badge variant="secondary">
+                <Badge variant={STATUS_BADGE[request.status]}>
                   {STATUS_LABELS[request.status]}
                 </Badge>
               </li>

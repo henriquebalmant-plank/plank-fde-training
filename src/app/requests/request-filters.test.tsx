@@ -9,7 +9,7 @@ function links(html: string) {
     ([, attrs, text]) => ({
       text,
       href: attrs.match(/href="([^"]*)"/)?.[1].replaceAll("&amp;", "&"),
-      active: attrs.includes('aria-current="page"'),
+      active: attrs.includes('aria-current="true"'),
     }),
   );
 }
@@ -43,6 +43,28 @@ describe("RequestFilters", () => {
       "In progress",
       "Done",
     ]);
+  });
+
+  test("names each row as a group", () => {
+    const html = renderToStaticMarkup(<RequestFilters filter={{}} />);
+
+    const groups = [...html.matchAll(/<div[^>]*role="group"[^>]*>/g)].map(
+      ([tag]) => tag.match(/aria-labelledby="([^"]*)"/)?.[1],
+    );
+    expect(groups).toHaveLength(2);
+    const labels = groups.map(
+      (id) => html.match(new RegExp(`<span[^>]*id="${id}"[^>]*>([^<]*)<`))?.[1],
+    );
+    expect(labels).toEqual(["Team:", "Status:"]);
+  });
+
+  test("marks a chosen filter as current, not as the page", () => {
+    const html = renderToStaticMarkup(
+      <RequestFilters filter={{ team: "design", status: "done" }} />,
+    );
+
+    expect(html).toContain('aria-current="true"');
+    expect(html).not.toContain('aria-current="page"');
   });
 
   test("marks both All links active when nothing is filtered", () => {
