@@ -1,15 +1,15 @@
 import { z } from "zod";
 
+import { customer } from "./customer";
+
 // The shape of a work request: schemas, allowed values and display labels.
 // No storage code here, so Client Components can import it too.
 
-export const TEAMS = [
-  "engineering",
-  "design",
-  "operations",
-  "finance",
-  "people",
-] as const;
+/** The customer's team ids. CustomerSchema makes sure there is at least one. */
+export const TEAMS = customer.teams.map(({ id }) => id) as [
+  string,
+  ...string[],
+];
 export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 export const STATUSES = ["open", "in_progress", "done"] as const;
 
@@ -17,13 +17,9 @@ export type Team = (typeof TEAMS)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type Status = (typeof STATUSES)[number];
 
-export const TEAM_LABELS: Record<Team, string> = {
-  engineering: "Engineering",
-  design: "Design",
-  operations: "Operations",
-  finance: "Finance",
-  people: "People",
-};
+export const TEAM_LABELS: Record<Team, string> = Object.fromEntries(
+  customer.teams.map(({ id, label }) => [id, label]),
+);
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
   low: "Low",
