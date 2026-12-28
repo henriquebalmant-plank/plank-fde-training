@@ -1,0 +1,22 @@
+[
+  {
+    "id": "refunds",
+    "question": "Who has to approve a refund of $1,500, and how long does the money take to reach the customer's card?"
+  },
+  {
+    "id": "shipping",
+    "question": "What do standard, express and freight shipping cost, and how long does each delivery take?"
+  },
+  {
+    "id": "damaged-orders",
+    "question": "An order arrived damaged. What must the customer do, by when, and can they choose a refund instead of a replacement?"
+  },
+  {
+    "id": "late-invoices",
+    "question": "When is a trade account's invoice due, and what happens if it is paid late?"
+  },
+  {
+    "id": "new-vendors",
+    "question": "We want to buy $20,000 of goods from a new vendor. How many quotes do we need, who approves the purchase, and what is checked before the first order?"
+  }
+]
