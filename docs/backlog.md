@@ -144,6 +144,10 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-141 | Calibrate the judge against 20 human scores             | S    | 25  | Done    |
 | WB-142 | Scoreboard at /admin/evals and the gate in the fleet    | L    | 25  | Done    |
 | WB-143 | Prove the gate, improve the prompt, update the backlog  | M    | 25  | Done    |
+| WB-144 | Audit WorkBot against the architecture principles       | M    | 26  | Done    |
+| WB-145 | Move the customer into configuration                    | L    | 26  | Done    |
+| WB-146 | Test one research agent against several                 | L    | 26  | Done    |
+| WB-147 | Record the Day 26 decisions and principles              | S    | 26  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -968,6 +972,25 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - The scoreboard has a run before and after the prompt change, and the change is compared with noise.
 - `.github/workflows/eval.yml` fails a pull request that makes the prompt worse, shown on one that was closed unmerged.
 
+### WB-144: Audit WorkBot against the architecture principles
+
+- The diagram in `docs/architecture.md` shows the site, the configuration and the MCP servers.
+- Every principle has a row with its cost in files, deploys and failure modes, counted at one commit.
+
+### WB-145: Move the customer into configuration
+
+- `content/customer.json` holds the name, teams, filing rules and readable sections. A wrong file fails when it loads.
+- No source file names the customer outside tests and fixtures, and the prompts didn't change.
+
+### WB-146: Test one research agent against several
+
+- `investigate` is one agent on the small model, with 5 scripted tests.
+- Not met: the comparison and the live test, because the API credit ran out. The proposed items below have both.
+
+### WB-147: Record the Day 26 decisions and principles
+
+- `docs/architecture.md` has the before and after, D17 the decision, and `brain/architecture/principles.md` 7 principles with a test each.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -999,7 +1022,8 @@ Raised in review of #55 (WB-27), #56 (WB-28) and #57 (WB-29); deferred to Day 27
 
 Found while documenting WorkBot (WB-116). The reasons are in [architecture.md](architecture.md#missing-proposed-backlog-items).
 
-- **Address guard on Investigate:** the button's browser can open a private address or a local file. It should allow public addresses only.
+- **Finish the agent comparison (D17):** run the 17 answer cases through the one agent and the live test in `investigate.live.test.ts`, once the API has credit. The script is in commit `3135497`. The course's run cost about $1.
+- **Measure the explainer's 3 subagents:** compare them with one agent on the same questions, as D17 did for the analyst.
 - **Second provider in the chains:** fall back to OpenAI when all of Anthropic is down. It needs a key and a measured route.
 - **Circuit breaker:** stop calling a provider that keeps failing, and try again after a pause.
 - **Response cache:** reuse the answer to a repeated question.
