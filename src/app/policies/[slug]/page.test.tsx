@@ -48,5 +48,7 @@ test("shows the policy's title, owner and body", async () => {
 test("answers not found for an unknown policy", async () => {
   vi.mocked(getPolicy).mockResolvedValue(undefined);
 
-  await expect(PolicyPage({ params })).rejects.toThrow();
+  await expect(PolicyPage({ params })).rejects.toThrow(
+    "NEXT_HTTP_ERROR_FALLBACK;404",
+  );
 });
