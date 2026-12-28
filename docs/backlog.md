@@ -126,6 +126,13 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-126 | Review fleet                                            | S    | 22  | Done    |
 | WB-130 | Fleet run and retrospective                             | L    | 22  | Done    |
 | WB-137 | Close three gaps in the coding agents' setup            | S    | 22  | Done    |
+| WB-121 | Add the packages for the 3 agent frameworks             | S    | 23  | Done    |
+| WB-129 | Shared tools and questions for the 3 frameworks         | M    | 23  | Done    |
+| WB-132 | The research agent on LangGraph.js                      | M    | 23  | Done    |
+| WB-133 | The research agent on the Claude Agent SDK              | S    | 23  | Done    |
+| WB-134 | The research agent on the OpenAI Agents SDK             | M    | 23  | Done    |
+| WB-135 | Run the 3 frameworks from the terminal                  | S    | 23  | Done    |
+| WB-136 | Compare the 3 frameworks and record the choice          | S    | 23  | Done    |
 | WB-21  | Require sign-in for the admin console                   | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for          | S    | 27  | Backlog |
 
@@ -856,6 +863,38 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - Git commands that can write a file or print an env file are no longer allowed without asking.
 - OpenCode asks before every MCP tool, and no skill uses numbered arguments.
 - `scripts/agent-config.test.ts` checks all three.
+
+### WB-121: Add the packages for the 3 agent frameworks
+
+- `pnpm check` passes with the 6 packages, pinned to exact versions, as development dependencies.
+
+### WB-129: Shared tools and questions for the 3 frameworks
+
+- Without a key, a search finds a document and returns an address that `read_url` opens.
+- A finding and a report land in the notebook.
+
+### WB-132: The research agent on LangGraph.js
+
+- A run whose second research call fails continues from its saved state, without repeating a finding.
+
+### WB-133: The research agent on the Claude Agent SDK
+
+- A hook logs and counts every tool call, and a tool that is not listed is denied.
+
+### WB-134: The research agent on the OpenAI Agents SDK
+
+- "What is the capital of France?" throws the guardrail's error with no model call.
+
+### WB-135: Run the 3 frameworks from the terminal
+
+- `pnpm frameworks` prints a row per run and a total per framework, and saves each report.
+- A killed LangGraph run continues with the same `--topic` and `--thread`.
+
+### WB-136: Compare the 3 frameworks and record the choice
+
+- `docs/frameworks.md` has 15 runs, 3 totals and the 2 reasons for the choice.
+- D14 is in `brain/architecture/decisions.md`.
+- The backlog lists WB-121, WB-129 and WB-132 to WB-136.
 
 ### WB-21: Require sign-in for the admin console
 
