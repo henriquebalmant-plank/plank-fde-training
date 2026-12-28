@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { DIMENSIONS, voyage } from "./embeddings";
 
@@ -73,6 +73,65 @@ describe("voyage", () => {
     await expect(embedder.embed(["1"], "query")).rejects.toThrow(
       /^Voyage AI answered with status 401\.$/,
     );
+  });
+
+  describe("a failed request", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Answers with `statuses` in order, then like the fake API. */
+    function failingVoyage(...statuses: number[]) {
+      const api = fakeVoyage();
+      const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+        const status = statuses.shift();
+        return status
+          ? Response.json({ detail: "no" }, { status })
+          : api.fetch(url, init);
+      });
+      return fetch;
+    }
+
+    test("tries once more after a 429 or a 5xx", async () => {
+      for (const status of [429, 503]) {
+        const fetch = failingVoyage(status);
+
+        const result = expect(
+          voyage("secret", fetch)!.embed(["1"], "query"),
+        ).resolves.toEqual([expect.arrayContaining([1])]);
+        await vi.advanceTimersByTimeAsync(2000);
+
+        await result;
+        expect(fetch).toHaveBeenCalledTimes(2);
+      }
+    });
+
+    test("doesn't retry a refused key", async () => {
+      const fetch = failingVoyage(401);
+
+      const result = expect(
+        voyage("secret", fetch)!.embed(["1"], "query"),
+      ).rejects.toThrow("status 401");
+      await vi.advanceTimersByTimeAsync(2000);
+
+      await result;
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test("gives up after the second failure", async () => {
+      const fetch = failingVoyage(503, 503);
+
+      const result = expect(
+        voyage("secret", fetch)!.embed(["1"], "query"),
+      ).rejects.toThrow("status 503");
+      await vi.advanceTimersByTimeAsync(2000);
+
+      await result;
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
   });
 
   test("never puts the key in an error, even a key that can't be sent", async () => {
