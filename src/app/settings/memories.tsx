@@ -32,11 +32,27 @@ export function MemoriesHeader({ children }: { children?: ReactNode }) {
   );
 }
 
+/**
+ * How many facts are left, for screen readers: a forgotten row disappears
+ * without a word. Keep it first in both branches of Memories, so that React
+ * keeps the element and its new text is announced.
+ */
+function MemoryCount({ count }: { count: number }) {
+  const facts =
+    count === 0 ? "nothing" : `${count} ${count === 1 ? "fact" : "facts"}`;
+  return (
+    <p role="status" className="sr-only">
+      WorkBot remembers {facts}.
+    </p>
+  );
+}
+
 /** Every fact grouped by kind, or how to get the first one. */
 export function Memories({ memories }: { memories: Memory[] }) {
   if (memories.length === 0) {
     return (
       <>
+        <MemoryCount count={0} />
         <MemoriesHeader />
         <div className="border-t border-[#a3a3a3] pt-6">
           <p className="text-lg font-semibold">Nothing yet</p>
@@ -65,6 +81,7 @@ export function Memories({ memories }: { memories: Memory[] }) {
 
   return (
     <>
+      <MemoryCount count={memories.length} />
       <MemoriesHeader>
         <ForgetAll count={memories.length} />
       </MemoriesHeader>
