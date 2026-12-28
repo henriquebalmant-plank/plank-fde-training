@@ -6,3 +6,6 @@
 {"at":"2026-12-28T18:37:06.843Z","commit":"9c630af3e3f5231e0d53601dd5497a97ea992d4d","task":"chat","route":"anthropic/small","smoke":true,"cases":10,"runs":2,"mean":0.98,"deviation":0.041,"hardFailures":[],"dollars":0.0815}
 {"at":"2026-12-28T18:37:06.844Z","commit":"9c630af3e3f5231e0d53601dd5497a97ea992d4d","task":"extract","route":"anthropic/small","smoke":true,"cases":4,"runs":2,"mean":1,"deviation":0,"hardFailures":[],"dollars":0.005}
 {"at":"2026-12-28T18:37:06.844Z","commit":"9c630af3e3f5231e0d53601dd5497a97ea992d4d","task":"triage","route":"anthropic/small","smoke":true,"cases":4,"runs":2,"mean":1,"deviation":0,"hardFailures":[],"dollars":0.0011}
+{"at":"2026-12-28T19:02:21.195Z","commit":"7b731f1957e46431a72ef99a16809673a85a91d3","task":"chat","route":"anthropic/small","smoke":false,"cases":34,"runs":2,"mean":0.9546,"deviation":0.084,"hardFailures":[],"dollars":0.2897}
+{"at":"2026-12-28T19:02:21.195Z","commit":"7b731f1957e46431a72ef99a16809673a85a91d3","task":"extract","route":"anthropic/small","smoke":false,"cases":30,"runs":2,"mean":0.9958,"deviation":0.0323,"hardFailures":[],"dollars":0.037}
+{"at":"2026-12-28T19:02:21.195Z","commit":"7b731f1957e46431a72ef99a16809673a85a91d3","task":"triage","route":"anthropic/small","smoke":false,"cases":32,"runs":2,"mean":0.8906,"deviation":0.2083,"hardFailures":[],"dollars":0.0101}
