@@ -25,6 +25,17 @@ export const metadata: Metadata = {
   applicationName: "WorkBot",
 };
 
+// Following a #content link adds a history entry without router state, and
+// Next.js ignores Back to it: the URL changes and the screen doesn't. So move
+// focus without navigating. An inline script needs no Client Component, and
+// works before hydration. The href is the fallback.
+const skipLinkScript = `document.addEventListener("click", function (event) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (!event.target.closest('a[href="#content"]')) return;
+  event.preventDefault();
+  document.getElementById("content").focus();
+});`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -40,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
+        <script dangerouslySetInnerHTML={{ __html: skipLinkScript }} />
         <SiteHeader />
         <div id="content" tabIndex={-1} className="flex flex-1 flex-col">
           {children}
