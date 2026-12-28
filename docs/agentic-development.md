@@ -44,7 +44,7 @@ Ask each one for its instruction files, MCP servers and skills, with no way to w
 ```bash
 claude -p "<question>" --allowedTools "Read,Glob,Grep"
 codex exec --sandbox read-only "<question>"
-OPENCODE_CONFIG_CONTENT='{"permission":{"bash":"deny"}}' opencode run "<question>"
+OPENCODE_CONFIG_CONTENT='{"permission":{"edit":"deny","bash":"deny"}}' opencode run "<question>"
 ```
 
 Check that Codex can't read env files. The first command must fail and the second must work:
@@ -53,6 +53,29 @@ Check that Codex can't read env files. The first command must fail and the secon
 codex sandbox --permission-profile workbot -C . -- cat .env.local
 codex sandbox --permission-profile workbot -C . -- cat .env.example
 ```
+
+## The fleet
+
+[scripts/fleet.mjs](../scripts/fleet.mjs) runs many Claude Code agents at once, with one issue, branch and pull request per task in [fleet-tasks.md](fleet-tasks.md). It starts from `release/day-22` and merges into it. Run it in a clean checkout of that branch with the packages installed.
+
+| Command                                                     | What it does                                                                        |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `node scripts/fleet.mjs file docs/fleet-tasks.md --dry-run` | Checks the task list. Without `--dry-run`, files one issue per task                 |
+| `node scripts/fleet.mjs dispatch --local 6 --cloud 12`      | Starts agents, up to 6 local and 12 cloud ones at a time                            |
+| `node scripts/fleet.mjs status`                             | Prints the board                                                                    |
+| `node scripts/fleet.mjs merge --batch 6`                    | Reviews and merges ready pull requests, then checks the branch and reverts failures |
+| `node scripts/fleet.mjs run`                                | Repeats `dispatch` and `merge` until every issue is merged or closed                |
+| `node scripts/fleet.mjs report`                             | Prints merge, revert, time, lane and review numbers                                 |
+
+`merge` and `run` need `.env.local`, because the check after a batch includes `pnpm eval`, which costs money.
+
+It leaves these to a person:
+
+- **The task list.** Writing each brief, with the files it may change.
+- **A stuck task.** For example: an agent still has no result after 120 minutes, 2 sessions end without a pull request, a second session doesn't fix what sent the task back, or 3 reviews end without a verdict. The task returns to the queue when its pull request gets a new commit or is closed, or when its entry in `.fleet.json` is deleted.
+- **A protected file.** An approved pull request that changes one is not merged.
+- **A broken branch.** The fleet stops when `release/day-22` fails its check with no merge left to revert, or a revert doesn't apply cleanly.
+- **Getting to `main`.** The fleet never merges there.
 
 ## Layout
 
