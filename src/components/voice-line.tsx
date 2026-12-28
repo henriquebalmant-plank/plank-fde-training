@@ -386,16 +386,21 @@ export function CallView({
         )}
       </div>
 
-      {typing ? (
-        <p className="rounded-[10px] border px-3.5 py-3 text-sm">
-          The microphone isn’t available. Type instead.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <Pill active={active}>{ended ? "Call ended" : PILL[state]}</Pill>
-          <Waveform stream={stream} />
+      <div className="flex flex-col gap-3">
+        {/* One region for both kinds of call: a screen reader may miss one
+            that arrives with its words already in it. */}
+        <div role="status" className="flex flex-col gap-3">
+          {typing && (
+            <p className="rounded-[10px] border px-3.5 py-3 text-sm">
+              The microphone isn’t available. Type instead.
+            </p>
+          )}
+          {(!typing || ended) && (
+            <Pill active={active}>{ended ? "Call ended" : PILL[state]}</Pill>
+          )}
         </div>
-      )}
+        {!typing && <Waveform stream={stream} />}
+      </div>
 
       {(turns.length > 0 || interim) && (
         <section
@@ -428,7 +433,11 @@ export function CallView({
         </section>
       )}
 
-      {typing && state === "thinking" && <Pill active>{PILL.thinking}</Pill>}
+      {typing && state === "thinking" && (
+        <div role="status">
+          <Pill active>{PILL.thinking}</Pill>
+        </div>
+      )}
 
       {failed && (
         <p
@@ -471,7 +480,7 @@ function Pill({
   children: React.ReactNode;
 }) {
   return (
-    <div role="status">
+    <div>
       <span
         className={cn(
           "inline-flex items-center gap-2 rounded-full px-3 py-[5px] text-sm font-medium",
