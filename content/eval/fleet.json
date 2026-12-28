@@ -1,0 +1,13 @@
+{
+  "tasks": {
+    "merged": 50,
+    "total": 50
+  },
+  "mergesPerHour": 20.2,
+  "reverts": 1,
+  "secondSessions": 13,
+  "minutesToMerge": {
+    "median": 129,
+    "p90": 149
+  }
+}
