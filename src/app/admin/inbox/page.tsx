@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { FileUpload } from "@/components/file-upload";
-import { PendingButton } from "@/components/pending-button";
 import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 import { listInbox } from "@/lib/inbox";
 import { MAX_BATCH_FILES } from "@/lib/inbox-model";
 import { listNotifications } from "@/lib/notify";
 
-import { runReminders, uploadDocuments } from "./actions";
+import { uploadDocuments } from "./actions";
 import { AutoRefresh } from "./auto-refresh";
 import { InboxTable } from "./inbox-table";
 import { OutboxList } from "./outbox-list";
+import { RunReminders } from "./run-reminders";
 import { stillMoving } from "./still-moving";
 
 export const metadata: Metadata = {
@@ -61,15 +61,7 @@ export default function InboxPage() {
               Reminders run every day at 09:00 UTC.
             </p>
           </div>
-          <form action={runReminders}>
-            <PendingButton
-              busy="Starting…"
-              variant="outline"
-              className="h-11 rounded-[10px] border-[#a1a1a1] px-3.5"
-            >
-              Run the reminders now
-            </PendingButton>
-          </form>
+          <RunReminders />
         </div>
         <Suspense fallback={<Loading label="Loading the outbox…" />}>
           <Outbox />

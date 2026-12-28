@@ -834,6 +834,21 @@ describe("merge", () => {
     expect(saved().tasks[2].person).toBeUndefined();
   });
 
+  test("reverts nothing when a failed check passes the second time", async () => {
+    const pull = addPull(world, "fleet/1");
+    let failures = 1;
+    world.check = (base) =>
+      base.includes("squash50") && failures-- > 0
+        ? failed("TestTimeoutError: Test timed out in 5000ms.")
+        : ok();
+    await merge();
+    expect(pull.state).toBe("MERGED");
+    // One before the batch, and two after it.
+    expect(calls("pnpm", "check")).toHaveLength(3);
+    expect(saved()).toMatchObject({ green: "squash50", unchecked: [] });
+    expect(calls("git", "revert")).toEqual([]);
+  });
+
   test.each([
     ["a low mean", ok("Overall mean: 0.49 over 10 answers"), 1],
     ["no mean, twice", failed("No answer was scored"), 2],
