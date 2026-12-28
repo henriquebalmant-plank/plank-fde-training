@@ -1,10 +1,10 @@
 # WorkBot architecture
 
-WorkBot answers employees' questions, turns messages and documents into work requests, and researches those requests. This describes the code after Day 24, for an engineer who will change it. It does not say what production runs. Where this file and the code differ, the code wins.
+WorkBot answers employees' questions, turns messages and documents into work requests, and researches those requests. This describes the code after Day 25, for an engineer who will change it. It does not say what production runs. Where this file and the code differ, the code wins.
 
 ## What runs
 
-One Next.js app serves the pages, the API and the workflow steps. Inngest decides when a step runs and calls the app back at `/api/inngest`. The scripts in `cli/` use the same `src/lib` modules outside Next.js.
+One Next.js app serves the pages, the API and the workflow steps. Inngest decides when a step runs and calls the app back at `/api/inngest`. The scripts in `cli/` use the same `src/lib` modules outside Next.js. `site/`, the public site, is a second Next.js app that only links to the first. The coding CLIs reach the database, PostHog, Linear, GitHub and Figma through MCP servers, which the product never calls.
 
 ```mermaid
 flowchart LR
@@ -13,6 +13,7 @@ flowchart LR
     API["HTTP API: /api/*"]
     CLI["Terminal: pnpm chat, explain, eval and others"]
   end
+  Site["Public site: site/, a second Next.js app"]
   subgraph App["Next.js app"]
     Routes["Routes and Server Actions"]
     Lib["src/lib: agents, tools, extraction, tracing"]
@@ -20,9 +21,19 @@ flowchart LR
   end
   Engine["Inngest: events, retries, waits, schedules"]
   DB[("Postgres with pgvector")]
-  Files["content/knowledge: Markdown files"]
+  subgraph Config["Configuration"]
+    Table["Routing table: src/lib/routing.ts and ROUTES"]
+    Prompts["Chat prompt versions: the prompts table"]
+    Files["content/knowledge: Markdown files"]
+  end
   Models["Models: Anthropic, or OpenAI through ROUTES"]
   Out["Outside: web pages, Voyage AI, Brave Search, PostHog"]
+  Coders["Coding CLIs: Claude Code, Codex, OpenCode"]
+  subgraph MCP["MCP servers, for the coding CLIs only"]
+    Own["Ours, in mcp/: database (read only), posthog"]
+    Hosted["Hosted: Linear, GitHub, Figma"]
+  end
+  Site -- links to --> Web
   Web --> Routes
   API --> Routes
   CLI --> Lib
@@ -31,9 +42,15 @@ flowchart LR
   Engine -- runs steps --> Steps
   Steps --> Lib
   Lib --> DB
+  Lib --> Table
   Lib --> Files
+  Prompts --- DB
   Lib --> Models
   Lib --> Out
+  Coders --> Own
+  Coders --> Hosted
+  Own --> DB
+  Own --> Out
 ```
 
 ## Agents and workflows
@@ -56,6 +73,7 @@ WorkBot is a hybrid: each part uses the pattern with the fewest moving parts tha
 - **Postgres** holds everything shared (`src/lib/schema.ts`): `requests` and their `reports`, `recordings` and `documents`; `inbox` and `notifications`; `memories`, `notes`, `prompts`, `traces` and `chunks`. Without `DATABASE_URL`, an embedded Postgres in `.data/pg` stands in.
 - **`inbox.bytes`** keeps each uploaded file, so a retried step can read it again. The other upload paths keep only the extracted record.
 - **`content/knowledge/`** is the source of the policies and guides, versioned in git. `chunks` is its search index, rebuilt with `pnpm knowledge:index`.
+- **`content/eval/`** holds the eval cases and `scoreboard.jsonl`, the recorded runs that `/admin/evals` shows.
 - **The browser** keeps chat conversations in `localStorage`. The server stores no transcript.
 - **Inngest** stores events and step results: ids and decisions, but also the extracted record, because the `extract` step returns it.
 
@@ -93,7 +111,7 @@ Every AI SDK call names one of 8 tasks. The table in `src/lib/routing.ts` gives 
 | The terminal chat, only when `--model` or `/model` names it | `claude-opus-5-5`                                               | 4.00 / 20.00                         |
 | `find` by meaning, only with `VOYAGE_API_KEY`               | `voyage-3.5`                                                    | Not listed in the code, not traced   |
 
-Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens costs $0.0008 on Haiku and $0.016 on Sonnet, before cache discounts. A document takes 2 calls and about $0.0006: `pnpm extract:eval` reads 18 for about a cent. On Haiku a token read from the prompt cache costs 0.1 of the input price, and one written costs 1.25. The analyst's $0.50 covers its own calls only: each specialist call can add $0.20, and `browse_site` calls come on top. `/admin/traces` shows actual spend for the app, the workflows, `pnpm chat`, `pnpm eval` and `pnpm routes`; the other terminal scripts aren't traced.
+Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens costs $0.0008 on Haiku and $0.016 on Sonnet, before cache discounts. A document takes 2 calls and about $0.0006: `pnpm extract:eval` reads 30 for about 2 cents. On Haiku a token read from the prompt cache costs 0.1 of the input price, and one written costs 1.25. The analyst's $0.50 covers its own calls only: each specialist call can add $0.20, and `browse_site` calls come on top. `/admin/traces` shows actual spend for the app, the workflows, `pnpm chat`, `pnpm eval` and `pnpm routes`; the other terminal scripts aren't traced.
 
 ## Technology
 
@@ -137,6 +155,40 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 | Browser for `browse_site`                         | One more try in a new browser, then the page's plain text                                                                                                                                                                                                                                           | Yes                                                      |
 | PostHog, which counts steps of the request funnel | The event is dropped after 2 s at most. Nothing the user does fails                                                                                                                                                                                                                                 | Not needed                                               |
 | Brave Search, a web page                          | The tool returns an error and the model goes on                                                                                                                                                                                                                                                     | The model adapts                                         |
+
+## Audit against the architecture principles
+
+Counted on 2026-12-28 at commit `6968a40`, before any change of Day 26. The files exclude tests, fixtures and eval code, except where a row says otherwise.
+
+| Principle                     | What WorkBot does                                                                                                            | Files                                                                                                        | Deploys                                                       | Failure modes                                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| No microservices              | One app holds the pages, the API and the workflow steps. The public site is a second app                                     | The site: 18 files with its tests, 8 of them setup and instructions outside `src`, around a page of 49 lines | 2 deployables instead of 1                                    | The site's link is fixed when it is built, so a new app address needs a rebuild                                            |
+| No document database          | One Postgres. 8 `jsonb` columns hold what a model shapes: findings, scenes, records, scores                                  | Nothing                                                                                                      | Nothing                                                       | Nothing                                                                                                                    |
+| No RAG by default             | Agents search and read files with `find`, `ls`, `cat` and `grep`. Embeddings are optional, inside `find`                     | 2 only for the index: `embeddings.ts` and `cli/index-knowledge.ts`                                           | A `pnpm knowledge:index` run after each edit of the documents | `find` searches the old text until that run                                                                                |
+| No layered services           | Routes and actions call plain functions in `src/lib`, which hold the SQL. No controller, service or repository class         | No pass-through files. A request field like `priority` is still named in 18                                  | Nothing beyond the app's own                                  | A field added in one place and forgotten in another                                                                        |
+| No agents that run agents     | 2 designs do: the analyst with 2 specialists, and the explainer with 3 subagents. No eval has compared either with one agent | 2: `investigate.ts`, 363 lines and 3 prompts; `explainer.ts`, 436 lines and 4 prompts                        | Nothing                                                       | A specialist that stops early leaves a gap in the report. The analyst may spend $0.50, and each specialist call $0.20 more |
+| Configuration for what varies | Routes, chat prompt versions and the knowledge base are configuration. The customer is not                                   | 9 for a new customer                                                                                         | 1, plus a new prompt version added by hand                    | A missed file still names the old company, and no test looks for the name                                                  |
+| Boring technology             | Next.js, Postgres and Inngest                                                                                                | Nothing in the app. The Day 23 comparison keeps 6 development packages for 2 agent frameworks                | One outside service, Inngest                                  | Inngest down stops uploads to the inbox, waiting runs and schedules                                                        |
+
+### What was counted
+
+- **A new customer: 9 files.** The name is in `explainer.ts`, `investigate.ts` and `top-five.ts`. The teams are in `request-model.ts`, `triage.ts`, `system-prompt.ts` and `cli/eval-generate.ts`. The filing rules are in `documents.ts`, and the sections customers may read in `knowledge-tools.ts`. Renaming the assistant adds 7 files whose prompts or tool descriptions say "WorkBot".
+- **A new request field: 18 files, by tracing `priority`.** The shortest path from the form to the database and back to the screen is 7: `schema.ts`, `request-model.ts`, `requests.ts`, and the form, its action, the list and the request page. The other 11 are intake, documents, voice, dashboards, badges and the API routes' analytics.
+- **The analyst's delegation: not measured yet.** The $0.0207 for 10 questions in the [retrieval comparison](retrieval-comparison.md) is from 2026-12-21, one day before the specialists were added, so it is the price of one agent on Haiku.
+
+### The largest costs
+
+1. **A new request field**, by files alone: 18. No principle is broken: each file uses the field for its own job.
+2. **A new customer**, the largest cost of a broken principle: 9 files, a manual step, and an old name that no test catches.
+3. **Delegation**, the only one paid on every run: 7 prompts in 2 files, and a spending limit that grows with each specialist call. Its real price is still to be measured.
+4. **The public site**: 8 setup files and a second deploy.
+
+### Four questions
+
+- **How many places does a new field touch?** 18 when it is used everywhere, 7 at least.
+- **What happens when a provider is down?** One Anthropic model down: the next one answers. All of Anthropic down: every model call fails. The table under Reliability has the rest.
+- **Can one engineer run it all locally?** Yes. `pnpm dev` needs no key and no database server, `pnpm inngest` runs the workflows, and only the model calls need a key.
+- **Can an agent regenerate a part from configuration?** The routes, the chat's prompt and the search index, yes. The customer's teams, filing rules and prompts, no: they are in code.
 
 ## Missing: proposed backlog items
 

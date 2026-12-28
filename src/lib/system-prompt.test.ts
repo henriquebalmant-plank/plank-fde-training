@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
+import { CustomerSchema } from "@/lib/customer";
 import { TEAM_LABELS } from "@/lib/request-model";
-import { SYSTEM_PROMPT } from "@/lib/system-prompt";
+import { SYSTEM_PROMPT, systemPromptFor } from "@/lib/system-prompt";
 
 const words = SYSTEM_PROMPT.split(/\s+/).filter(Boolean);
 const [identity, sources, safety, style] = SYSTEM_PROMPT.split("\n\n");
@@ -70,4 +71,30 @@ describe("SYSTEM_PROMPT", () => {
       expect(Object.values(TEAM_LABELS)).toContain(team);
     }
   });
+});
+
+test("another customer gets its own assistant and teams", () => {
+  const prompt = systemPromptFor(
+    CustomerSchema.parse({
+      company: { name: "Harbor Clinic", description: "a dental clinic" },
+      assistant: "Molly",
+      teams: [
+        { id: "care", label: "Care", asks: "appointments", files: ["visits"] },
+        { id: "lab", label: "Lab", files: ["samples"] },
+        { id: "billing", label: "Billing", asks: "bills", files: ["bills"] },
+      ],
+      filing: {
+        invoice: "billing",
+        email: "care",
+        letter: "care",
+        job: "care",
+      },
+      customerSections: ["faq"],
+    }),
+  );
+  expect(prompt).toContain("You are Molly,");
+  expect(prompt).not.toContain("WorkBot");
+  // A team that takes no questions, like Lab, isn't named.
+  expect(prompt).toContain("Teams: Billing for bills; Care for appointments.");
+  expect(prompt).not.toContain("Finance for");
 });

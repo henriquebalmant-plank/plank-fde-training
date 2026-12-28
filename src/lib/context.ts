@@ -9,6 +9,8 @@ import {
   type UIMessage,
 } from "ai";
 
+import { customer } from "./customer";
+
 /** The most tokens of conversation sent to the model. */
 export const HISTORY_BUDGET = 24_000;
 
@@ -26,7 +28,7 @@ const SUMMARY_TIMEOUT_MS = 15_000;
 
 const OMITTED = "[The earliest part was omitted.]\n\n";
 
-const SUMMARY_INSTRUCTIONS = `You summarize the older part of a conversation between a user and WorkBot, a company's internal assistant, so WorkBot can carry on without rereading it.
+const SUMMARY_INSTRUCTIONS = `You summarize the older part of a conversation between a user and ${customer.assistant}, a company's internal assistant, so ${customer.assistant} can carry on without rereading it.
 
 - Write under 150 words of plain prose, in the conversation's language. Only the summary, no heading.
 - Keep what later messages may refer to: names, numbers, dates, decisions, what the user asked for and what is still open.
@@ -108,7 +110,9 @@ function transcript(messages: UIMessage[]): string {
   const text = messages
     .map(({ role, parts }) => {
       const lines = parts.map(partText).filter(Boolean).join("\n");
-      return lines && `${role === "user" ? "User" : "WorkBot"}: ${lines}`;
+      return (
+        lines && `${role === "user" ? "User" : customer.assistant}: ${lines}`
+      );
     })
     .filter(Boolean)
     .join("\n\n");

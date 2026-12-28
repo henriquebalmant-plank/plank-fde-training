@@ -3,11 +3,11 @@ import { expect, test } from "vitest";
 
 import { query } from "./db";
 import { investigate } from "./investigate";
+import { customerSections } from "./knowledge-tools";
 
-// Runs the analyst and its knowledge specialist on the real Anthropic API,
-// all on claude-haiku-5-5. The limits cap the analyst near $0.10 and each
-// specialist call at $0.20; a run costs about a cent.
-test("the analyst reports the $200 refund limit from the refunds policy", async () => {
+// One run on the real Anthropic API, on claude-haiku-5-5. It should cost about
+// a cent; the limit stops it before $0.30.
+test("the analyst reports from the procurement policy and a public page", async () => {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     throw new Error(
@@ -15,29 +15,24 @@ test("the analyst reports the $200 refund limit from the refunds policy", async 
     );
   }
   const model = createAnthropic({ apiKey })("claude-haiku-5-5");
-  const { report, findings, stopped, log, cost, total } = await investigate(
-    "Can a support agent approve a $250 refund alone?",
-    { analyst: model, specialist: model },
+  const { report, findings, stopped, total } = await investigate(
+    "We want to order from a new supplier, whose site is https://example.com. " +
+      "What does that page say the site is for, and who has to check a new supplier before the first order?",
+    model,
     {
-      knowledge: { db: query },
-      limits: { steps: 10, dollars: 0.1, ms: 150_000 },
+      knowledge: { db: query, sections: customerSections },
+      limits: { dollars: 0.25, ms: 150_000 },
       on: {
         log: ({ at, ...entry }) =>
           console.log(at.toISOString(), JSON.stringify(entry).slice(0, 300)),
       },
     },
   );
-  console.log(report, findings, cost, total);
+  console.log(report, findings, total);
 
-  const calls = log.flatMap((e) =>
-    e.kind === "tool" ? [`${e.agent} ${e.name}`] : [],
-  );
   expect(stopped).toBe("answered");
-  expect(calls[0]).toBe("knowledge find");
-  expect(calls).toContain("analyst ask_knowledge_base");
-  expect(
-    findings.some(({ source }) => source.startsWith("policies/refunds#")),
-  ).toBe(true);
-  expect(report).toContain("$200");
-  expect(report).toContain("policies/refunds#");
+  expect(report).toContain("policies/procurement#New suppliers");
+  expect(report).toContain("https://example.com");
+  expect(report).toContain("Finance");
+  expect(total).toBeLessThan(0.3);
 });

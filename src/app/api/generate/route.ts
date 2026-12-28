@@ -12,6 +12,7 @@ import {
 import { z } from "zod";
 
 import { catalog } from "@/lib/catalog";
+import { customer } from "@/lib/customer";
 import { modelFor } from "@/lib/models";
 import { PAGE_END } from "@/lib/page-end";
 import { readBody } from "@/lib/read-body";
@@ -137,7 +138,7 @@ function instructions(
 ): string {
   const parts = [
     catalog.prompt({ customRules: CUSTOM_RULES }),
-    `REQUEST SUMMARY: every work request in WorkBot, as JSON. "total" and the "by" counts cover all of them; "latest" holds only the 10 newest. Use these numbers as they are and never invent figures.\n${JSON.stringify(summary)}`,
+    `REQUEST SUMMARY: every work request in ${customer.assistant}, as JSON. "total" and the "by" counts cover all of them; "latest" holds only the 10 newest. Use these numbers as they are and never invent figures.\n${JSON.stringify(summary)}`,
   ];
   if (currentSpec?.root) {
     parts.push(

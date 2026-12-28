@@ -1,0 +1,56 @@
+{
+  "company": {
+    "name": "Fieldstone Supply",
+    "description": "a company that sells tools online"
+  },
+  "assistant": "WorkBot",
+  "teams": [
+    {
+      "id": "engineering",
+      "label": "Engineering",
+      "asks": "equipment and security",
+      "files": [
+        "software, the website, integrations, accounts and access, laptops and other personal IT equipment, information security."
+      ]
+    },
+    {
+      "id": "design",
+      "label": "Design",
+      "files": [
+        "brand, page and screen design, images, print and marketing artwork."
+      ]
+    },
+    {
+      "id": "operations",
+      "label": "Operations",
+      "asks": "travel",
+      "files": [
+        "warehouse and office equipment (printers, scanners, badge readers), buildings, stock, shipping, customer orders and refunds, travel."
+      ]
+    },
+    {
+      "id": "finance",
+      "label": "Finance",
+      "asks": "expenses, procurement and money",
+      "files": [
+        "invoices, payments, expenses, budgets, purchases.",
+        "vendors and suppliers, including contracts and new ones."
+      ]
+    },
+    {
+      "id": "people",
+      "label": "People",
+      "asks": "leave, onboarding, remote work and HR",
+      "files": [
+        "hiring, onboarding, leave, remote work, pay questions, workplace concerns."
+      ]
+    }
+  ],
+  "filing": {
+    "invoice": "finance",
+    "email": "operations",
+    "letter": "operations",
+    "job": "operations"
+  },
+  "customerSections": ["faq", "policies"]
+}

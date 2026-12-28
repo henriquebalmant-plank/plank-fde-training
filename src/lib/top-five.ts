@@ -4,13 +4,14 @@
 // imports, because the terminal scripts (cli/) load it as plain Node.
 import { generateText, type LanguageModel } from "ai";
 
+import { customer } from "./customer";
 import { find } from "./knowledge";
 import type { KnowledgeOptions } from "./knowledge-tools";
 import type { Usage } from "./providers";
 
 const LIMIT = 5;
 
-const SYSTEM = `You answer questions for Fieldstone Supply's operations and support team from the sections of the knowledge base in the message.
+const SYSTEM = `You answer questions for ${customer.company.name}'s operations and support team from the sections of the knowledge base in the message.
 
 Answer the question first, then give the facts behind it, each with its source as path#heading, and say what you could not find.
 
