@@ -235,23 +235,35 @@ export function GeneratorView({
         </div>
       )}
 
-      {started && (
-        <section
-          aria-label="Generated page"
-          className="mt-6 flex flex-col gap-5 border-t pt-7"
+      {/* Rendered in every state: a screen reader can miss a status region that
+          arrives with its text. It is a section only once a page is started. */}
+      <section
+        aria-label={started ? "Generated page" : undefined}
+        className={
+          started ? "mt-6 flex flex-col gap-5 border-t pt-7" : undefined
+        }
+      >
+        <div
+          role="status"
+          className={
+            streaming
+              ? "flex items-center gap-2.5 text-sm font-medium"
+              : "sr-only"
+          }
         >
-          {streaming && (
-            <div
-              role="status"
-              className="flex items-center gap-2.5 text-sm font-medium"
-            >
+          {streaming ? (
+            <>
               <span className="size-2.5 rounded-full bg-chat-accent motion-safe:animate-pulse" />
               {editing ? "Updating the page" : "Building the page"}
-            </div>
+            </>
+          ) : (
+            editing && !failed && "The page is ready."
           )}
-          {spec?.root && <GeneratedUI spec={spec} streaming={streaming} />}
-        </section>
-      )}
+        </div>
+        {started && spec?.root && (
+          <GeneratedUI spec={spec} streaming={streaming} />
+        )}
+      </section>
     </>
   );
 }
