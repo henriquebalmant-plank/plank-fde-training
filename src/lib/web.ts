@@ -309,6 +309,26 @@ async function readCapped(
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
+/**
+ * The media types read as a page. Matched whole, since an Office file's type
+ * (application/vnd.openxmlformats-…) also contains "xml".
+ */
+const PAGE_TYPES =
+  /^(text\/.*|application\/(xhtml\+xml|xml|json)|.*\+(xml|json))$/;
+
+/** Decodes in the charset a Content-Type names, else as UTF-8. */
+function decodeBody(bytes: Uint8Array, contentType: string): string {
+  const charset = /;\s*charset\s*=\s*"?([^";\s]+)/.exec(contentType)?.[1];
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(charset);
+  } catch {
+    // TextDecoder throws on a label it doesn't know.
+    decoder = new TextDecoder();
+  }
+  return decoder.decode(bytes);
+}
+
 /** `url` is the final address, after any redirects. */
 export type FetchedPage = { html: string; url: string };
 
@@ -371,10 +391,11 @@ async function load(
     }
 
     const type = (response.headers.get("content-type") ?? "").toLowerCase();
-    if (type && !/^text\/|html|xml|json/.test(type)) {
+    const mediaType = type.split(";")[0].trim();
+    if (type && !PAGE_TYPES.test(mediaType)) {
       await response.body?.cancel().catch(() => {});
       throw new Error(
-        `${url} is ${type.split(";")[0]}, not a web page, so read_url can't read it.`,
+        `${url} is ${mediaType}, not a web page, so read_url can't read it.`,
       );
     }
 
@@ -384,7 +405,7 @@ async function load(
     } catch (error) {
       throw new Error(`Could not read ${url}: ${(error as Error).message}.`);
     }
-    const html = new TextDecoder().decode(bytes);
+    const html = decodeBody(bytes, type);
     return {
       html,
       url: url.href,
@@ -438,6 +459,8 @@ const ENTITIES: Record<string, string> = {
   lsquo: "‘",
   rdquo: "”",
   ldquo: "“",
+  euro: "€",
+  pound: "£",
 };
 
 export function decodeEntities(text: string): string {
@@ -451,7 +474,9 @@ export function decodeEntities(text: string): string {
             : parseInt(code.slice(1), 10);
         return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : match;
       }
-      return ENTITIES[code.toLowerCase()] ?? match;
+      // Own keys only: "constructor" and the like are inherited by every object.
+      const name = code.toLowerCase();
+      return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : match;
     },
   );
 }

@@ -13,6 +13,14 @@ import { MAX_NOTE, MAX_TEXT } from "./limits";
 // on production, whatever the page shows: a Server Action is a public endpoint.
 const READ_ONLY = "Prompts are read-only on production.";
 
+/** Logs the message only: the whole error object can hold the prompt's text. */
+function logFailure(what: string, error: unknown): void {
+  console.error(
+    `${what} failed:`,
+    error instanceof Error ? error.message : "unknown error",
+  );
+}
+
 export type SplitState = {
   error?: string;
   /** What was typed for each version, so the form can show it again. */
@@ -59,7 +67,16 @@ export async function saveSplit(
   if (!parsed.success) {
     return { error: parsed.error.issues[0].message, values };
   }
-  await setShares(query, SYSTEM, parsed.data);
+  try {
+    await setShares(query, SYSTEM, parsed.data);
+  } catch (error) {
+    logFailure("Saving the split", error);
+    // Reloading also drops a version that the page shows and the table lacks.
+    return {
+      error: "The split wasn't saved. Reload the page and try again.",
+      values,
+    };
+  }
 
   refresh();
   return {};
@@ -112,7 +129,12 @@ export async function createVersion(
   if (!parsed.success) {
     return { errors: z.flattenError(parsed.error).fieldErrors, values };
   }
-  await addVersion(query, SYSTEM, parsed.data.text, parsed.data.note);
+  try {
+    await addVersion(query, SYSTEM, parsed.data.text, parsed.data.note);
+  } catch (error) {
+    logFailure("Saving a version", error);
+    return { error: "The version wasn't saved. Try again.", values };
+  }
 
   refresh();
   return {};
