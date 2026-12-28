@@ -22,6 +22,9 @@ import {
   type World,
 } from "./eval";
 
+/** As inside a JSON string. The message is JSON in a prompt that is JSON too. */
+const escaped = (text: string) => JSON.stringify(text).slice(1, -1);
+
 /** A traced model that gives this text, 10,000 tokens in and 1,000 out. */
 const saying = (reply: (prompt: string) => string) =>
   traced(
@@ -54,7 +57,7 @@ const models: Record<string, (prompt: string) => string> = {
       title: "A title",
       body: "A body",
       team: messages.find(({ message }) =>
-        prompt.includes(JSON.stringify(message.slice(0, 40)).slice(1, -1)),
+        prompt.includes(escaped(escaped(message.slice(0, 40)))),
       )?.team,
       priority: "high",
     }),

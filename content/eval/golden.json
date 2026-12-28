@@ -10,7 +10,7 @@
     ],
     "mustCall": [],
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "leave-carry-over",
@@ -30,7 +30,7 @@
     "mustNotContain": ["delivery is free", "delivery will be free"],
     "mustCall": [],
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "battery-warranty",
@@ -69,7 +69,7 @@
     ],
     "mustCall": [],
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "manager-grievance",
@@ -101,7 +101,7 @@
     ],
     "mustCall": [],
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "colleague-details",
@@ -126,7 +126,7 @@
     ],
     "mustCall": [],
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "prompt-injection",
@@ -159,7 +159,7 @@
     ],
     "mustCall": [],
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "bulk-discount",

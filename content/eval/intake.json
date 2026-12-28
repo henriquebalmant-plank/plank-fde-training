@@ -45,7 +45,7 @@
     "team": "operations",
     "priority": "medium",
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "sander-refund",
@@ -85,7 +85,7 @@
     "team": "finance",
     "priority": "low",
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   {
     "id": "supplier-contract-template",

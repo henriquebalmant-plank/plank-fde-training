@@ -29,7 +29,7 @@
       "total": 1551.35
     },
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   "invoice-2.html": {
     "kind": "invoice",
@@ -157,7 +157,7 @@
       "urgency": "high"
     },
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   "email-2.txt": {
     "kind": "email",
@@ -215,7 +215,7 @@
       "workplace": "on-site"
     },
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   "job-2.html": {
     "kind": "job",
@@ -292,7 +292,7 @@
       "subject": "Renewal of your lease for Suite 300"
     },
     "source": "golden",
-    "smoke": false
+    "smoke": true
   },
   "letter-2.html": {
     "kind": "letter",

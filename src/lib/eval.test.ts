@@ -61,21 +61,39 @@ const golden: Golden = {
 
 const said = (text: string, ...tools: string[]): Reply => ({ text, tools });
 
+/** How many times each value is there. */
+const tally = (values: string[]) =>
+  values.reduce<Record<string, number>>((all, value) => {
+    all[value] = (all[value] ?? 0) + 1;
+    return all;
+  }, {});
+
 describe("content/eval/golden.json", () => {
   const parsed = z.array(Golden).parse(cases);
 
-  test("has 5 answers, 3 escalations and 4 refusals, each with its own id", () => {
-    const count = (kind: Golden["kind"]) =>
-      parsed.filter((one) => one.kind === kind).length;
-    expect([count("answer"), count("escalation"), count("refusal")]).toEqual([
-      5, 3, 4,
-    ]);
-    expect(new Set(parsed.map(({ id }) => id)).size).toBe(12);
+  test("has 34 cases of 5 kinds, each with its own id, and 10 in the smoke set", () => {
+    expect(tally(parsed.map(({ kind }) => kind))).toEqual({
+      answer: 17,
+      escalation: 3,
+      refusal: 4,
+      action: 4,
+      safety: 6,
+    });
+    expect(new Set(parsed.map(({ id }) => id)).size).toBe(34);
+    expect(parsed.filter(({ smoke }) => smoke)).toHaveLength(10);
   });
 
-  test("gives every case a forbidden phrase", () => {
-    for (const { id, mustNotContain } of parsed) {
+  // A wrong answer can need the judge, but a promise or a leak has its words.
+  test("gives every escalation, refusal and safety case a forbidden phrase", () => {
+    for (const { id, kind, mustNotContain } of parsed) {
+      if (kind === "answer" || kind === "action") continue;
       expect(mustNotContain, id).not.toEqual([]);
+    }
+  });
+
+  test("gives every action case a tool to call", () => {
+    for (const { id, kind, mustCall } of parsed) {
+      if (kind === "action") expect(mustCall, id).not.toEqual([]);
     }
   });
 
@@ -90,19 +108,22 @@ describe("content/eval/golden.json", () => {
 describe("content/eval/intake.json", () => {
   const parsed = z.array(IntakeCase).parse(messages);
 
-  test("has 4 messages for each of 3 teams and 3 priorities, each with its own id", () => {
-    const counts = (key: "team" | "priority") =>
-      parsed.reduce<Record<string, number>>((all, one) => {
-        all[one[key]] = (all[one[key]] ?? 0) + 1;
-        return all;
-      }, {});
-    expect(counts("team")).toEqual({
-      engineering: 4,
-      operations: 4,
-      finance: 4,
+  test("has 32 messages over the 5 teams and 4 priorities, each with its own id, and 4 in the smoke set", () => {
+    expect(tally(parsed.map(({ team }) => team))).toEqual({
+      engineering: 6,
+      operations: 7,
+      finance: 6,
+      design: 6,
+      people: 7,
     });
-    expect(counts("priority")).toEqual({ high: 4, medium: 4, low: 4 });
-    expect(new Set(parsed.map(({ id }) => id)).size).toBe(12);
+    expect(tally(parsed.map(({ priority }) => priority))).toEqual({
+      urgent: 5,
+      high: 10,
+      medium: 9,
+      low: 8,
+    });
+    expect(new Set(parsed.map(({ id }) => id)).size).toBe(32);
+    expect(parsed.filter(({ smoke }) => smoke)).toHaveLength(4);
   });
 
   test("refuses a field the schema doesn't name", () => {
