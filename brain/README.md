@@ -6,13 +6,14 @@ What stays true from task to task: the product, the decisions behind it, the cus
 
 Read this table, then only the notes your task needs.
 
-| Note                                                             | What it answers                                                        | Reviewed   |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------- |
-| [product/workbot.md](product/workbot.md)                         | What WorkBot's parts are, who uses each, and what WorkBot does not do  | 2026-12-23 |
-| [architecture/decisions.md](architecture/decisions.md)           | What was decided, why, what it costs and what reversing it would take  | 2026-12-23 |
-| [customers/fieldstone-supply.md](customers/fieldstone-supply.md) | Who the customer is, its teams and documents, and what it was promised | 2026-12-23 |
-| [style/writing.md](style/writing.md)                             | How WorkBot, its pages and this repository write                       | 2026-12-23 |
-| [style/code.md](style/code.md)                                   | The code habits that a linter doesn't check                            | 2026-12-23 |
+| Note                                                             | What it answers                                                            | Reviewed   |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------- |
+| [product/workbot.md](product/workbot.md)                         | What WorkBot's parts are, who uses each, and what WorkBot does not do      | 2026-12-23 |
+| [architecture/decisions.md](architecture/decisions.md)           | What was decided, why, what it costs and what reversing it would take      | 2026-12-28 |
+| [architecture/principles.md](architecture/principles.md)         | What a design must pass before it is built, with a test for each principle | 2026-12-28 |
+| [customers/fieldstone-supply.md](customers/fieldstone-supply.md) | Who the customer is, its teams and documents, and what it was promised     | 2026-12-23 |
+| [style/writing.md](style/writing.md)                             | How WorkBot, its pages and this repository write                           | 2026-12-23 |
+| [style/code.md](style/code.md)                                   | The code habits that a linter doesn't check                                | 2026-12-23 |
 
 For how the system works today, read [docs/architecture.md](../docs/architecture.md). For the work itself, read [docs/backlog.md](../docs/backlog.md).
 

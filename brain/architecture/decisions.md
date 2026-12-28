@@ -60,7 +60,7 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 
 ## D8: The analyst delegates to two specialists
 
-- **Date:** 2026-12-22 (Day 15)
+- **Date:** 2026-12-22 (Day 15). **Superseded by D17**, 2026-12-28.
 - **Decided:** The research analyst asks a knowledge specialist and a web specialist, and sees only their answers. Each has its own limit on steps, dollars and time.
 - **Why:** It keeps private documents and untrusted web pages in separate contexts.
 - **Cost:** More model calls. The analyst can spend $0.50, and each specialist call $0.20 on top.
@@ -116,7 +116,7 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 
 ## D15: One routing table per task
 
-- **Date:** 2026-12-23 (Day 24). **Superseded in part by D16**, 2026-12-28: the judge runs on Sonnet, with no fallback.
+- **Date:** 2026-12-23 (Day 24). **Superseded in part by D16**, 2026-12-28: the judge runs on Sonnet, with no fallback. **Superseded in part by D17**, 2026-12-28: research starts on Haiku.
 - **Decided:** Every AI SDK call names a task, and [routing.ts](../../src/lib/routing.ts) gives each task its models in order. The small model is first where the evals show no gap. Dashboards and research start on Sonnet. The next model answers when one can't be reached.
 - **Why:** [The measurements](../../docs/routing.md) put Haiku within 0.02 of Sonnet on chat, extraction and triage, for a sixteenth of the cost or less. One table makes a change of model one line, checked by the compiler.
 - **Cost:** Both models of every task are Anthropic's, so an outage of the provider still stops WorkBot. Dashboards and research cost 20 times as much per token as on Haiku, unless `ROUTES` moves them back.
@@ -129,3 +129,13 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 - **Why:** The chat runs on Haiku, and a model can be kind to its own work. A fallback to Haiku would bring that back without a sign in the score. A judge nobody has compared with a person gives a number nobody can trust. In [the first comparison](../../docs/routing.md) it agreed on 20 of 20 replies, but the person gave all of them full marks, so it says nothing about bad replies.
 - **Cost:** Sonnet costs 20 times Haiku per token. An outage of Sonnet stops the chat's evals. A person has to score replies by hand, again whenever the judge or its rules change. The evals measure what WorkBot does, not what its prompt says: in a test pull request (#295) the gate failed a prompt with looser sources, but passed one without the safety rules, because Haiku still refused in every case. The tests in [system-prompt.test.ts](../../src/lib/system-prompt.test.ts) guard the text of those rules, so a change that removes one of them needs a person's review.
 - **To reverse:** Setting `ROUTES=judge=anthropic/small`, or the row in [routing.ts](../../src/lib/routing.ts). Cheap for the code, but scores from two judges can't be compared.
+
+## D17: One research agent, and the customer in one file
+
+- **Date:** 2026-12-28 (Day 26)
+- **Decided:** Two changes, chosen by [the audit](../../docs/architecture.md#audit-against-the-architecture-principles). The research analyst is one agent on Haiku that holds the document and web tools itself. This replaces D8, "The analyst delegates to two specialists", and the research row of D15, "One routing table per task". The customer's name, teams, filing rules and readable sections are in [customer.json](../../content/customer.json), and the code reads them from there.
+- **Why:** In the course's run of 17 questions, one small agent scored 0.92 at $0.0016 a question, and the analyst with specialists 0.73 at $0.018. That is above the smallest change that isn't noise, 0.13. A new customer took 9 files and now takes 1.
+- **Not proven here:** our own run stopped when the API credit ran out. It scored only the old design, at 0.89 on 7 of the 17 questions, so the gain may be smaller than the course's. The new agent has no score and no live test on this repository yet.
+- **Cost:** One agent now reads web pages and documents in the same context, so it may open only `faq` and `policies`, as in D7. It can't answer from `manuals`, `it` and `people`. The customer file reaches the browser, so nothing private may go in it.
+- **Kept:** the public site as a second deployable, for 8 setup files, and the explainer's 3 subagents, for 4 prompts. The explainer is the next delegation to measure.
+- **To reverse:** Restoring [investigate.ts](../../src/lib/investigate.ts) and its callers from the commit before `7d538bd`, and the research row in [routing.ts](../../src/lib/routing.ts). Medium. Do it if a full run here puts the specialists ahead by more than noise. The customer file is cheap to keep, and has no reason to go back.
