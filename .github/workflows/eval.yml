@@ -1,0 +1,148 @@
+name: Evals
+
+on:
+  # Only what can change an answer, because a run costs money. A pull request
+  # from a fork or from Dependabot gets no secret, and its job is skipped.
+  pull_request:
+    paths:
+      - ".github/workflows/eval.yml"
+      # The prompt, the tools, the models and the evals' code.
+      - "src/lib/**"
+      - "cli/**"
+      - "!src/lib/**/*.test.ts"
+      - "!src/lib/**/*.test.tsx"
+      - "!cli/**/*.test.ts"
+      # The evals' cases and the knowledge base.
+      - "content/eval/**"
+      - "content/knowledge/**"
+      # The versions of the SDKs.
+      - "package.json"
+      - "pnpm-lock.yaml"
+  # Every night, when the repository variable EVAL_NIGHTLY is "on".
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run. A nightly is never
+# cancelled: it may be committing its scores.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'nightly' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gate:
+    name: Smoke set and gate
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Installs the pnpm version pinned in package.json's packageManager field.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Extraction needs Chrome. Without it, stop before anything is paid for.
+      - run: google-chrome --version
+
+      - name: Run the smoke set
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: memory://
+        run: pnpm eval --task all --smoke --gate --report "$RUNNER_TEMP/eval.md"
+
+      # Also after a failure, so that the comment never shows an older result.
+      - name: Comment the result
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MARKER: "<!-- workbot-evals -->"
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          report="$RUNNER_TEMP/eval.md"
+          if [ ! -f "$report" ]; then
+            printf '## Evals\n\nThe eval did not run. The log of the job says why.\n\nFAIL\n' > "$report"
+          fi
+          body="$RUNNER_TEMP/comment.md"
+          { echo "$MARKER"; cat "$report"; } > "$body"
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id")
+          id=${ids%%$'\n'*}
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$body" --silent
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$body" --silent
+          fi
+
+  nightly:
+    name: Every case, recorded
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && vars.EVAL_NIGHTLY == 'on')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      # A run by hand can start from any branch. The scores are main's.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      # Installs the pnpm version pinned in package.json's packageManager field.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Extraction needs Chrome. Without it, stop before anything is paid for.
+      - run: google-chrome --version
+
+      - name: Run every case
+        id: eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: memory://
+        run: pnpm eval --task all --record
+
+      # Also after a failure: a task whose runs all finished is recorded, and
+      # it is paid for.
+      - name: Commit the scores
+        if: ${{ !cancelled() && steps.eval.conclusion != 'skipped' }}
+        run: |
+          git add content/eval/scoreboard.jsonl
+          if git diff --cached --quiet; then
+            echo "No score to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Record the nightly eval scores"
+          # main may have moved during the run.
+          git pull --rebase origin main
+          git push origin HEAD:main
