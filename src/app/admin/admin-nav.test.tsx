@@ -71,17 +71,31 @@ describe("AdminNav", () => {
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
 
-  test("links to the prompts after the traces and marks only them", () => {
-    pathname.current = "/admin/prompts";
+  test("links to the evals after the traces and marks only them", () => {
+    pathname.current = "/admin/evals";
     const html = renderToStaticMarkup(<AdminNav />);
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
     expect(links.map(([, href]) => href).slice(2, 4)).toEqual([
       "/admin/traces",
-      "/admin/prompts",
+      "/admin/evals",
     ]);
     expect(links[3][0]).toContain('aria-current="page"');
+    expect(html.match(/aria-current/g)).toHaveLength(1);
+  });
+
+  test("links to the prompts after the evals and marks only them", () => {
+    pathname.current = "/admin/prompts";
+    const html = renderToStaticMarkup(<AdminNav />);
+
+    const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
+
+    expect(links.map(([, href]) => href).slice(3, 5)).toEqual([
+      "/admin/evals",
+      "/admin/prompts",
+    ]);
+    expect(links[4][0]).toContain('aria-current="page"');
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
 
