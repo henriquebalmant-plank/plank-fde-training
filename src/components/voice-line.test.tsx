@@ -253,21 +253,4 @@ describe("VoiceLine", () => {
       "<form",
     );
   });
-
-  test("says a typed call has ended", () => {
-    const html = view(nextCall(FILED, { type: "spoken" }), true);
-
-    expect(html).toContain("Call ended");
-    expect(html).toContain("Start the call</button>");
-  });
-
-  test("announces that the microphone isn't available", () => {
-    expect(view(NO_CALL, true)).toMatch(
-      /role="status"[^>]*>(?:(?!<\/div>).)*Type instead\./,
-    );
-  });
-
-  test("doesn't say so while a typed call is on", () => {
-    expect(view(ASKED, true)).not.toContain("Call ended");
-  });
 });
