@@ -74,5 +74,7 @@ describe("PendingButton", () => {
     );
 
     expect(status(html)).toBe("Approving…");
+    // Inside the button, its aria-label would hide the status.
+    expect(html).toContain('</button><span role="status"');
   });
 });
