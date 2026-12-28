@@ -452,3 +452,69 @@ test("a table shows stored values as people read them", () => {
   expect(html).toContain(">constructor<");
   expect(html).toContain(">Blocked<");
 });
+
+test("shows a timeline's stored dates as people read them", () => {
+  const html = render({
+    timeline: {
+      type: "Timeline",
+      props: {
+        items: [
+          { title: "Filed", date: "2026-12-21T16:23:14.428Z" },
+          { title: "Planned", date: "21 Dec" },
+        ],
+      },
+    },
+  });
+
+  expect(html).toContain("Dec 21, 2026");
+  expect(html).not.toContain("T16:23");
+  expect(html).toContain(">21 Dec<");
+});
+
+test("shows a chart's stored labels as people read them", () => {
+  const data = ["in_progress", "people", "urgent", "21 Dec", "constructor"].map(
+    (label) => ({ label, value: 1 }),
+  );
+
+  for (const type of ["BarChart", "LineChart", "PieChart"]) {
+    const html = render({ chart: { type, props: { title: null, data } } });
+
+    expect(html).toContain(">In progress<");
+    expect(html).toContain(">People<");
+    expect(html).toContain(">Urgent<");
+    expect(html).toContain(">21 Dec<");
+    expect(html).toContain(">constructor<");
+    expect(html).not.toContain("in_progress");
+  }
+});
+
+test("groups the digits of a numeric metric, and leaves text alone", () => {
+  const html = render(
+    Object.fromEntries(
+      [12345, 0.12345, "24%", "12345"].map((value, index) => [
+        `metric${index}`,
+        { type: "Metric", props: { label: "Total", value } },
+      ]),
+    ),
+  );
+
+  expect(html).toContain(">12,345<");
+  // Grouping never rounds.
+  expect(html).toContain(">0.12345<");
+  expect(html).toContain(">24%<");
+  expect(html).toContain(">12345<");
+});
+
+test("says when a table has no rows", () => {
+  const table = (rows: unknown) =>
+    render({
+      table: {
+        type: "Table",
+        props: { columns: [{ key: "title", label: "Title" }], rows },
+      },
+    });
+
+  expect(table([])).toContain("No rows to show.");
+  expect(table([])).toContain("Title</th>");
+  expect(table([{ title: "New router" }])).not.toContain("No rows to show.");
+});
