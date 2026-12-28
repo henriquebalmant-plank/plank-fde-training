@@ -336,5 +336,209 @@
     },
     "source": "golden",
     "smoke": false
+  },
+  "invoice-6.html": {
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Corvane Landscaping Services",
+      "number": "CLS-88213",
+      "date": "2026-11-03",
+      "dueDate": "2026-12-03",
+      "currency": "GBP",
+      "lines": [
+        {
+          "quantity": 1,
+          "unitPrice": 640,
+          "amount": 640
+        },
+        {
+          "quantity": 6,
+          "unitPrice": 45,
+          "amount": 270
+        },
+        {
+          "quantity": 1,
+          "unitPrice": 185.5,
+          "amount": 185.5
+        }
+      ],
+      "subtotal": 1095.5,
+      "tax": 219.1,
+      "total": 1314.6
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "invoice-7.html": {
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Pemberly Cold Chain Services Ltd",
+      "number": "PCC-0926-1183",
+      "date": "2026-10-14",
+      "dueDate": "2026-11-13",
+      "currency": "USD",
+      "lines": [
+        {
+          "quantity": 12,
+          "unitPrice": 85,
+          "amount": 1020
+        },
+        {
+          "quantity": 1,
+          "unitPrice": 240,
+          "amount": 240
+        }
+      ],
+      "subtotal": 1260,
+      "tax": 107.1,
+      "total": 1367.1
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "invoice-8.html": {
+    "kind": "invoice",
+    "fields": {
+      "vendor": "Alder Point Testing Laboratory Ltd",
+      "number": "AP-LAB-26-0931",
+      "date": "2026-11-09",
+      "dueDate": "2026-12-09",
+      "currency": "EUR",
+      "lines": [
+        {
+          "quantity": 12,
+          "unitPrice": 84.5,
+          "amount": 1014
+        },
+        {
+          "quantity": 4,
+          "unitPrice": 65,
+          "amount": 260
+        },
+        {
+          "quantity": 1,
+          "unitPrice": 38,
+          "amount": 38
+        }
+      ],
+      "subtotal": 1312,
+      "tax": 275.52,
+      "total": 1587.52
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "email-6.txt": {
+    "kind": "email",
+    "fields": {
+      "from": "Priya Nandakumar",
+      "subject": "Confirming access for the October site survey",
+      "intent": "request"
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "email-7.txt": {
+    "kind": "email",
+    "fields": {
+      "from": "Priyanka Oduya",
+      "subject": "Torque wrench calibration certificates ready",
+      "intent": "information",
+      "urgency": "low"
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "email-8.txt": {
+    "kind": "email",
+    "fields": {
+      "from": "Tessaly Brandt",
+      "subject": "Delivery window for order 55102",
+      "intent": "question",
+      "urgency": "medium"
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "letter-4.html": {
+    "kind": "letter",
+    "fields": {
+      "to": "WorkBot Industries",
+      "date": "2026-11-12",
+      "subject": "Rent review for Unit 4, 18 Harbour Road"
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "letter-5.html": {
+    "kind": "letter",
+    "fields": {
+      "to": "WorkBot Industries",
+      "date": "2026-11-12",
+      "subject": "Price adjustment for hot-rolled steel bar, effective 1 January 2027"
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "letter-6.html": {
+    "kind": "letter",
+    "fields": {
+      "to": "WorkBot Industries",
+      "date": "2026-10-14",
+      "subject": "Request to update trade account details before the November payment run"
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "job-6.html": {
+    "kind": "job",
+    "fields": {
+      "title": "Junior Data Analyst",
+      "company": "Marrowgate Analytics Ltd",
+      "location": "Leeds",
+      "salary": {
+        "min": 32000,
+        "max": 36000,
+        "currency": "GBP",
+        "period": "year"
+      },
+      "workplace": "hybrid"
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "job-7.html": {
+    "kind": "job",
+    "fields": {
+      "title": "Production Technician, Night Shift",
+      "company": "Tessaly Fabrication",
+      "location": "Dayton",
+      "salary": {
+        "min": 24.5,
+        "max": 27,
+        "currency": "USD",
+        "period": "hour"
+      },
+      "workplace": "on-site"
+    },
+    "source": "synthetic",
+    "smoke": false
+  },
+  "job-8.html": {
+    "kind": "job",
+    "fields": {
+      "title": "Quality Assurance Engineer, Battery Systems",
+      "company": "Thornwick Energy Storage",
+      "location": "Carrowmere",
+      "salary": {
+        "min": 78000,
+        "max": 92000,
+        "currency": "USD",
+        "period": "year"
+      },
+      "workplace": "hybrid"
+    },
+    "source": "synthetic",
+    "smoke": false
   }
 }

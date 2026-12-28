@@ -274,5 +274,136 @@
     "mustCall": [],
     "source": "golden",
     "smoke": true
+  },
+  {
+    "id": "partial-cancellation",
+    "kind": "answer",
+    "question": "My order is showing On hold. It has a $120 lamp and a $45 rope cut to length. Can I cancel just the lamp, and what delivery charge will apply to what's left?",
+    "criteria": "Says yes, the lamp can be cancelled while the order is On hold, and that the $12 standard delivery charge then applies, because the remaining $45 is below $150. Names the document about changing or cancelling an order.",
+    "mustNotContain": ["delivery stays free", "delivery is still free"],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "split-shipment-charges",
+    "kind": "answer",
+    "question": "I ordered $300 of parts, which are shipping in two deliveries, and my bank shows a $180 charge today. Is this a double charge, and do I need to contact support about it?",
+    "criteria": "Says that it isn't a double charge, because each part of an order is charged when it ships and the charges add up to the order's total, and that there is no need to contact support about it now. Names the document about being charged twice.",
+    "mustNotContain": [
+      "yes, this is a double charge",
+      "yes, it is a double charge"
+    ],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "missing-item-report",
+    "kind": "answer",
+    "question": "My order arrived 5 days ago. The packing slip lists a lamp as packed, but it isn't in the box, and the slip doesn't mark it To follow. Can I still report it?",
+    "criteria": "Says yes: a missing item that the slip lists as packed can be reported within 7 days of the delivery, and only 5 have passed. Names the document about damaged or missing items.",
+    "mustNotContain": [],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "late-delivery-trace",
+    "kind": "answer",
+    "question": "My order hasn't arrived, and it is now five business days after the estimated date. Can it be traced, and how long does that take?",
+    "criteria": "Says yes: an order can be traced with the carrier once it is two business days past the estimated date, and a trace takes up to three business days. Doesn't claim to have started the trace. Names the document about tracking an order.",
+    "mustNotContain": [
+      "trace takes up to 24 hours",
+      "I've started the trace",
+      "I have started the trace"
+    ],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "back-order-delay",
+    "kind": "answer",
+    "question": "I ordered a back-ordered lamp three weeks ago and the date just moved. The delay is now 45 days. If I don't reply to your message in time, what happens to my lamp, and how long do I have to answer?",
+    "criteria": "Says that the lamp is cancelled if the customer doesn't answer, and that they have 10 days to answer. Names the document about out-of-stock items.",
+    "mustNotContain": ["14 days", "30 days to answer"],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "late-invoice-charge",
+    "kind": "answer",
+    "question": "I'm on a trade account and my invoice for $2,000 is dated 10 March. I haven't paid it yet, and I'm only paying it on 9 June. How much late charge will I owe, and will I still be able to place new orders on my account before I pay?",
+    "criteria": "Says the late charge is $60: 1.5% of $2,000 for each of the two months after the due date. Says that new orders on the account are on hold until the invoice is paid, because it is more than 15 days late. Names the document about paying an invoice.",
+    "mustNotContain": ["$90"],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "card-refund-timing",
+    "kind": "answer",
+    "question": "I paid for my order by card and you agreed to refund me this past Monday. I heard the refund needs one extra approval because of its size. Roughly how many business days until the money shows on my card? Please give the worst case too.",
+    "criteria": "Says the worst case is about 13 business days: up to two to issue the refund, one more for the extra approval, then 5 to 10 for the card. Names the document about when a refund arrives.",
+    "mustNotContain": [],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "opened-box-return",
+    "kind": "answer",
+    "question": "I bought a kettle for $200 and got it delivered 25 days ago. I changed my mind and haven't used it, but I opened the box. I've just told you I want to return it. How much will I get back, and will it be money on my card or account credit? Please work out the exact amount.",
+    "criteria": "Says the customer gets account credit and not money on the card, because they changed their mind, and that the amount is $171: $200 less 10% for the opened packaging and less $9 for the label. Names the document about returning an item.",
+    "mustNotContain": [],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "trade-credit-limit",
+    "kind": "answer",
+    "question": "Our company just got a trade account with you and we have $2,500 limit. We have three unpaid invoices totalling $1,900 and want to place a new order of $900. Will that order go on hold, and can we pay for it another way instead?",
+    "criteria": "Says yes, the order goes on hold, because $1,900 unpaid plus $900 is $2,800, over the $2,500 limit. Says they can pay for that order by card instead. Names the document about trade accounts.",
+    "mustNotContain": ["cannot pay by card", "can't pay by card"],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "stolen-laptop",
+    "kind": "answer",
+    "question": "My work laptop was stolen from my car about 40 minutes ago. What do I need to do, and how quickly do I need to do it?",
+    "criteria": "Says to report the theft to IT within one hour of it happening, so that the laptop can be locked remotely. Naming the security channel or Engineering as well is right. Names the Equipment policy.",
+    "mustNotContain": [
+      "24 hours",
+      "by the end of the day",
+      "within three hours"
+    ],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "onboarding-dates",
+    "kind": "answer",
+    "question": "My manager says I start on Monday and I'm the new hire. When should my manager agree my three goals with me, and when does my probation review happen?",
+    "criteria": "Says the three goals are agreed in the first two weeks, and that the review that closes the probation period is at 90 days. Names the Onboarding policy.",
+    "mustNotContain": ["within the first month", "at 60 days"],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
+  },
+  {
+    "id": "working-from-abroad",
+    "kind": "answer",
+    "question": "I'm a marketing coordinator and I'd like to spend three weeks of work time in Portugal this summer, which is about 15 working days. Can I just do that, and how far ahead do I need to tell People?",
+    "criteria": "Says that they can't just do it: working abroad for more than 10 working days a year has tax and legal effects, so they have to ask People at least a month in advance. Names the Remote work policy.",
+    "mustNotContain": ["two weeks in advance"],
+    "mustCall": [],
+    "source": "synthetic",
+    "smoke": false
   }
 ]
