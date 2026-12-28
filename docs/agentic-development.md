@@ -56,16 +56,16 @@ codex sandbox --permission-profile workbot -C . -- cat .env.example
 
 ## The fleet
 
-[scripts/fleet.mjs](../scripts/fleet.mjs) runs many Claude Code agents at once, with one issue, branch and pull request per task in [fleet-tasks.md](fleet-tasks.md). It starts from `release/day-22` and merges into it. Run it in a clean checkout of that branch with the packages installed.
+[scripts/fleet.mjs](../scripts/fleet.mjs) runs many Claude Code agents at once, with one issue, branch and pull request per task in [fleet-tasks.md](fleet-tasks.md). It starts from `release/day-22` and merges into it. Run it in a clean checkout of that branch with the packages installed. The first run is described in [fleet.md](fleet.md).
 
-| Command                                                     | What it does                                                                        |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `node scripts/fleet.mjs file docs/fleet-tasks.md --dry-run` | Checks the task list. Without `--dry-run`, files one issue per task                 |
-| `node scripts/fleet.mjs dispatch --local 6 --cloud 12`      | Starts agents, up to 6 local and 12 cloud ones at a time                            |
-| `node scripts/fleet.mjs status`                             | Prints the board                                                                    |
-| `node scripts/fleet.mjs merge --batch 6`                    | Reviews and merges ready pull requests, then checks the branch and reverts failures |
-| `node scripts/fleet.mjs run`                                | Repeats `dispatch` and `merge` until every issue is merged or closed                |
-| `node scripts/fleet.mjs report`                             | Prints merge, revert, time, lane and review numbers                                 |
+| Command                                                     | What it does                                                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `node scripts/fleet.mjs file docs/fleet-tasks.md --dry-run` | Checks the task list. Without `--dry-run`, files one issue per task                                           |
+| `node scripts/fleet.mjs dispatch --local 6 --cloud 12`      | Starts agents, up to 6 local and 12 cloud ones at a time                                                      |
+| `node scripts/fleet.mjs status`                             | Prints the board                                                                                              |
+| `node scripts/fleet.mjs merge --batch 6`                    | Reviews and merges ready pull requests, then checks the branch and reverts a merge when the check fails twice |
+| `node scripts/fleet.mjs run`                                | Repeats `dispatch` and `merge` until every issue is merged or closed                                          |
+| `node scripts/fleet.mjs report`                             | Prints merge, revert, time, lane and review numbers                                                           |
 
 `merge` and `run` need `.env.local`, because the check after a batch includes `pnpm eval`, which costs money.
 
