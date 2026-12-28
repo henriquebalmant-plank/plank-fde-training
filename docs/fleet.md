@@ -35,7 +35,7 @@ No person merged a pull request, but the run was not unattended. A coordinating 
 
 ## What the reviews caught
 
-10 of the 50 tasks were sent back by the reviewers, and each passed on its second session. Most findings were of two kinds:
+10 of the 50 tasks were sent back by the reviewers, and each passed on its second session. Two examples:
 
 - **A test that can't fail.** The error page's test looked for "Try again", which the paragraph also contains, so it passed with the button removed (#214).
 - **An input the brief didn't name.** The timeline parser lost the end time when each time had its own brackets (#190).
