@@ -13,6 +13,9 @@
 // --designs "several,one small" runs only those. Run these two first: scores
 // stop at 1, so when 1 less the small agent's mean is under the detectable
 // change, the large agent, at many times the cost, can't win and needn't run.
+// --resume keeps every scored run in .data/compare-agents.json, whatever its
+// score, and runs only the rest, for when a run was cut short. The dollars of
+// the judge and of the whole run are then this run's alone.
 //
 // The decision rule, fixed on 2026-12-28, before the first run:
 // - The detectable change is detectable(sd, n) in src/lib/eval.ts, with the
@@ -169,6 +172,8 @@ export type Options = {
   knowledge: KnowledgeOptions;
   /** The names of the designs to run; all of them by default. */
   only?: readonly string[];
+  /** An earlier run's outcomes; the scored ones aren't run again. */
+  earlier?: readonly Outcome[];
   print(line: string): void;
 };
 
@@ -242,6 +247,7 @@ function decide(a: Summary, b: Summary): string {
 /** Runs every design on every case, and prints the tables. */
 export async function compare(options: Options): Promise<Outcome[]> {
   const { db, large, small, cases, knowledge, only, print } = options;
+  const { earlier = [] } = options;
   const all: Design[] = [
     {
       name: "several",
@@ -279,10 +285,20 @@ export async function compare(options: Options): Promise<Outcome[]> {
     return total.dollars;
   };
 
-  const outcomes: Outcome[] = [];
+  const outcomes = earlier.filter(
+    (o) =>
+      o.score !== undefined &&
+      designs.some(({ name }) => name === o.design) &&
+      cases.some(({ id }) => id === o.id),
+  );
+  if (outcomes.length > 0) print(`${outcomes.length} scored runs kept`);
   for (const design of designs) {
-    for (let i = 0; i < cases.length; i += PARALLEL) {
-      const batch = cases.slice(i, i + PARALLEL);
+    const left = cases.filter(
+      ({ id }) =>
+        !outcomes.some((o) => o.design === design.name && o.id === id),
+    );
+    for (let i = 0; i < left.length; i += PARALLEL) {
+      const batch = left.slice(i, i + PARALLEL);
       if ((await spent()) >= BUDGET) {
         const reason = `Not run: the budget of $${BUDGET} was spent.`;
         for (const { id } of batch) {
@@ -398,7 +414,16 @@ async function main() {
   if (!process.env.DATABASE_URL?.startsWith("memory://")) {
     throw new Error("Set DATABASE_URL=memory:// for this comparison");
   }
-  const { values } = parseArgs({ options: { designs: { type: "string" } } });
+  const { values } = parseArgs({
+    options: {
+      designs: { type: "string" },
+      resume: { type: "boolean", default: false },
+    },
+  });
+  const saved = path.join(".data", "compare-agents.json");
+  const earlier: Outcome[] = values.resume
+    ? JSON.parse(await readFile(saved, "utf8"))
+    : [];
   const only = values.designs?.split(",").map((name) => name.trim());
   const own = settings(query);
   const examiner = firstRoute("judge", own);
@@ -424,13 +449,11 @@ async function main() {
     cases,
     knowledge: { db: query, embedder, sections: customerSections },
     only,
+    earlier,
     print: console.log,
   });
   await mkdir(".data", { recursive: true });
-  await writeFile(
-    path.join(".data", "compare-agents.json"),
-    JSON.stringify(outcomes, null, 2),
-  );
+  await writeFile(saved, JSON.stringify(outcomes, null, 2));
 }
 
 // Not when another file imports this one.
