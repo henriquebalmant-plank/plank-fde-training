@@ -18,6 +18,10 @@ export type TraceContext = {
   name: string;
   /** The prompt and its version, such as "workbot/system@2". */
   prompt?: string;
+  /** The model that failed, when this call took over from it. */
+  fallbackFrom?: string;
+  /** Why it failed: errorLabel()'s text, never a message. */
+  fallbackReason?: string;
 };
 
 export type Trace = TraceContext & {
@@ -68,7 +72,10 @@ export function traced(model: ConcreteModel, db: Query): ConcreteModel {
 
   /** Starts the clock; the returned function records the call, once. */
   function start(signal: AbortSignal | undefined) {
-    const context = contexts.getStore() ?? created;
+    // A fallback sets its 2 fields even where there is no other context, so
+    // only a context with a name is a whole one.
+    const current = contexts.getStore();
+    const context = current?.name ? current : { ...created, ...current };
     const began = performance.now();
     let recorded = false;
     return async (
@@ -85,9 +92,11 @@ export function traced(model: ConcreteModel, db: Query): ConcreteModel {
         cacheWriteTokens: usage?.inputTokens.cacheWrite ?? 0,
       };
       await recordTrace(db, {
-        tenant: context?.tenant ?? "unknown",
-        name: context?.name ?? "unknown",
-        prompt: context?.prompt,
+        tenant: context.tenant ?? "unknown",
+        name: context.name ?? "unknown",
+        prompt: context.prompt,
+        fallbackFrom: context.fallbackFrom,
+        fallbackReason: context.fallbackReason,
         model: model.modelId,
         input: tokens.inputTokens,
         output: tokens.outputTokens,
@@ -202,8 +211,8 @@ export async function recordTrace(db: Query, trace: Trace): Promise<void> {
     await db(
       `insert into traces
          (tenant, name, prompt, model, input, output, cached, dollars, ms, ok,
-          error)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          error, fallback_from, fallback_reason)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         trace.tenant,
         trace.name,
@@ -216,6 +225,8 @@ export async function recordTrace(db: Query, trace: Trace): Promise<void> {
         trace.ms === null ? null : Math.round(trace.ms),
         trace.ok,
         trace.error,
+        trace.fallbackFrom ?? null,
+        trace.fallbackReason ?? null,
       ],
     );
   } catch (error) {
@@ -299,6 +310,31 @@ export async function traceSummary(
     prompts,
     latest: latest.map((row) => ({ ...row, prompt: row.prompt ?? undefined })),
   };
+}
+
+export type Failover = {
+  /** The trace's name, such as "chat". */
+  name: string;
+  /** The model that failed. */
+  from: string;
+  /** The model that got the call next. */
+  to: string;
+  /** The failure's label, such as "AI_APICallError 529". */
+  reason: string;
+  calls: number;
+};
+
+/** The calls of the last `hours` hours that moved to another model. */
+export async function failovers(db: Query, hours: number): Promise<Failover[]> {
+  return db<Failover>(
+    `select name, fallback_from as "from", model as "to",
+       coalesce(fallback_reason, 'Unknown error') as reason,
+       count(*)::int as calls
+     from traces where ${RECENT} and fallback_from is not null
+     group by 1, 2, 3, 4
+     order by calls desc, 1, 2, 3, 4`,
+    [hours],
+  );
 }
 
 /**
