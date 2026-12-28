@@ -6,6 +6,8 @@ import path from "node:path";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
+import goldenCases from "../content/eval/golden.json";
+import labels from "../content/eval/labels.json";
 import type { Golden } from "../src/lib/eval";
 import { query } from "./db";
 import {
@@ -13,7 +15,7 @@ import {
   collect,
   inTurn,
   parseFlags,
-  type Label,
+  Label,
 } from "./eval-calibrate";
 
 const golden = (id: string, kind: Golden["kind"]): Golden => ({
@@ -83,6 +85,12 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(folder, { recursive: true });
+});
+
+test("content/eval/labels.json has 20 replies to known cases", () => {
+  const ids = labels.map((one) => Label.parse(one).id);
+  expect(new Set(ids).size).toBe(20);
+  expect(goldenCases.map(({ id }) => id)).toEqual(expect.arrayContaining(ids));
 });
 
 describe("parseFlags", () => {
