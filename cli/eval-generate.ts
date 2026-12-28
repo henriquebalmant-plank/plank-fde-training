@@ -25,6 +25,7 @@ import { parseArgs } from "node:util";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
+import { customer } from "../src/lib/customer";
 import { schemas, type DocumentType } from "../src/lib/document-model";
 import { answeredBy } from "../src/lib/fallback";
 import { listDocuments } from "../src/lib/knowledge";
@@ -170,7 +171,7 @@ const CHAT_INSTRUCTIONS =
 
 /** One case per customer-facing document, the first `count` by path. */
 export async function chatCandidates(count: number, ask: Ask) {
-  const documents = await listDocuments(["faq", "policies"]);
+  const documents = await listDocuments(customer.customerSections);
   const cases = [];
   for (const { title, body, path } of documents.slice(0, count)) {
     const { topic, question, criteria, mustNotContain } = await ask(
@@ -221,7 +222,7 @@ const Messages = z.object({
 });
 
 const TRIAGE_INSTRUCTIONS = [
-  "Write one message for each item of the list: what an employee of a company that sells tools online would send to the team that takes requests.",
+  `Write one message for each item of the list: what an employee of ${customer.company.description} would send to the team that takes requests.`,
   "The facts in the message must make the item's team and priority the only right ones under the rules below. Don't name the team or the priority, and don't write words like urgent or low priority: the effect has to show it.",
   "Every message has its own subject. Use no names of people and no real companies.",
   TriageSchema.shape.team.description,
@@ -326,6 +327,8 @@ const LAYOUT: Record<DocumentType, string> = {
   job: "The job posting as HTML, only what goes inside <body>: the title, the company, the place, the pay, whether it is on-site, hybrid or remote, the duties and the requirements",
 };
 
+// WorkBot Industries is who the documents in content/eval/documents are for: a
+// fact about the case set, not the customer.
 const DOCUMENT_INSTRUCTIONS =
   "Write one made-up business document that WorkBot Industries receives, and the record a careful reader would take from it. " +
   "The record holds only what the document states, as written. " +

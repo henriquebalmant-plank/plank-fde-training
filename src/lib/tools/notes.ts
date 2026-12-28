@@ -4,6 +4,7 @@
 // imports stay relative.
 import { z } from "zod";
 
+import { customer } from "../customer";
 import type { Query } from "../tools";
 import { tool } from "../tool";
 
@@ -25,7 +26,7 @@ export function saveNoteTool(query: Query) {
   return tool({
     name: "save_note",
     description:
-      "Save a note for later. Call it when the user asks WorkBot to remember " +
+      `Save a note for later. Call it when the user asks ${customer.assistant} to remember ` +
       "or note something, e.g. 'Remember that the Q3 offsite is in Lisbon' " +
       'saves "The Q3 offsite is in Lisbon". Pass the note as one short, ' +
       "self-contained sentence. Returns the saved note's id.",

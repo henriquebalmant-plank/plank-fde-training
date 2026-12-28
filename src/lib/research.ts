@@ -10,6 +10,7 @@
 // terminal chat (cli/chat.ts) loads it as plain Node.
 import { z } from "zod";
 
+import { customer } from "./customer";
 import type { PolicySource } from "./policy-files";
 import type { Completion, Provider, Usage } from "./providers";
 import { searchWeb, untrusted } from "./tools/web";
@@ -147,7 +148,7 @@ export type Plan = { policies: string[]; searches: string[] };
 
 type Call = (completion: Omit<Completion, "maxTokens">) => Promise<string>;
 
-const PLAN_SYSTEM = `You plan research for WorkBot, a company's internal assistant. Pick the company policies and web searches that could answer the user's question.
+const PLAN_SYSTEM = `You plan research for ${customer.assistant}, a company's internal assistant. Pick the company policies and web searches that could answer the user's question.
 
 Answer with JSON only, no prose and no code fence, in exactly this shape:
 {"policies": ["<slug>"], "searches": ["<search query>"]}
@@ -332,7 +333,7 @@ function extractPrompt(question: string, source: Source): string {
 
 // --- 4. Write ---------------------------------------------------------------
 
-const WRITE_SYSTEM = `You write WorkBot's research answers from numbered notes.
+const WRITE_SYSTEM = `You write ${customer.assistant}'s research answers from numbered notes.
 
 - Answer the question directly first, then add what the reader needs to act on it. Be brief.
 - Use only facts from the notes. Put the source number in brackets, such as [1], after every fact; cite [1][2] when two sources say it.

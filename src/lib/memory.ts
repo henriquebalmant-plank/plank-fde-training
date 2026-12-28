@@ -4,6 +4,7 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { io } from "next/cache";
 import { z } from "zod";
 
+import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 
 // What WorkBot remembers about a visitor between conversations: short facts
@@ -111,7 +112,7 @@ const ExtractionSchema = z.object({
     .describe(`At most ${MAX_NEW} new facts; empty when there are none`),
 });
 
-const EXTRACTION_RULES = `You keep the long-term memory of WorkBot, a workplace assistant. Read one exchange between a person and the assistant, and return the facts about the person worth knowing in later conversations: at most ${MAX_NEW}, the most useful first. Most exchanges have none; then return an empty list.
+const EXTRACTION_RULES = `You keep the long-term memory of ${customer.assistant}, a workplace assistant. Read one exchange between a person and the assistant, and return the facts about the person worth knowing in later conversations: at most ${MAX_NEW}, the most useful first. Most exchanges have none; then return an empty list.
 
 Kinds:
 - preference: how the person likes answers or work done.
