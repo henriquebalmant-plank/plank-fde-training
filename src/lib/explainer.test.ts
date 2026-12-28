@@ -313,9 +313,14 @@ describe("explain", () => {
 
   /**
    * A run that asks these agents in order, firing the hooks explain() passed
-   * as the SDK would, then ends with this result.
+   * as the SDK would, then ends with this result. A call whose index is in
+   * `unanswered` failed or was denied, so it gets no PostToolUse.
    */
-  function scripted(asked: string[], result?: object) {
+  function scripted(
+    asked: string[],
+    result?: object,
+    unanswered: number[] = [],
+  ) {
     return vi.fn<Run>(async function* ({ options }) {
       const fire = async (
         input: PreToolUseHookInput | PostToolUseHookInput,
@@ -327,8 +332,9 @@ describe("explain", () => {
           for (const hook of hooks) await run(hook, input);
         }
       };
-      for (const subagent_type of asked) {
+      for (const [index, subagent_type] of asked.entries()) {
         await fire(before({ subagent_type }));
+        if (unanswered.includes(index)) continue;
         await fire(
           after({ subagent_type }, { status: "completed", content: [] }),
         );
@@ -398,6 +404,17 @@ describe("explain", () => {
     const run = scripted(
       ["researcher", "writer", "editor", "writer"],
       success("APPROVED\nHello."),
+    );
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: false,
+    });
+  });
+
+  test("doesn't approve when the last editor call never returned", async () => {
+    const run = scripted(
+      ["researcher", "writer", "editor"],
+      success("APPROVED\nHello."),
+      [2],
     );
     expect(await explain(question, events(), { db }, run)).toMatchObject({
       approved: false,

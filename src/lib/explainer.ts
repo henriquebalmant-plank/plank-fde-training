@@ -106,7 +106,8 @@ export async function explain(
     const { approved, reply } = verdict(finalText(message));
     on.text(reply);
     return {
-      // The orchestrator's word isn't enough: the trace has to back it.
+      // The orchestrator's word isn't enough: the trace has to show that the
+      // editor ran. What the editor answered is still taken on its word.
       approved: approved && editorRanLast(trace),
       reply,
       trace,
@@ -147,12 +148,19 @@ function verdict(text: string): { approved: boolean; reply: string } {
   return { approved: !!match && !match[2] && reply !== "", reply };
 }
 
-/** Whether the editor was asked, and the writer wasn't asked again after it. */
+/**
+ * Whether the editor was asked, the writer wasn't asked again after it, and
+ * the editor answered. "asks" is traced before a call runs, so it alone would
+ * count a call that failed or was denied.
+ */
 function editorRanLast(trace: TraceStep[]): boolean {
-  const last = trace.findLast(
+  const asked = trace.findLastIndex(
     ({ action }) => action === "asks writer" || action === "asks editor",
   );
-  return last?.action === "asks editor";
+  return (
+    trace[asked]?.action === "asks editor" &&
+    trace.slice(asked).some(({ action }) => action === "hears back from editor")
+  );
 }
 
 // --- Knowledge --------------------------------------------------------------
