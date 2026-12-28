@@ -22,6 +22,12 @@
       "*.env.*": "deny",
       "*.env.example": "allow",
     },
+    // Without these, OpenCode runs every MCP tool without asking.
+    "linear_*": "ask",
+    "github_*": "ask",
+    "figma_*": "ask",
+    "database_*": "ask",
+    "posthog_*": "ask",
   },
   "mcp": {
     "linear": {

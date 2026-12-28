@@ -210,6 +210,14 @@ export async function indexKnowledge(
   db: Query,
   embedder?: Embedder,
 ): Promise<{ documents: number; chunks: number }> {
+  return buildIndex(db, async (texts) => embedder?.embed(texts, "document"));
+}
+
+/** `indexKnowledge`, with no embeddings stored when `embed` gives none. */
+async function buildIndex(
+  db: Query,
+  embed: (texts: string[]) => Promise<number[][] | undefined>,
+): Promise<{ documents: number; chunks: number }> {
   const documents = await listDocuments();
   const chunks = documents.flatMap((document) =>
     chunksOf(document).map((chunk, position) => ({
@@ -218,9 +226,8 @@ export async function indexKnowledge(
       position,
     })),
   );
-  const embeddings = await embedder?.embed(
+  const embeddings = await embed(
     chunks.map(({ title, heading, text }) => `${title}\n${heading}\n\n${text}`),
-    "document",
   );
   const rows = chunks.map((chunk, i) => ({
     ...chunk,
@@ -273,7 +280,10 @@ export type SearchMode = "meaning" | "words";
 /**
  * The chunks that best match `query`, best first. It ranks by meaning when
  * there is an embedder and every chunk carries an embedding, and by words
- * otherwise. The first search on an empty index builds it.
+ * otherwise. The first search on an empty index builds it. When the embedder
+ * fails, it warns and ranks by words. A failed first build stores no
+ * embeddings, and searches don't retry it, so the index ranks by words until
+ * `indexKnowledge` runs with a working embedder.
  */
 export async function find(
   db: Query,
@@ -290,24 +300,33 @@ export async function find(
 
   let mode = await searchMode(db, embedder);
   if (mode === undefined) {
-    await indexKnowledge(db, embedder);
-    mode = (await searchMode(db, embedder)) ?? "words";
+    // Unset once it fails, so this search doesn't call it, or warn, again.
+    let usable = embedder;
+    await buildIndex(db, async (texts) => {
+      const embeddings = usable && (await tryEmbed(usable, texts, "document"));
+      if (!embeddings) usable = undefined;
+      return embeddings;
+    });
+    mode = (await searchMode(db, usable)) ?? "words";
   }
   if (question === "") return { mode, matches: [] };
 
   const allowed = JSON.stringify(sections);
   if (mode === "meaning" && embedder) {
-    const [embedding] = await embedder.embed([question], "query");
-    const matches = await db<Match>(
-      `select path, title, heading, text,
-         1 - (embedding <=> $1::text::vector) as score
-       from chunks
-       where section in (select jsonb_array_elements_text($2::text::jsonb))
-       order by score desc, path, position
-       limit $3`,
-      [JSON.stringify(embedding), allowed, limit],
-    );
-    return { mode, matches };
+    const embeddings = await tryEmbed(embedder, [question], "query");
+    if (embeddings) {
+      const matches = await db<Match>(
+        `select path, title, heading, text,
+           1 - (embedding <=> $1::text::vector) as score
+         from chunks
+         where section in (select jsonb_array_elements_text($2::text::jsonb))
+         order by score desc, path, position
+         limit $3`,
+        [JSON.stringify(embeddings[0]), allowed, limit],
+      );
+      return { mode, matches };
+    }
+    mode = "words";
   }
 
   // The question is parsed into lexemes first, and only those, quoted, go into
@@ -337,6 +356,46 @@ export async function find(
     [question, allowed, limit],
   );
   return { mode, matches };
+}
+
+/**
+ * How long a search waits for the question's embedding. The embedder's own
+ * limit suits a batch of documents, and two searches of that would use all of
+ * a chat request's time.
+ */
+const QUERY_EMBED_TIMEOUT_MS = 5_000;
+
+/**
+ * The embeddings, or undefined and a warning when the embedder fails or, for a
+ * question, takes too long.
+ */
+async function tryEmbed(
+  embedder: Embedder,
+  texts: string[],
+  kind: "document" | "query",
+): Promise<number[][] | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const embedding = embedder.embed(texts, kind);
+    if (kind === "document") return await embedding;
+    const late = new Promise<never>((_, reject) => {
+      const seconds = QUERY_EMBED_TIMEOUT_MS / 1_000;
+      timer = setTimeout(
+        () => reject(new Error(`No embedding within ${seconds} seconds.`)),
+        QUERY_EMBED_TIMEOUT_MS,
+      );
+    });
+    return await Promise.race([embedding, late]);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    // Documents are embedded only by a first build, which keeps none on failure.
+    const until =
+      kind === "document" ? " until `pnpm knowledge:index` runs" : "";
+    console.warn(`Searching by words${until}: ${reason}`);
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The mode the index allows, or undefined when it is empty. */

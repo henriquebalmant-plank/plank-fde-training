@@ -329,6 +329,97 @@ describe("find by meaning", () => {
   });
 });
 
+describe("find when the embedder fails", () => {
+  const down: Embedder = {
+    model: "fake",
+    embed: () => Promise.reject(new Error("Voyage AI could not be reached.")),
+  };
+  const warn = vi.spyOn(console, "warn");
+
+  beforeEach(() => {
+    warn.mockReset().mockImplementation(() => {});
+  });
+  afterAll(() => warn.mockRestore());
+
+  /** One warning, with the error's message and without the question. */
+  const expectOneWarning = () =>
+    expect(warn.mock.calls).toEqual([
+      ["Searching by words: Voyage AI could not be reached."],
+    ]);
+
+  test("falls back to words when the question can't be embedded", async () => {
+    await knowledge.indexKnowledge(db, fakeEmbedder().embedder);
+
+    const { mode, matches } = await knowledge.find(db, "certificate", {
+      embedder: down,
+    });
+
+    expect(mode).toBe("words");
+    expect(names(matches)).toEqual(["it/vpn#Error E-4012"]);
+    expectOneWarning();
+  });
+
+  test("builds the index without embeddings when the embedder is down", async () => {
+    const { mode, matches } = await knowledge.find(db, "certificate", {
+      embedder: down,
+    });
+
+    expect(mode).toBe("words");
+    expect(names(matches)).toEqual(["it/vpn#Error E-4012"]);
+    await expect(stored()).resolves.toHaveLength(5);
+    // The index keeps no embeddings, so the warning says how to get them.
+    expect(warn.mock.calls).toEqual([
+      [
+        "Searching by words until `pnpm knowledge:index` runs: Voyage AI could not be reached.",
+      ],
+    ]);
+  });
+
+  test("falls back to words when the question's embedding takes too long", async () => {
+    await knowledge.indexKnowledge(db, fakeEmbedder().embedder);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const asked = Promise.withResolvers<void>();
+      const hanging: Embedder = {
+        model: "fake",
+        embed: () => {
+          asked.resolve();
+          return new Promise<never>(() => {});
+        },
+      };
+      const found = knowledge.find(db, "certificate", { embedder: hanging });
+
+      await asked.promise;
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      await expect(found).resolves.toMatchObject({ mode: "words" });
+      expect(warn.mock.calls).toEqual([
+        ["Searching by words: No embedding within 5 seconds."],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("still reports a database failure", async () => {
+    // Only the write fails, after the embedder has, so the fallback runs.
+    const broken = ((text, params) =>
+      text.includes("insert into chunks")
+        ? Promise.reject(new Error("No database."))
+        : db(text, params)) as Query;
+
+    await expect(
+      knowledge.find(broken, "certificate", { embedder: down }),
+    ).rejects.toThrow("No database.");
+  });
+
+  test("still fails indexKnowledge", async () => {
+    await expect(knowledge.indexKnowledge(db, down)).rejects.toThrow(
+      "Voyage AI could not be reached.",
+    );
+  });
+});
+
 describe("grep", () => {
   test("returns matching lines with their heading, ignoring case", async () => {
     await expect(knowledge.grep("e-\\d{4}|LEAD")).resolves.toEqual([

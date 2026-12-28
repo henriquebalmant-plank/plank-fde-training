@@ -132,6 +132,60 @@ describe("database MCP server", () => {
     expect(result.text).toMatch(/No table named/);
   });
 
+  test("describe-table shows a file's size, not its bytes", async () => {
+    await query("delete from inbox");
+    await query(
+      "insert into inbox (name, media_type, bytes) values ($1, $2, $3)",
+      ["scan.pdf", "application/pdf", new Uint8Array(1000).fill(255)],
+    );
+    const client = await connect();
+
+    const result = await call(client, "describe-table", { table: "inbox" });
+
+    expect(result.isError).toBe(false);
+    expect(result.text).toContain("<1000 bytes>");
+    expect(result.text.length).toBeLessThan(5000);
+  });
+
+  // postgres.js returns bytea as a Buffer, which has its own toJSON.
+  test("query shows the size of a Buffer too", async () => {
+    const client = await connect(async () => [{ bytes: Buffer.alloc(1000) }]);
+
+    const result = json(
+      (await call(client, "query", { sql: "select bytes from inbox" })).text,
+    );
+
+    expect(result.rows).toEqual([{ bytes: "<1000 bytes>" }]);
+  });
+
+  test("query shortens a long value and says how long it was", async () => {
+    const client = await connect();
+
+    const result = json(
+      (await call(client, "query", { sql: "select repeat('x', 50000) as t" }))
+        .text,
+    );
+
+    const [{ t }] = result.rows as { t: string }[];
+    expect(t.length).toBeLessThan(2500);
+    expect(t).toContain("50000");
+  });
+
+  test("query leaves ordinary values whole", async () => {
+    // The longest details a request can have, so the limit itself isn't cut.
+    const details = "d".repeat(2000);
+    await query("update requests set details = $1", [details]);
+    const client = await connect();
+
+    const result = json(
+      (await call(client, "query", { sql: "select * from requests" })).text,
+    );
+
+    expect(result.rows).toEqual([
+      expect.objectContaining({ title: "New laptop", details }),
+    ]);
+  });
+
   test("the db://tables resource lists the tables", async () => {
     const client = await connect();
 

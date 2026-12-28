@@ -17,6 +17,8 @@ export const DIMENSIONS = 1024;
 /** Texts per request, far below the API's limits for sections this short. */
 const BATCH = 128;
 const TIMEOUT_MS = 30_000;
+/** Before the one retry. Short, because a chat may be waiting. */
+const RETRY_DELAY_MS = 1_000;
 
 const ResponseSchema = z.object({
   data: z.array(
@@ -34,30 +36,39 @@ export function voyage(
 ): Embedder | undefined {
   if (!key) return undefined;
 
-  async function embedBatch(
-    input: string[],
-    kind: "document" | "query",
-  ): Promise<number[][]> {
-    let response: Response;
+  async function post(body: string): Promise<Response> {
     try {
-      response = await fetch(URL, {
+      return await fetch(URL, {
         method: "POST",
         headers: {
           authorization: `Bearer ${key}`,
           "content-type": "application/json",
         },
-        body: JSON.stringify({
-          model: MODEL,
-          input,
-          input_type: kind,
-          output_dimension: DIMENSIONS,
-        }),
+        body,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
       // Not the original error: for a key that isn't a valid header value,
       // fetch puts the whole header, key included, in its message.
       throw new Error("Voyage AI could not be reached.");
+    }
+  }
+
+  async function embedBatch(
+    input: string[],
+    kind: "document" | "query",
+  ): Promise<number[][]> {
+    const body = JSON.stringify({
+      model: MODEL,
+      input,
+      input_type: kind,
+      output_dimension: DIMENSIONS,
+    });
+    let response = await post(body);
+    // A rate limit or a server error often passes; any other status won't.
+    if (response.status === 429 || response.status >= 500) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+      response = await post(body);
     }
     if (!response.ok) {
       throw new Error(`Voyage AI answered with status ${response.status}.`);

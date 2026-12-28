@@ -97,3 +97,24 @@ test("gives the confidence in the badge's title", () => {
   expect(html).toContain('title="Confidence 55%"');
   expect(html).not.toContain("98%");
 });
+
+test("reads the confidence out with the badge", () => {
+  const html = renderToStaticMarkup(
+    <DocumentFields
+      data={{ total: 12 }}
+      confidence={{ total: 0.55 }}
+      review={["total"]}
+    />,
+  );
+
+  expect(html).toMatch(/<span class="sr-only">[^<]*confidence 55%<\/span>/);
+});
+
+test("says only Check without a score", () => {
+  const html = renderToStaticMarkup(
+    <DocumentFields data={{ total: 12 }} confidence={{}} review={["total"]} />,
+  );
+
+  expect(html).toContain(">Check<");
+  expect(html).not.toContain("confidence");
+});

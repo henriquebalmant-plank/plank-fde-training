@@ -33,6 +33,11 @@ export function DocumentFields({
                 className="h-5.5 bg-chat-accent/10 font-semibold text-chat-accent"
               >
                 Check
+                {confidence[field] !== undefined && (
+                  <span className="sr-only">
+                    , confidence {percent(confidence[field])}
+                  </span>
+                )}
               </Badge>
             </dd>
           )}
@@ -77,7 +82,11 @@ function capitalize(text: string): string {
 function confidenceTitle(confidence?: number): string | undefined {
   return confidence === undefined
     ? undefined
-    : `Confidence ${Math.round(confidence * 100)}%`;
+    : `Confidence ${percent(confidence)}`;
+}
+
+function percent(confidence: number): string {
+  return `${Math.round(confidence * 100)}%`;
 }
 
 // Our own words for a choice, which are lowercase. Any other text is the

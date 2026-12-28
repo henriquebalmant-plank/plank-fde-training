@@ -37,13 +37,42 @@ const sizeInMegabytes = (bytes: number) =>
 const limitInMegabytes = (bytes: number) =>
   Math.floor((bytes / MEGABYTE) * 10) / 10;
 
+type ChosenFile = { name?: string; type?: string; size: number };
+
+/**
+ * Whether the file matches `accept`: a list of extensions (`.pdf`), types
+ * (`image/png`) and wildcards (`video/*`). The picker can be told to show all
+ * files, so it doesn't enforce this itself.
+ */
+function accepts(accept: string, { name = "", type = "" }: ChosenFile) {
+  return accept.split(",").some((entry) => {
+    const allowed = entry.trim().toLowerCase();
+    if (allowed.startsWith(".")) return name.toLowerCase().endsWith(allowed);
+    if (allowed.endsWith("/*")) {
+      return type.toLowerCase().startsWith(allowed.slice(0, -1));
+    }
+    return type.toLowerCase() === allowed;
+  });
+}
+
 /** Why the chosen files can't be sent, or nothing when they can. */
 export function refusal(
-  files: readonly { size: number }[],
-  { maxBytes, maxFiles }: Pick<FileUploadProps, "maxBytes" | "maxFiles">,
+  files: readonly ChosenFile[],
+  {
+    accept,
+    maxBytes,
+    maxFiles,
+  }: Partial<Pick<FileUploadProps, "accept" | "maxBytes" | "maxFiles">>,
 ): string | undefined {
   if (maxFiles !== undefined && files.length > maxFiles) {
     return `Those are ${files.length} files. Choose up to ${maxFiles}.`;
+  }
+  for (const file of files) {
+    const called = file.name ?? "That file";
+    if (file.size === 0) return `${called} is empty. Choose another file.`;
+    if (accept !== undefined && !accepts(accept, file)) {
+      return `${called} isn't a type of file you can upload here. Choose another file.`;
+    }
   }
   const bytes = files.reduce((total, file) => total + file.size, 0);
   if (maxBytes === undefined || bytes <= maxBytes) return undefined;
@@ -86,7 +115,7 @@ export function FileUpload({
           const files = Array.from(event.currentTarget.files ?? []);
           // Clearing the choice is also a change.
           if (files.length === 0) return;
-          const refused = refusal(files, { maxBytes, maxFiles });
+          const refused = refusal(files, { accept, maxBytes, maxFiles });
           if (refused) {
             setError(refused);
             // Choosing the same files again is then a change too.

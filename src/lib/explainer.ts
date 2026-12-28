@@ -27,7 +27,7 @@ import { runTool } from "./tools";
 
 // --- Explain ----------------------------------------------------------------
 
-/** The part of the SDK's `query` that explain() uses. */
+/** The part of the SDK's `query` that explain() and runClaude() use. */
 export type Run = (params: {
   prompt: string;
   options?: Options;
@@ -106,7 +106,9 @@ export async function explain(
     const { approved, reply } = verdict(finalText(message));
     on.text(reply);
     return {
-      approved,
+      // The orchestrator's word isn't enough: the trace has to show that the
+      // editor ran. What the editor answered is still taken on its word.
+      approved: approved && editorRanLast(trace),
       reply,
       trace,
       cost: message.total_cost_usd,
@@ -122,8 +124,8 @@ function withModel(model: string): Record<string, AgentDefinition> {
   );
 }
 
-/** The orchestrator's last message. Throws when the run failed. */
-function finalText(message: SDKResultMessage): string {
+/** The agent's last message. Throws when the run failed. */
+export function finalText(message: SDKResultMessage): string {
   if (message.subtype !== "success") {
     const reasons = message.errors.join("; ");
     throw new Error(
@@ -135,10 +137,30 @@ function finalText(message: SDKResultMessage): string {
   return message.result.trim();
 }
 
-/** Splits the verdict from the reply. Anything but APPROVED isn't approved. */
+/**
+ * Splits the verdict, plain or in bold, from the reply. Anything but APPROVED
+ * isn't approved.
+ */
 function verdict(text: string): { approved: boolean; reply: string } {
-  const reply = text.replace(/^(NOT )?APPROVED\b[:.]?\s*/, "");
-  return { approved: /^APPROVED\b/.test(text) && reply !== "", reply };
+  // \1 closes the bold only when the verdict opened it.
+  const match = /^(\*\*)?(NOT )?APPROVED\b[:.]?\1[:.]?\s*/.exec(text);
+  const reply = text.slice(match?.[0].length ?? 0);
+  return { approved: !!match && !match[2] && reply !== "", reply };
+}
+
+/**
+ * Whether the editor was asked, the writer wasn't asked again after it, and
+ * the editor answered. "asks" is traced before a call runs, so it alone would
+ * count a call that failed or was denied.
+ */
+function editorRanLast(trace: TraceStep[]): boolean {
+  const asked = trace.findLastIndex(
+    ({ action }) => action === "asks writer" || action === "asks editor",
+  );
+  return (
+    trace[asked]?.action === "asks editor" &&
+    trace.slice(asked).some(({ action }) => action === "hears back from editor")
+  );
 }
 
 // --- Knowledge --------------------------------------------------------------
@@ -163,7 +185,7 @@ export function knowledgeServer({ db, embedder }: CustomerKnowledge) {
 }
 
 /** One of our tools as an Agent SDK tool. A failure comes back as `isError`. */
-function serve(tool: Tool) {
+export function serve(tool: Tool) {
   return sdkTool(
     tool.name,
     tool.description,

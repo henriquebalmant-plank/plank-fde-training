@@ -96,13 +96,14 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 
 ## Technology
 
-| Need                      | Choice                                                       | Reason                                                              |
-| ------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Pages and API             | Next.js 16 on Vercel                                         | One codebase and one deploy                                         |
-| Storage and search        | Postgres with pgvector                                       | Rows, word search and vectors in one place                          |
-| Waits, retries, schedules | Inngest                                                      | A run survives a restart and waits days without a process           |
-| Model calls               | AI SDK; the terminal chat has its own loop in `providers.ts` | Streaming, structured output and two providers behind one interface |
-| Input and output checks   | Zod                                                          | One schema language for forms, API bodies and model output          |
+| Need                      | Choice                                                                                       | Reason                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Pages and API             | Next.js 16 on Vercel                                                                         | One codebase and one deploy                                                 |
+| Storage and search        | Postgres with pgvector                                                                       | Rows, word search and vectors in one place                                  |
+| Waits, retries, schedules | Inngest                                                                                      | A run survives a restart and waits days without a process                   |
+| Model calls               | AI SDK; the terminal chat has its own loop in `providers.ts`                                 | Streaming, structured output and two providers behind one interface         |
+| Agents                    | Our own loop for the analyst, the AI SDK's for chat, the Claude Agent SDK for `pnpm explain` | Limits on steps, dollars and time; [no framework did better](frameworks.md) |
+| Input and output checks   | Zod                                                                                          | One schema language for forms, API bodies and model output                  |
 
 ## Tradeoffs
 
@@ -110,6 +111,7 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 - **The small model first, except for dashboards and research**, because the evals show no gap that pays for 17 to 20 times the cost, at the price of trusting evals that are easy for both sizes. `pnpm routes` measures the models, and `pnpm eval` a prompt before it gets traffic.
 - **History in the browser over a transcript table**, because it needs no storage and no owner before sign-in exists, at the price of losing it with the browser and having nothing to audit.
 - **Inngest over work inside the request**, because a review can take days, at the price of one more service and of steps that can run twice. Each step has at most one insert, placed last, so only a failure right after it can write a duplicate.
+- **Our own loop for the analyst over a framework**, because it already has the limits we need and Inngest handles the waits, at the price of starting a killed agent run again. [The same agent on 3 frameworks](frameworks.md) has the numbers, and `pnpm frameworks` repeats them.
 - **An in-memory rate limit over a shared one**, because it needs no service, at the price of a separate count in each server process.
 
 ## Reliability
@@ -130,7 +132,7 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 | **Model provider**                                | One model down: the task's next model answers. All of Anthropic down: after 3 tries the chat says it can't reach its model and offers to try again; voice, message intake, dashboards and research fail, and workflow documents end as `failed`. The chat's summary and memory steps can be skipped | Another Anthropic model; **none** for the whole provider |
 | **Postgres**                                      | Requests, inbox, dashboards and admin data fail; `/api/health` answers 503. The chat goes on with the prompt in the code and no memories; `find` fails, but `ls`, `cat` and `grep` read the files                                                                                                   | **None** for stored data; the chat runs reduced          |
 | **Inngest**                                       | An inbox upload fails and its files are discarded. Waiting runs and schedules stop. The other two upload paths still work                                                                                                                                                                           | **None**                                                 |
-| Voyage AI                                         | Without a key, or without embeddings on every chunk, `find` matches words. With both, an outage makes `find` fail: it doesn't switch to words                                                                                                                                                       | Only when unset                                          |
+| Voyage AI                                         | Without a key, or without embeddings on every chunk, `find` matches words. In an outage it warns and matches words too. If the first index is built during one, `find` stays on words until `pnpm knowledge:index` runs                                                                             | Yes                                                      |
 | Browser for `browse_site`                         | One more try in a new browser, then the page's plain text                                                                                                                                                                                                                                           | Yes                                                      |
 | PostHog, which counts steps of the request funnel | The event is dropped after 2 s at most. Nothing the user does fails                                                                                                                                                                                                                                 | Not needed                                               |
 | Brave Search, a web page                          | The tool returns an error and the model goes on                                                                                                                                                                                                                                                     | The model adapts                                         |
@@ -147,6 +149,5 @@ Each was checked against the code. Only sign-in has a ticket.
 6. **Sign-in (WB-21):** anyone who can reach the app can open `/admin`, review documents and spend on the model key. The `visitor` cookie identifies a browser, not a person.
 7. **Corrections in review:** the workflow accepts corrected fields, but the inbox page only sends Approve or Reject.
 8. **Delivery of notices:** `notifications` is an outbox shown on `/admin/inbox`; nothing sends email or chat messages.
-9. **Word search when Voyage AI is down:** `find` could use its word mode instead of failing.
-10. **Retention:** processed files in `inbox` and rows in `traces` are never deleted.
-11. **Address guard on Investigate:** the button passes `browse_site` a browser that trusts its start address, which a model picks, so it can open a private address or a local file. The tool's own default allows public addresses only. It applies where Chrome is installed.
+9. **Retention:** processed files in `inbox` and rows in `traces` are never deleted.
+10. **Address guard on Investigate:** the button passes `browse_site` a browser that trusts its start address, which a model picks, so it can open a private address or a local file. The tool's own default allows public addresses only. It applies where Chrome is installed.
