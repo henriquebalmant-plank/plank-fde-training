@@ -18,6 +18,7 @@ vi.mock("next/server", async (importOriginal) => ({
 vi.mock("@/lib/db", { spy: true });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -47,5 +48,31 @@ describe("GET /api/health", () => {
       status: "error",
       database: "unreachable",
     });
+  });
+
+  test("answers 503 when the database doesn't answer in time", async () => {
+    vi.useFakeTimers();
+    vi.mocked(db.query).mockReturnValueOnce(new Promise(() => {}));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const pending = GET();
+    await vi.advanceTimersByTimeAsync(3000);
+    const response = await pending;
+
+    expect(response.status).toBe(503);
+    expect(HealthResponseSchema.parse(await response.json())).toMatchObject({
+      status: "error",
+      database: "unreachable",
+    });
+  });
+
+  test("leaves no timer behind when the database answers", async () => {
+    vi.useFakeTimers();
+    vi.mocked(db.query).mockResolvedValueOnce([]);
+
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
