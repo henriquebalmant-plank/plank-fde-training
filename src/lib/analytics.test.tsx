@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const { posthog, after, cookieStore, requestHeaders } = vi.hoisted(() => ({
@@ -106,6 +107,35 @@ describe("track", () => {
     expect(error).toHaveBeenCalledOnce();
     error.mockRestore();
   });
+
+  test("logs the status when PostHog refuses the event", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValue(new Response("{}", { status: 401 }));
+
+    await track("request_viewed", { requestId: "r-1" });
+    await expect(flushAfter()).resolves.toBeUndefined();
+
+    expect(error).toHaveBeenCalledOnce();
+    expect(error.mock.calls[0].join(" ")).toContain("HTTP 401");
+    error.mockRestore();
+  });
+
+  test("logs neither the key nor the event's properties", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    // A refusal that repeats what was sent, so logging its body would show.
+    fetchMock.mockImplementation(
+      async (_url, init) => new Response(String(init?.body), { status: 401 }),
+    );
+
+    await track("request_viewed", { requestId: "r-secret-1" });
+    await flushAfter();
+
+    expect(error).toHaveBeenCalledOnce();
+    const logged = error.mock.calls.flat().map(String).join(" ");
+    expect(logged).not.toContain("phc_test");
+    expect(logged).not.toContain("r-secret-1");
+    error.mockRestore();
+  });
 });
 
 test("logs instead of throwing when the visitor id cannot be read", async () => {
@@ -119,6 +149,23 @@ test("logs instead of throwing when the visitor id cannot be read", async () => 
   expect(after).not.toHaveBeenCalled();
   expect(error).toHaveBeenCalledOnce();
   error.mockRestore();
+});
+
+test("lets Next.js's own errors through", async () => {
+  // The real error notFound() throws, which unstable_rethrow recognises.
+  let thrown: unknown;
+  try {
+    notFound();
+  } catch (error) {
+    thrown = error;
+  }
+  cookieStore.get.mockImplementation(() => {
+    throw thrown;
+  });
+
+  await expect(track("request_viewed")).rejects.toBe(thrown);
+
+  expect(after).not.toHaveBeenCalled();
 });
 
 describe("Track", () => {
