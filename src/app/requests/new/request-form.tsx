@@ -40,6 +40,9 @@ export function RequestForm() {
   );
   const errors = state.errors ?? {};
   const values = state.values;
+  const errorCount = Object.values(errors).filter(
+    (list) => list?.length,
+  ).length;
 
   // Props that mark a field invalid and point at its error message.
   const invalid = (field: keyof typeof errors) =>
@@ -49,12 +52,23 @@ export function RequestForm() {
 
   return (
     <form action={formAction} className="mt-6 grid gap-6">
+      {/* Removed while submitting, so that it is inserted, and therefore
+          announced, again even when the count has not changed. */}
+      {!pending && errorCount > 0 && (
+        <p role="alert" className="text-sm text-destructive">
+          {errorCount === 1
+            ? "1 field needs fixing"
+            : `${errorCount} fields need fixing`}
+        </p>
+      )}
+
       <div className="grid gap-2">
         <Label htmlFor="title">Title</Label>
         <Input
           id="title"
           name="title"
           defaultValue={values?.title}
+          aria-required="true"
           {...invalid("title")}
         />
         <FieldError id="title-error" errors={errors.title} />
@@ -67,6 +81,7 @@ export function RequestForm() {
           name="details"
           rows={5}
           defaultValue={values?.details}
+          aria-required="true"
           {...invalid("details")}
         />
         <FieldError id="details-error" errors={errors.details} />
@@ -82,6 +97,7 @@ export function RequestForm() {
           name="team"
           className="w-full"
           defaultValue={values?.team ?? ""}
+          aria-required="true"
           {...invalid("team")}
         >
           <NativeSelectOption value="">Choose a team</NativeSelectOption>

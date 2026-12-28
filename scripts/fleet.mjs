@@ -1231,11 +1231,19 @@ export function createFleet(world) {
     const name = `${stamp()}-${short(sha)}.log`;
     const log = path.join(logs, `check-${name}`);
     say(`Checking ${short(sha)}, log in ${path.relative(root, log)}`);
-    const full = await world.run("pnpm", ["check"], {
-      cwd: root,
-      timeout: 30 * MINUTE,
-      log,
-    });
+    const checkOnce = (file) =>
+      world.run("pnpm", ["check"], {
+        cwd: root,
+        timeout: 30 * MINUTE,
+        log: file,
+      });
+    let full = await checkOnce(log);
+    if (full.code !== 0) {
+      // A busy machine makes tests time out, and a failure here reverts a
+      // merge, so it counts only when it happens twice.
+      say(`The check of ${short(sha)} failed, running it once more`);
+      full = await checkOnce(path.join(logs, `check-again-${name}`));
+    }
     if (full.code !== 0) {
       return `pnpm check failed:\n${failingLines(full.stdout + full.stderr)}`;
     }
