@@ -69,6 +69,8 @@ describe("readDocument", () => {
   const wanted: Expected = {
     kind: "email",
     fields: { from: "Ana", subject: "Late order" },
+    source: "golden",
+    smoke: false,
   };
 
   test("gives the kind, the fields right and the attempts", async () => {
@@ -131,6 +133,8 @@ test("documentScore is the share of the fields right, and 0 for a wrong kind", (
   const wanted: Expected = {
     kind: "email",
     fields: { from: "Ana", to: "Ben" },
+    source: "golden",
+    smoke: false,
   };
   const result: DocumentResult = {
     kind: "email",
