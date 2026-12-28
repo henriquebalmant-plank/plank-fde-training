@@ -4,20 +4,22 @@ Every model call names a task, and one table, `routes` in [routing.ts](../src/li
 
 ## The routes
 
-A route is a provider and a size, such as `anthropic/small`. The second route is the fallback of the first.
+A route is a provider and a size, such as `anthropic/small`. The second route is the fallback of the first; the judge has none.
 
-| Task      | First route       | Fallback          | Used for                             | Why                                                                                                                                                                           |
-| --------- | ----------------- | ----------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| chat      | `anthropic/small` | `anthropic/large` | Web chat replies                     | Measured. The scores are 0.95 and 0.96, closer than the judge can tell apart. Large costs 17 times as much per case.                                                          |
-| extract   | `anthropic/small` | `anthropic/large` | Documents, memories, supplier pages  | Measured. Both sizes read every field of the 18 documents right. Large costs 18 times as much per document.                                                                   |
-| triage    | `anthropic/small` | `anthropic/large` | Message intake, voice                | Measured. The scores are 0.96 and 0.98, one half point apart over 24 answers. Large costs 20 times as much per message.                                                       |
-| summarize | `anthropic/small` | `anthropic/large` | The older part of a long chat        | Not measured. It follows extraction, the nearest measured task: both keep the facts of a text. A failed summary is left out, so a mistake costs little.                       |
-| read      | `anthropic/small` | `anthropic/large` | Specialists, screenshots, recordings | Not measured. It follows extraction, which also reads images and PDFs. It makes the most calls per job, so its price counts most.                                             |
-| judge     | `anthropic/small` | `anthropic/large` | Scoring answers in the evals         | Not measured. It follows triage, the nearest measured task: both pick from a described scale. `ROUTES=judge=anthropic/large` runs a stricter check when two scores are close. |
-| generate  | `anthropic/large` | `anthropic/small` | Dashboards                           | Not measured, and no measured task is close. The course puts page layout on the large model. One dashboard cost $0.03 and took 9.4 s.                                         |
-| research  | `anthropic/large` | `anthropic/small` | The research analyst                 | Not measured, and no measured task is close. The course puts report writing on the large model. The analyst's $0.50 limit caps what one investigation spends on it.           |
+| Task      | First route       | Fallback          | Used for                             | Why                                                                                                                                                                                           |
+| --------- | ----------------- | ----------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| chat      | `anthropic/small` | `anthropic/large` | Web chat replies                     | Measured. The scores are 0.95 and 0.96, closer than the judge can tell apart. Large costs 17 times as much per case.                                                                          |
+| extract   | `anthropic/small` | `anthropic/large` | Documents, memories, supplier pages  | Measured. Both sizes read every field of the 18 documents right. Large costs 18 times as much per document.                                                                                   |
+| triage    | `anthropic/small` | `anthropic/large` | Message intake, voice                | Measured. The scores are 0.96 and 0.98, one half point apart over 24 answers. Large costs 20 times as much per message.                                                                       |
+| summarize | `anthropic/small` | `anthropic/large` | The older part of a long chat        | Not measured. It follows extraction, the nearest measured task: both keep the facts of a text. A failed summary is left out, so a mistake costs little.                                       |
+| read      | `anthropic/small` | `anthropic/large` | Specialists, screenshots, recordings | Not measured. It follows extraction, which also reads images and PDFs. It makes the most calls per job, so its price counts most.                                                             |
+| judge     | `anthropic/large` | None              | Scoring answers in the evals         | Not the model under test: the chat runs on small, and a model can be kind to its own work. For the same reason it has no fallback. It runs only in evals and `pnpm routes`, never in the app. |
+| generate  | `anthropic/large` | `anthropic/small` | Dashboards                           | Not measured, and no measured task is close. The course puts page layout on the large model. One dashboard cost $0.03 and took 9.4 s.                                                         |
+| research  | `anthropic/large` | `anthropic/small` | The research analyst                 | Not measured, and no measured task is close. The course puts report writing on the large model. The analyst's $0.50 limit caps what one investigation spends on it.                           |
 
-`ROUTES` replaces a task's first route and keeps the rest. Vercel should have `ROUTES=generate=anthropic/small,research=anthropic/small`: `/dashboards` and Investigate are open to anyone until sign-in exists (WB-21), and Sonnet costs 20 times Haiku per token.
+`ROUTES` replaces a task's first route and keeps the rest. `ROUTES=judge=anthropic/large` was the way to a stricter judge until 2026-12-28; it is now the default. To put the chat on `anthropic/large`, give the judge another model too.
+
+Vercel should have `ROUTES=generate=anthropic/small,research=anthropic/small`: `/dashboards` and Investigate are open to anyone until sign-in exists (WB-21), and Sonnet costs 20 times Haiku per token.
 
 Three programs choose their own model: the terminal chat, its `/research` chain and `pnpm explain`.
 
@@ -44,13 +46,13 @@ Three programs choose their own model: the terminal chat, its `/research` chain 
 - **p95** is the slowest call in 20, for one model call and not for a whole reply. Dollars are for the whole case, without the judge.
 - **The judge is noisy.** Over 24 chat answers a deviation of 0.10 gives a standard error of 0.02, so a gap of 0.01 says nothing.
 - **These sets are too easy to separate the sizes.** Extraction is at the maximum for both. The result shows that the small model is enough for these cases, not that the two are equal. Harder cases are the next step.
-- The small model also judged its own answers, and a model can be kind to its own work.
+- The small model also judged its own answers, and a model can be kind to its own work. Since 2026-12-28 the large model judges ([D16](../brain/architecture/decisions.md)), so a new run is not comparable with this table. `pnpm eval:calibrate` compares the judge with a person.
 
 ## What an OpenAI key would change
 
 OpenAI's rows were never measured, so no route uses it. Its code is tested offline only. With `OPENAI_API_KEY` set, `pnpm routes --provider openai` fills those rows. A route that scores as well could then take over a task, or stand third in its chain.
 
-That third place is the larger gain. Both routes of every task are on Anthropic today, so the fallback covers one model failing, not the whole provider.
+That third place is the larger gain. Every route is on Anthropic today, so the fallback covers one model failing, not the whole provider.
 
 ## The layer
 
