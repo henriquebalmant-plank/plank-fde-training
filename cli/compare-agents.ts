@@ -10,6 +10,10 @@
 // All get the same sections, limits and web tools, without web_search, so only
 // the delegation and the model differ.
 //
+// --designs "several,one small" runs only those. Run these two first: scores
+// stop at 1, so when 1 less the small agent's mean is under the detectable
+// change, the large agent, at many times the cost, can't win and needn't run.
+//
 // The decision rule, fixed on 2026-12-28, before the first run:
 // - The detectable change is detectable(sd, n) in src/lib/eval.ts, with the
 //   larger sd of the two designs compared.
@@ -31,6 +35,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 import { z } from "zod";
 
@@ -162,6 +167,8 @@ export type Options = {
   judge: ConcreteModel;
   cases: readonly Golden[];
   knowledge: KnowledgeOptions;
+  /** The names of the designs to run; all of them by default. */
+  only?: readonly string[];
   print(line: string): void;
 };
 
@@ -234,8 +241,8 @@ function decide(a: Summary, b: Summary): string {
 
 /** Runs every design on every case, and prints the tables. */
 export async function compare(options: Options): Promise<Outcome[]> {
-  const { db, large, small, cases, knowledge, print } = options;
-  const designs: Design[] = [
+  const { db, large, small, cases, knowledge, only, print } = options;
+  const all: Design[] = [
     {
       name: "several",
       run: (question, onSpend) =>
@@ -254,6 +261,14 @@ export async function compare(options: Options): Promise<Outcome[]> {
       run: (question, onSpend) => oneAgent(question, small, knowledge, onSpend),
     },
   ];
+
+  const unknown = only?.find((name) => !all.some((d) => d.name === name));
+  if (unknown !== undefined) {
+    throw new Error(
+      `No design is named "${unknown}": use ${all.map((d) => d.name).join(", ")}`,
+    );
+  }
+  const designs = all.filter(({ name }) => !only || only.includes(name));
 
   const spent = async () => {
     const [total] = await db<{ dollars: number }>(
@@ -383,6 +398,8 @@ async function main() {
   if (!process.env.DATABASE_URL?.startsWith("memory://")) {
     throw new Error("Set DATABASE_URL=memory:// for this comparison");
   }
+  const { values } = parseArgs({ options: { designs: { type: "string" } } });
+  const only = values.designs?.split(",").map((name) => name.trim());
   const own = settings(query);
   const examiner = firstRoute("judge", own);
   const large = modelOf("anthropic/large", own);
@@ -406,6 +423,7 @@ async function main() {
     judge: examiner.model,
     cases,
     knowledge: { db: query, embedder, sections: customerSections },
+    only,
     print: console.log,
   });
   await mkdir(".data", { recursive: true });
