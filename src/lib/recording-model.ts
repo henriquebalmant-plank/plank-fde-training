@@ -14,11 +14,12 @@ export function formatLength(seconds: number): string {
 /** One line of a timeline. `span` is missing when the line has no time. */
 export type TimelineEntry = { span?: string; text: string };
 
-// "0:00-0:15: Text" or "[1:00:05-1:00:20] Text", with any dash, and the list or
-// bold marks a model adds. The times are matched apart from the text, so that a
-// line with no text can't give up the end of its span to serve as one.
+// "0:00-0:15: Text", "[1:00:05-1:00:20] Text" or "[0:00] - [0:04] Text", with
+// any dash, and the list or bold marks a model adds. The times are matched apart
+// from the text, so that a line with no text can't give up the end of its span
+// to serve as one.
 const TIMES =
-  /^[-*\s]*\[?(\d+(?::\d{2}){1,2})(?:\s*(?:[-–—]|to)\s*(\d+(?::\d{2}){1,2}))?/;
+  /^[-*\s]*\[?(\d+(?::\d{2}){1,2})(?:\]?\s*(?:[-–—]|to)\s*\[?(\d+(?::\d{2}){1,2}))?/;
 const TEXT = /^[*\s]*\]?[*\s]*[:–—-]?[*\s]*(\S.*)$/;
 /** What is left of a span alone: its closing marks. */
 const MARKS_ONLY = /^[\]*:.–—\-\s]*$/;

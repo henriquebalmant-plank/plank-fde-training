@@ -49,8 +49,17 @@ describe("parseTimeline", () => {
     ]);
   });
 
+  test("reads a span with each time in brackets", () => {
+    expect(parseTimeline("[0:00] - [0:04]: A desk.")).toEqual([
+      { span: "0:00–0:04", text: "A desk." },
+    ]);
+  });
+
   test("keeps a span without text as it is", () => {
     expect(parseTimeline("0:00-0:02")).toEqual([{ text: "0:00-0:02" }]);
+    expect(parseTimeline("[0:00] - [0:04]")).toEqual([
+      { text: "[0:00] - [0:04]" },
+    ]);
   });
 
   test("keeps a line without a time", () => {
