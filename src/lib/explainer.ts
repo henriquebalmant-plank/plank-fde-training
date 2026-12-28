@@ -27,7 +27,7 @@ import { runTool } from "./tools";
 
 // --- Explain ----------------------------------------------------------------
 
-/** The part of the SDK's `query` that explain() and runClaude() use. */
+/** The part of the SDK's `query` that explain() uses. */
 export type Run = (params: {
   prompt: string;
   options?: Options;
@@ -124,8 +124,8 @@ function withModel(model: string): Record<string, AgentDefinition> {
   );
 }
 
-/** The agent's last message. Throws when the run failed. */
-export function finalText(message: SDKResultMessage): string {
+/** The orchestrator's last message. Throws when the run failed. */
+function finalText(message: SDKResultMessage): string {
   if (message.subtype !== "success") {
     const reasons = message.errors.join("; ");
     throw new Error(
@@ -185,7 +185,7 @@ export function knowledgeServer({ db, embedder }: CustomerKnowledge) {
 }
 
 /** One of our tools as an Agent SDK tool. A failure comes back as `isError`. */
-export function serve(tool: Tool) {
+function serve(tool: Tool) {
   return sdkTool(
     tool.name,
     tool.description,
