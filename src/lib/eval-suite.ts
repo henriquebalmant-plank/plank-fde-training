@@ -58,6 +58,28 @@ export type Case = {
   run(): Promise<Verdict>;
 };
 
+/** One line of content/eval/scoreboard.jsonl: a task's recorded run. */
+export const Run = z.strictObject({
+  /** An ISO date and time. */
+  at: z.iso.datetime(),
+  /** The commit that was measured: its prompt, code, documents and cases. */
+  commit: z.string().min(1),
+  task: z.enum(EVAL_TASKS),
+  route: z.string().min(1),
+  /** Whether it ran only the smoke set. */
+  smoke: z.boolean(),
+  cases: z.number().int().positive(),
+  /** Runs per case. */
+  runs: z.number().int().positive(),
+  mean: z.number().min(0).max(1),
+  deviation: z.number().min(0),
+  /** The ids of the cases that code alone scored 0. */
+  hardFailures: z.array(z.string()),
+  /** The judge included. */
+  dollars: z.number().min(0),
+});
+export type Run = z.infer<typeof Run>;
+
 const readCases = async (file: string): Promise<unknown> =>
   JSON.parse(
     await readFile(path.join(process.cwd(), "content", "eval", file), "utf8"),
