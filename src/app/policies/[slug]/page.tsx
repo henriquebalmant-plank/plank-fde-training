@@ -9,6 +9,13 @@ import { TEAM_LABELS } from "@/lib/request-model";
 
 type Props = { params: Promise<{ slug: string }> };
 
+// UTC because `updated` is a day, which a zone west of UTC would show as the
+// day before.
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
 // Every policy file becomes a page at build time.
 export async function generateStaticParams() {
   const policies = await listPolicies();
@@ -38,7 +45,10 @@ export default async function PolicyPage({ params }: Props) {
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <Badge variant="secondary">{TEAM_LABELS[policy.owner]}</Badge>
         <span>
-          Updated <time dateTime={policy.updated}>{policy.updated}</time>
+          Updated{" "}
+          <time dateTime={policy.updated}>
+            {dateFormat.format(new Date(policy.updated))}
+          </time>
         </span>
       </div>
       <p className="mt-4 text-muted-foreground">{policy.summary}</p>
