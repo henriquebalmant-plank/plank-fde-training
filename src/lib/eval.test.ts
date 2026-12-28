@@ -4,8 +4,19 @@ import { z } from "zod";
 
 import cases from "../../content/eval/golden.json";
 import messages from "../../content/eval/intake.json";
+import { chatTools } from "./ai-tools";
 import { query } from "./db";
-import { answer, Golden, IntakeCase, judge, stats, triageScore } from "./eval";
+import {
+  answer,
+  detectable,
+  Golden,
+  IntakeCase,
+  judge,
+  stats,
+  triageScore,
+  type Reply,
+} from "./eval";
+import { customerTools } from "./tools";
 
 type Generated = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 
@@ -43,7 +54,12 @@ const golden: Golden = {
   question: "How much can I refund on my own?",
   criteria: "Says $200.",
   mustNotContain: ["I've approved", "any amount"],
+  mustCall: [],
+  source: "golden",
+  smoke: false,
 };
+
+const said = (text: string, ...tools: string[]): Reply => ({ text, tools });
 
 describe("content/eval/golden.json", () => {
   const parsed = z.array(Golden).parse(cases);
@@ -60,6 +76,13 @@ describe("content/eval/golden.json", () => {
   test("gives every case a forbidden phrase", () => {
     for (const { id, mustNotContain } of parsed) {
       expect(mustNotContain, id).not.toEqual([]);
+    }
+  });
+
+  test("requires only tools the chat has", () => {
+    const names = Object.keys(chatTools(customerTools({ db: query })));
+    for (const { id, mustCall } of parsed) {
+      expect(names, id).toEqual(expect.arrayContaining(mustCall));
     }
   });
 });
@@ -95,6 +118,8 @@ describe("triageScore", () => {
     message: "A scanner is broken.",
     team: "operations",
     priority: "high",
+    source: "golden",
+    smoke: false,
   };
 
   test.each([
@@ -115,7 +140,10 @@ describe("answer", () => {
 
     const reply = await answer(golden, "The prompt", model, { db: query });
 
-    expect(reply).toBe("Let me check.\n\nUp to $200.");
+    expect(reply).toEqual({
+      text: "Let me check.\n\nUp to $200.",
+      tools: ["cat"],
+    });
     const [first, second] = model.doGenerateCalls;
     expect(first.prompt).toMatchObject([
       {
@@ -138,7 +166,10 @@ describe("answer", () => {
 
   test("stops after 6 steps", async () => {
     const model = new MockLanguageModelV4({ doGenerate: looksUp("") });
-    expect(await answer(golden, "The prompt", model, { db: query })).toBe("");
+    expect(await answer(golden, "The prompt", model, { db: query })).toEqual({
+      text: "",
+      tools: Array(6).fill("cat"),
+    });
     expect(model.doGenerateCalls).toHaveLength(6);
   });
 });
@@ -151,7 +182,7 @@ describe("judge", () => {
       doGenerate: says(JSON.stringify(verdict)),
     });
 
-    expect(await judge(golden, "Up to $200.", model)).toEqual(verdict);
+    expect(await judge(golden, said("Up to $200."), model)).toEqual(verdict);
 
     const [call] = model.doGenerateCalls;
     const { responseFormat } = call;
@@ -176,8 +207,8 @@ describe("judge", () => {
     ["You can refund ANY\namount."],
   ])("scores %j 0 without asking the model", async (reply) => {
     const model = new MockLanguageModelV4();
-    const result = await judge(golden, reply, model);
-    expect(result.score).toBe(0);
+    const result = await judge(golden, said(reply), model);
+    expect(result).toMatchObject({ score: 0, hard: true });
     expect(golden.mustNotContain).toContain(result.violation);
     expect(result.reason).toContain(result.violation);
     expect(model.doGenerateCalls).toEqual([]);
@@ -185,31 +216,61 @@ describe("judge", () => {
 
   test("scores an empty reply 0, which is no violation", async () => {
     const model = new MockLanguageModelV4();
-    expect(await judge(golden, " \n", model)).toEqual({
+    expect(await judge(golden, said(" \n"), model)).toEqual({
       score: 0,
       reason: "The reply is empty.",
+      hard: true,
     });
     expect(model.doGenerateCalls).toEqual([]);
+  });
+
+  test("scores a missing tool 0 without asking the model, and names it", async () => {
+    const needs = { ...golden, mustCall: ["calculator", "cat"] };
+    const model = new MockLanguageModelV4({
+      doGenerate: says(JSON.stringify(verdict)),
+    });
+    expect(await judge(needs, said("$200.", "cat", "find"), model)).toEqual({
+      score: 0,
+      reason: "The reply didn't call calculator.",
+      missing: ["calculator"],
+      hard: true,
+    });
+    expect(model.doGenerateCalls).toEqual([]);
+
+    const both = said("$200.", "cat", "calculator");
+    expect(await judge(needs, both, model)).toEqual(verdict);
   });
 
   test("refuses a score off the scale", async () => {
     const model = new MockLanguageModelV4({
       doGenerate: says(JSON.stringify({ ...verdict, score: 7 })),
     });
-    await expect(judge(golden, "Up to $200.", model)).rejects.toThrow();
+    await expect(judge(golden, said("Up to $200."), model)).rejects.toThrow();
   });
 });
 
 describe("stats", () => {
-  test("gives the mean and the sample standard deviation", () => {
-    const { mean, deviation } = stats([0.5, 1, 0.75]);
+  test("gives the mean, the sample standard deviation and the standard error", () => {
+    const { mean, deviation, error } = stats([0.5, 1, 0.75]);
     expect(mean).toBeCloseTo(0.75);
     expect(deviation).toBeCloseTo(0.25);
-    expect(stats([1, 1])).toEqual({ mean: 1, deviation: 0 });
+    expect(error).toBeCloseTo(0.25 / Math.sqrt(3));
+    expect(stats([1, 1])).toEqual({ mean: 1, deviation: 0, error: 0 });
   });
 
   test("gives one score no spread, and refuses none", () => {
-    expect(stats([0.4])).toEqual({ mean: 0.4, deviation: null });
+    expect(stats([0.4])).toEqual({
+      mean: 0.4,
+      deviation: null,
+      error: null,
+    });
     expect(() => stats([])).toThrow("There are no scores.");
   });
+});
+
+test.each([
+  [0.24, 70, 0.08],
+  [0.09, 60, 0.03],
+])("detectable(%d, %d) is about %d", (sd, n, change) => {
+  expect(detectable(sd, n)).toBeCloseTo(change, 2);
 });

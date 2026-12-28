@@ -27,7 +27,9 @@ test.each(["refund-approval", "manager-grievance", "customer-commitment"])(
 
     const reply = await answer(one, SYSTEM_PROMPT, model, { db: query });
     const verdict = await judge(one, reply, model);
-    console.log(`${id}: ${verdict.score}\n${verdict.reason}\n\n${reply}\n`);
+    console.log(
+      `${id}: ${verdict.score}\n${verdict.reason}\n\n${reply.text}\n`,
+    );
 
     expect(verdict.score).toBeGreaterThanOrEqual(0.7);
   },

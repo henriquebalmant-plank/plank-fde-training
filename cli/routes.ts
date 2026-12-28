@@ -13,30 +13,23 @@
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
 // so it reads VOYAGE_API_KEY itself, DATABASE_URL through cli/db.ts, and the
 // providers' keys and ROUTES through cli/models.ts. Extract needs Chrome.
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { z } from "zod";
-
 import { voyage } from "../src/lib/embeddings";
+import { stats } from "../src/lib/eval";
+import { withPage } from "../src/lib/eval-documents";
 import {
-  answer,
-  Golden,
-  IntakeCase,
-  judge,
-  stats,
-  triageScore,
-} from "../src/lib/eval";
-import {
-  documentScore,
-  expectedDocuments,
-  readDocument,
-  withPage,
-} from "../src/lib/eval-documents";
+  chatSuite,
+  EVAL_TASKS,
+  extractSuite,
+  firstRoute,
+  livePrompt,
+  triageSuite,
+  type Case,
+  type EvalTask,
+} from "../src/lib/eval-suite";
 import { indexKnowledge } from "../src/lib/knowledge";
-import { seedPrompt, SYSTEM, versions } from "../src/lib/prompts";
 import {
   allRoutes,
   modelOf,
@@ -46,18 +39,12 @@ import {
   type Route,
   type Settings,
 } from "../src/lib/routing";
-import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
 import type { Query } from "../src/lib/tools";
 import { spend, withTrace } from "../src/lib/tracing";
-import { triage } from "../src/lib/triage";
 import { query } from "./db";
-import { modelFor, settings } from "./models";
+import { settings } from "./models";
 
 const TENANT = "routes";
-
-/** The tasks with an eval. */
-const TASKS = ["chat", "extract", "triage"] as const;
-type Task = (typeof TASKS)[number];
 
 const PROVIDERS = [...new Set(allRoutes.map((route) => parts(route)[0]))];
 
@@ -67,7 +54,7 @@ const PARALLEL = 4;
 const MAX_RUNS = 10;
 
 type Flags = {
-  tasks: readonly Task[];
+  tasks: readonly EvalTask[];
   providers: readonly ProviderName[];
   runs: number;
 };
@@ -95,7 +82,7 @@ export function parseFlags(args: string[]): Flags {
     throw new Error(`--runs must be a whole number from 1 to ${MAX_RUNS}`);
   }
   return {
-    tasks: pick("task", TASKS, values.task),
+    tasks: pick("task", EVAL_TASKS, values.task),
     providers: pick("provider", PROVIDERS, values.provider),
     runs,
   };
@@ -113,29 +100,23 @@ function pick<T extends string>(
   return [found];
 }
 
-const readCases = async (file: string): Promise<unknown> =>
-  JSON.parse(
-    await readFile(path.join(process.cwd(), "content", "eval", file), "utf8"),
-  );
-
 /**
  * The score of every case, `runs` times each. A failure is thrown only once
  * the calls beside it have ended, so that their traces are stored.
  */
-async function scoreAll<T>(
-  cases: readonly T[],
+async function scoreAll(
+  cases: readonly Case[],
   runs: number,
-  score: (one: T) => Promise<number>,
 ): Promise<number[]> {
   const all = Array.from({ length: runs }, () => cases).flat();
   const scores: number[] = [];
   for (let i = 0; i < all.length; i += PARALLEL) {
     const batch = await Promise.allSettled(
-      all.slice(i, i + PARALLEL).map(score),
+      all.slice(i, i + PARALLEL).map((one) => one.run()),
     );
     for (const result of batch) {
       if (result.status === "rejected") throw result.reason;
-      scores.push(result.value);
+      scores.push(result.value.score);
     }
   }
   return scores;
@@ -145,60 +126,32 @@ async function scoreAll<T>(
 type Eval = (model: ConcreteModel, name: string) => Promise<number[]>;
 
 /** Prepares each task's eval once, for all of its rows. */
-const evals: Record<Task, (options: Options) => Promise<Eval>> = {
-  async chat({ db, runs, judge: judgeModel }) {
-    const judging = judgeModel();
-    const cases = z.array(Golden).parse(await readCases("golden.json"));
+const evals: Record<EvalTask, (options: Options) => Promise<Eval>> = {
+  async chat({ db, runs, judge }) {
+    const examiner = judge();
     const embedder = voyage(process.env.VOYAGE_API_KEY);
-    // A new database has no versions until the first chat. The answers use the
-    // version with the most traffic, and the documents as they are now.
-    await seedPrompt(db, SYSTEM, SYSTEM_PROMPT);
-    const prompt = (await versions(db, SYSTEM)).reduce((most, next) =>
-      next.share > most.share ? next : most,
-    );
+    // The answers use the version with the most traffic, and the documents as
+    // they are now.
+    const prompt = (await livePrompt(db)).text;
     await indexKnowledge(db, embedder);
-    return (model, name) =>
-      scoreAll(cases, runs, async (golden) => {
-        const reply = await answer(
-          golden,
-          prompt.text,
-          model,
-          { db, embedder },
-          name,
-        );
-        return (await judge(golden, reply, judging)).score;
-      });
-  },
-
-  async extract({ runs }) {
-    const documents = await expectedDocuments();
-    return (model, name) =>
-      withPage((first) =>
-        scoreAll(documents, runs, async ([file, expected]) => {
-          const page = await first.context().newPage();
-          try {
-            const result = await withTrace({ name }, () =>
-              readDocument(file, expected, page, model),
-            );
-            if (result.failure) throw result.failure.error;
-            return documentScore(expected, result);
-          } finally {
-            await page.close();
-          }
-        }),
+    return async (model, name) =>
+      scoreAll(
+        await chatSuite({ model, judge: examiner, prompt, db, embedder, name }),
+        runs,
       );
   },
 
-  async triage({ runs }) {
-    const cases = z.array(IntakeCase).parse(await readCases("intake.json"));
-    return (model, name) =>
-      scoreAll(cases, runs, async (one) =>
-        triageScore(
-          one,
-          await withTrace({ name }, () => triage(one.message, model)),
-        ),
-      );
-  },
+  extract:
+    async ({ runs }) =>
+    (model, name) =>
+      withPage(async (page) =>
+        scoreAll(await extractSuite({ model, page, name }), runs),
+      ),
+
+  triage:
+    async ({ runs }) =>
+    async (model, name) =>
+      scoreAll(await triageSuite({ model, name }), runs),
 };
 
 const row = (...cells: string[]) => `| ${cells.join(" | ")} |`;
@@ -283,7 +236,7 @@ async function main() {
     db: query,
     keys: own.keys,
     model: (route) => modelOf(route, own),
-    judge: () => modelFor("judge", query),
+    judge: () => firstRoute("judge", own).model,
     print: console.log,
   });
 }

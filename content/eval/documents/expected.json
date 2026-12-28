@@ -27,7 +27,9 @@
       "subtotal": 1433.12,
       "tax": 118.23,
       "total": 1551.35
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "invoice-2.html": {
     "kind": "invoice",
@@ -52,7 +54,9 @@
       "subtotal": 1495,
       "tax": 299,
       "total": 1794
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "invoice-3.html": {
     "kind": "invoice",
@@ -82,7 +86,9 @@
       "subtotal": 930.8,
       "tax": 195.47,
       "total": 1126.27
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "invoice-4.html": {
     "kind": "invoice",
@@ -106,7 +112,9 @@
       "subtotal": 466.8,
       "tax": 28.01,
       "total": 494.81
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "invoice-5.html": {
     "kind": "invoice",
@@ -136,7 +144,9 @@
       "subtotal": 964,
       "tax": 183.16,
       "total": 1147.16
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "email-1.txt": {
     "kind": "email",
@@ -145,7 +155,9 @@
       "subject": "Damaged delivery, order 58213",
       "intent": "complaint",
       "urgency": "high"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "email-2.txt": {
     "kind": "email",
@@ -154,7 +166,9 @@
       "subject": "FYI: car park resurfacing this weekend",
       "intent": "information",
       "urgency": "low"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "email-3.txt": {
     "kind": "email",
@@ -163,14 +177,18 @@
       "subject": "Question about bulk pricing",
       "intent": "question",
       "urgency": "low"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "email-4.txt": {
     "kind": "email",
     "fields": {
       "subject": "Reminder: invoice QS-3307 is past due",
       "intent": "reminder"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "email-5.txt": {
     "kind": "email",
@@ -178,7 +196,9 @@
       "from": "Marcus Oyelaran",
       "subject": "Annual leave request, 8 to 12 February",
       "intent": "request"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "job-1.html": {
     "kind": "job",
@@ -193,7 +213,9 @@
         "period": "hour"
       },
       "workplace": "on-site"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "job-2.html": {
     "kind": "job",
@@ -208,7 +230,9 @@
         "period": "year"
       },
       "workplace": "remote"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "job-3.html": {
     "kind": "job",
@@ -223,7 +247,9 @@
         "period": "year"
       },
       "workplace": "hybrid"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "job-4.html": {
     "kind": "job",
@@ -238,7 +264,9 @@
         "period": "hour"
       },
       "workplace": "remote"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "job-5.html": {
     "kind": "job",
@@ -253,14 +281,18 @@
         "period": "year"
       },
       "workplace": "on-site"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "letter-1.html": {
     "kind": "letter",
     "fields": {
       "date": "2026-11-09",
       "subject": "Renewal of your lease for Suite 300"
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "letter-2.html": {
     "kind": "letter",
@@ -276,7 +308,9 @@
           "value": "BH-556-0183"
         }
       ]
-    }
+    },
+    "source": "golden",
+    "smoke": false
   },
   "letter-3.html": {
     "kind": "letter",
@@ -299,6 +333,8 @@
           "value": "V-027"
         }
       ]
-    }
+    },
+    "source": "golden",
+    "smoke": false
   }
 }

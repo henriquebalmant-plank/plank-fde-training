@@ -1,0 +1,208 @@
+// The eval's three suites in one shape: a Case is run and gives a Verdict,
+// whether a judge, the expected fields or the right team decides the score.
+// `pnpm eval` runs them on the route each task uses now, and `pnpm routes` on
+// every route.
+// Loaded by terminal scripts as plain Node, so it imports neither `server-only`
+// nor `@/lib/config`; the models come in as parameters.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+import { NoObjectGeneratedError, type LanguageModel } from "ai";
+import type { Page } from "playwright-core";
+import { z } from "zod";
+
+import {
+  answer,
+  Golden,
+  IntakeCase,
+  judge,
+  triageScore,
+  type AnswerOptions,
+  type Verdict,
+} from "./eval";
+import {
+  documentScore,
+  expectedDocuments,
+  readDocument,
+  type DocumentResult,
+  type Expected,
+} from "./eval-documents";
+import { seedPrompt, SYSTEM, versions } from "./prompts";
+import {
+  modelOf,
+  parts,
+  routesFor,
+  type ConcreteModel,
+  type Route,
+  type Settings,
+  type Task,
+} from "./routing";
+import { SYSTEM_PROMPT } from "./system-prompt";
+import type { Query } from "./tools";
+import { withTrace } from "./tracing";
+import { triage } from "./triage";
+
+/** The tasks with a suite. */
+export const EVAL_TASKS = ["chat", "extract", "triage"] as const;
+export type EvalTask = (typeof EVAL_TASKS)[number];
+
+export type Case = {
+  id: string;
+  /** What `--only` can pick: a chat's kind, a document's kind or a team. */
+  kind: string;
+  smoke: boolean;
+  /**
+   * Scores it once. It throws when the run couldn't finish, as in an outage: a
+   * run like that has no score.
+   */
+  run(): Promise<Verdict>;
+};
+
+const readCases = async (file: string): Promise<unknown> =>
+  JSON.parse(
+    await readFile(path.join(process.cwd(), "content", "eval", file), "utf8"),
+  );
+
+/** The live version of the chat's prompt with the most traffic. */
+export async function livePrompt(db: Query) {
+  // A new database has no versions until the first chat.
+  await seedPrompt(db, SYSTEM, SYSTEM_PROMPT);
+  return (await versions(db, SYSTEM)).reduce((most, next) =>
+    next.share > most.share ? next : most,
+  );
+}
+
+/**
+ * The task's first route and its model. An eval measures one model: with the
+ * fallbacks behind it, a score could mix two.
+ */
+export function firstRoute(
+  task: Task,
+  settings: Settings,
+): { route: Route; model: ConcreteModel } {
+  const [route] = routesFor(task, settings.overrides);
+  const [provider] = parts(route);
+  if (!settings.keys[provider]) {
+    throw new Error(`Add ${provider.toUpperCase()}_API_KEY to .env.local.`);
+  }
+  return { route, model: modelOf(route, settings) };
+}
+
+/**
+ * The golden questions, answered with this system prompt and scored by the
+ * judge. The answers' calls are traced under `name`, the judge's under "judge".
+ * Index the knowledge base in `db` first: the answers search it.
+ */
+export async function chatSuite({
+  model,
+  judge: examiner,
+  prompt,
+  name,
+  ...options
+}: AnswerOptions & {
+  model: LanguageModel;
+  judge: LanguageModel;
+  prompt: string;
+  name?: string;
+}): Promise<Case[]> {
+  const cases = z.array(Golden).parse(await readCases("golden.json"));
+  return cases.map((golden) => ({
+    id: golden.id,
+    kind: golden.kind,
+    smoke: golden.smoke,
+    run: async () =>
+      judge(
+        golden,
+        await answer(golden, prompt, model, options, name),
+        examiner,
+      ),
+  }));
+}
+
+/**
+ * The sample documents, each scored by its share of right fields. A case's id
+ * is its file name. The page comes from withPage(), which must stay open while
+ * the cases run; each opens a page of its own beside it.
+ */
+export async function extractSuite({
+  model,
+  page: first,
+  name = "extract",
+}: {
+  model: LanguageModel;
+  page: Page;
+  name?: string;
+}): Promise<Case[]> {
+  return (await expectedDocuments()).map(([file, expected]) => ({
+    id: file,
+    kind: expected.kind,
+    smoke: expected.smoke,
+    run: async () => {
+      const page = await first.context().newPage();
+      try {
+        return documentVerdict(
+          expected,
+          await withTrace({ name }, () =>
+            readDocument(file, expected, page, model),
+          ),
+        );
+      } finally {
+        await page.close();
+      }
+    },
+  }));
+}
+
+/**
+ * The verdict on a document. A wrong kind, or a record that still doesn't fit
+ * its schema after the retries, is a hard failure. Any other error is thrown.
+ */
+export function documentVerdict(
+  expected: Expected,
+  result: DocumentResult,
+): Verdict {
+  const { failure, misses } = result;
+  if (failure && !NoObjectGeneratedError.isInstance(failure.error)) {
+    throw failure.error;
+  }
+  const reason = misses.join("; ") || "Every field is right.";
+  if (failure) {
+    return {
+      score: 0,
+      reason: `The record doesn't fit its schema: ${reason}`,
+      hard: true,
+    };
+  }
+  const score = documentScore(expected, result);
+  return result.kind === expected.kind
+    ? { score, reason }
+    : { score, reason, hard: true };
+}
+
+/** The messages, each scored by its team and its priority. */
+export async function triageSuite({
+  model,
+  name = "triage",
+}: {
+  model: LanguageModel;
+  name?: string;
+}): Promise<Case[]> {
+  const cases = z.array(IntakeCase).parse(await readCases("intake.json"));
+  return cases.map((one) => ({
+    id: one.id,
+    kind: one.team,
+    smoke: one.smoke,
+    run: async () => {
+      const actual = await withTrace({ name }, () =>
+        triage(one.message, model),
+      );
+      const misses = (["team", "priority"] as const)
+        .filter((key) => actual[key] !== one[key])
+        .map((key) => `${key}: expected ${one[key]}, got ${actual[key]}`);
+      return {
+        score: triageScore(one, actual),
+        reason: misses.join("; ") || "The team and the priority are right.",
+      };
+    },
+  }));
+}
