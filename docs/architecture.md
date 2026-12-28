@@ -96,13 +96,14 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 
 ## Technology
 
-| Need                      | Choice                                                       | Reason                                                              |
-| ------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Pages and API             | Next.js 16 on Vercel                                         | One codebase and one deploy                                         |
-| Storage and search        | Postgres with pgvector                                       | Rows, word search and vectors in one place                          |
-| Waits, retries, schedules | Inngest                                                      | A run survives a restart and waits days without a process           |
-| Model calls               | AI SDK; the terminal chat has its own loop in `providers.ts` | Streaming, structured output and two providers behind one interface |
-| Input and output checks   | Zod                                                          | One schema language for forms, API bodies and model output          |
+| Need                      | Choice                                                                                       | Reason                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Pages and API             | Next.js 16 on Vercel                                                                         | One codebase and one deploy                                                 |
+| Storage and search        | Postgres with pgvector                                                                       | Rows, word search and vectors in one place                                  |
+| Waits, retries, schedules | Inngest                                                                                      | A run survives a restart and waits days without a process                   |
+| Model calls               | AI SDK; the terminal chat has its own loop in `providers.ts`                                 | Streaming, structured output and two providers behind one interface         |
+| Agents                    | Our own loop for the analyst, the AI SDK's for chat, the Claude Agent SDK for `pnpm explain` | Limits on steps, dollars and time; [no framework did better](frameworks.md) |
+| Input and output checks   | Zod                                                                                          | One schema language for forms, API bodies and model output                  |
 
 ## Tradeoffs
 
@@ -110,6 +111,7 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 - **The small model first, except for dashboards and research**, because the evals show no gap that pays for 17 to 20 times the cost, at the price of trusting evals that are easy for both sizes. `pnpm routes` measures the models, and `pnpm eval` a prompt before it gets traffic.
 - **History in the browser over a transcript table**, because it needs no storage and no owner before sign-in exists, at the price of losing it with the browser and having nothing to audit.
 - **Inngest over work inside the request**, because a review can take days, at the price of one more service and of steps that can run twice. Each step has at most one insert, placed last, so only a failure right after it can write a duplicate.
+- **Our own loop for the analyst over a framework**, because it already has the limits we need and Inngest handles the waits, at the price of starting a killed agent run again. [The same agent on 3 frameworks](frameworks.md) has the numbers, and `pnpm frameworks` repeats them.
 - **An in-memory rate limit over a shared one**, because it needs no service, at the price of a separate count in each server process.
 
 ## Reliability

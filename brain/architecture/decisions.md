@@ -106,6 +106,14 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 - **Cost:** Three configuration files to change together, in formats that move between versions.
 - **To reverse:** Deleting `.codex/`, `.opencode/`, `opencode.jsonc` and the test. Cheap.
 
+## D14: No agent framework in the product
+
+- **Date:** 2026-12-28 (Day 23)
+- **Decided:** The research analyst keeps our own loop in [agent.ts](../../src/lib/agent.ts), and the web chat keeps the AI SDK's. The Claude Agent SDK stays in `pnpm explain`. LangGraph.js is the first choice for an agent that must resume in the middle of a run.
+- **Why:** WorkBot already has what a framework would add: limits on steps, dollars and time in the loop, and waits for a person in Inngest. [The same agent on 3 frameworks](../../docs/frameworks.md) showed no gain worth a dependency: 1.5 s and $0.0006 per run between them at most, with equally correct reports.
+- **Cost:** We maintain the analyst's loop ourselves, and a killed agent run starts again from the beginning.
+- **To reverse:** Moving one agent at a time to the version in `src/lib/frameworks/`, which uses the same tool format. Moderate: tracing and the dollar limit have to be rebuilt there.
+
 ## D15: One routing table per task
 
 - **Date:** 2026-12-23 (Day 24)
