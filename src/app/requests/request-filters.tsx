@@ -1,3 +1,4 @@
+import { useId } from "react";
 import Link from "next/link";
 
 import {
@@ -59,9 +60,17 @@ export function RequestFilters({ filter }: { filter: RequestFilter }) {
 }
 
 function FilterRow({ label, options }: { label: string; options: Option[] }) {
+  const labelId = useId();
+
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <span className="font-medium">{label}:</span>
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className="flex flex-wrap items-baseline gap-x-2 gap-y-1"
+    >
+      <span id={labelId} className="font-medium">
+        {label}:
+      </span>
       {options.map((option, i) => (
         <span key={option.label} className="flex items-baseline gap-x-2">
           {i > 0 && (
@@ -71,7 +80,7 @@ function FilterRow({ label, options }: { label: string; options: Option[] }) {
           )}
           <Link
             href={requestsHref(option.filter)}
-            aria-current={option.active ? "page" : undefined}
+            aria-current={option.active ? "true" : undefined}
             className={cn(
               "rounded-sm underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
               option.active
