@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { notFound } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -131,7 +132,8 @@ describe("track", () => {
     await flushAfter();
 
     expect(error).toHaveBeenCalledOnce();
-    const logged = error.mock.calls.flat().map(String).join(" ");
+    // inspect() reads inside objects, which String() shows as [object Object].
+    const logged = inspect(error.mock.calls, { depth: null });
     expect(logged).not.toContain("phc_test");
     expect(logged).not.toContain("r-secret-1");
     error.mockRestore();
