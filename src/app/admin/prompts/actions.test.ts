@@ -1,3 +1,5 @@
+import { inspect } from "node:util";
+
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
@@ -193,13 +195,20 @@ describe("createVersion", () => {
   test("doesn't log the prompt's text when saving fails", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const text = "Never quote the salary bands.";
-
-    await withoutPrompts(() =>
-      createVersion({}, form({ note: "Adds a rule.", text })),
+    // Only the insert of version 3 fails, so the database's error is about a
+    // query that holds the text. A renamed table fails before the text is sent.
+    await query(
+      "alter table prompts add constraint no_new_versions check (version < 3)",
     );
+    try {
+      await createVersion({}, form({ note: "Adds a rule.", text }));
+    } finally {
+      await query("alter table prompts drop constraint no_new_versions");
+    }
 
     expect(error).toHaveBeenCalledOnce();
-    expect(JSON.stringify(error.mock.calls)).not.toContain(text);
+    // inspect, unlike JSON.stringify, also reads an Error's message and cause.
+    expect(inspect(error.mock.calls, { depth: null })).not.toContain(text);
     error.mockRestore();
   });
 
