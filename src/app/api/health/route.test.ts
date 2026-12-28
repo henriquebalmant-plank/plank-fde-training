@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import * as db from "@/lib/db";
 
@@ -16,6 +16,12 @@ vi.mock("next/server", async (importOriginal) => ({
 
 // Keep the real query, but let a test make it fail.
 vi.mock("@/lib/db", { spy: true });
+
+// Starting the in-memory database can take longer than the route's 3 seconds
+// on a busy machine, so start it before the first test.
+beforeAll(async () => {
+  await db.query("select 1");
+}, 60_000);
 
 afterEach(() => {
   vi.useRealTimers();

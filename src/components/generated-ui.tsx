@@ -27,6 +27,7 @@ import {
   LineChart,
   PieChart,
   Timeline,
+  type Point,
   type Tone,
 } from "@/components/charts";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -199,6 +200,11 @@ function TextView({ props }: Props<"Text">) {
   );
 }
 
+// Never rounds: grouping the digits is all it does.
+const numberFormat = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 20,
+});
+
 function MetricView({ props }: Props<"Metric">) {
   return (
     <div
@@ -209,7 +215,9 @@ function MetricView({ props }: Props<"Metric">) {
     >
       <div className="text-sm font-medium">{props.label}</div>
       <div className="mt-1.5 text-4xl leading-none font-semibold tracking-tight wrap-anywhere tabular-nums">
-        {props.value}
+        {typeof props.value === "number"
+          ? numberFormat.format(props.value)
+          : props.value}
       </div>
       {props.detail && (
         <div
@@ -277,6 +285,7 @@ function AlertView({ props }: Props<"Alert">) {
 
 function TableView({ props }: Props<"Table">) {
   const columns = list(props.columns);
+  const rows = list(props.rows);
   return (
     <Table>
       <TableHeader>
@@ -293,7 +302,17 @@ function TableView({ props }: Props<"Table">) {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {list(props.rows).map((row, index) => (
+        {rows.length === 0 && (
+          <TableRow className="hover:bg-transparent">
+            <TableCell
+              colSpan={columns.length || 1}
+              className="py-2.5 pl-0 text-[#595959]"
+            >
+              No rows to show.
+            </TableCell>
+          </TableRow>
+        )}
+        {rows.map((row, index) => (
           <TableRow key={index} className="hover:bg-transparent">
             {columns.map((column, index) => (
               <TableCell
@@ -350,6 +369,26 @@ function Cell({ column, value }: { column: string; value: unknown }) {
     );
   }
   return text;
+}
+
+/** A chart's points, with a label for each that is a stored value. */
+function labelled(data: Point[] | null | undefined): Point[] {
+  return list(data).map((point) => {
+    for (const labels of CELL_LABELS.values()) {
+      if (Object.hasOwn(labels, point.label)) {
+        return { ...point, label: labels[point.label] };
+      }
+    }
+    return point;
+  });
+}
+
+/** A timeline's items, with stored timestamps written as dates. */
+function dated<T extends { date: string }>(items: T[] | null | undefined) {
+  return list(items).map((item) => ({
+    ...item,
+    date: readable("date", item.date),
+  }));
 }
 
 // Controls
@@ -592,15 +631,15 @@ const { registry, handlers } = defineRegistry(catalog, {
     Alert: AlertView,
     Table: TableView,
     BarChart: ({ props }) => (
-      <BarChart title={props.title} data={list(props.data)} />
+      <BarChart title={props.title} data={labelled(props.data)} />
     ),
     LineChart: ({ props }) => (
-      <LineChart title={props.title} data={list(props.data)} />
+      <LineChart title={props.title} data={labelled(props.data)} />
     ),
     PieChart: ({ props }) => (
-      <PieChart title={props.title} data={list(props.data)} />
+      <PieChart title={props.title} data={labelled(props.data)} />
     ),
-    Timeline: ({ props }) => <Timeline items={list(props.items)} />,
+    Timeline: ({ props }) => <Timeline items={dated(props.items)} />,
     Tabs: TabsView,
     Form: FormView,
     Input: InputView,

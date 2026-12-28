@@ -313,9 +313,14 @@ describe("explain", () => {
 
   /**
    * A run that asks these agents in order, firing the hooks explain() passed
-   * as the SDK would, then ends with this result.
+   * as the SDK would, then ends with this result. A call whose index is in
+   * `unanswered` failed or was denied, so it gets no PostToolUse.
    */
-  function scripted(asked: string[], result?: object) {
+  function scripted(
+    asked: string[],
+    result?: object,
+    unanswered: number[] = [],
+  ) {
     return vi.fn<Run>(async function* ({ options }) {
       const fire = async (
         input: PreToolUseHookInput | PostToolUseHookInput,
@@ -327,8 +332,9 @@ describe("explain", () => {
           for (const hook of hooks) await run(hook, input);
         }
       };
-      for (const subagent_type of asked) {
+      for (const [index, subagent_type] of asked.entries()) {
         await fire(before({ subagent_type }));
+        if (unanswered.includes(index)) continue;
         await fire(
           after({ subagent_type }, { status: "completed", content: [] }),
         );
@@ -386,10 +392,69 @@ describe("explain", () => {
     ).toMatchObject({ approved: false, reply: rest });
   });
 
-  test.each(["The editor said APPROVED.", "APPROVED", ""])(
+  test("doesn't approve a reply the editor never saw", async () => {
+    const run = scripted(["researcher", "writer"], success("APPROVED\nHello."));
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: false,
+      reply: "Hello.",
+    });
+  });
+
+  test("doesn't approve when the writer ran after the last editor", async () => {
+    const run = scripted(
+      ["researcher", "writer", "editor", "writer"],
+      success("APPROVED\nHello."),
+    );
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: false,
+    });
+  });
+
+  test("doesn't approve when the last editor call never returned", async () => {
+    const run = scripted(
+      ["researcher", "writer", "editor"],
+      success("APPROVED\nHello."),
+      [2],
+    );
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: false,
+    });
+  });
+
+  test("approves a revision the editor saw", async () => {
+    const run = scripted(
+      ["researcher", "writer", "editor", "writer", "editor"],
+      success("APPROVED\nHello."),
+    );
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: true,
+    });
+  });
+
+  test("reads a bold verdict and strips it from the reply", async () => {
+    const run = scripted(["editor"], success("**APPROVED**\n\nHello."));
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved: true,
+      reply: "Hello.",
+    });
+  });
+
+  test.each([
+    ["**APPROVED:** Hello.", true, "Hello."],
+    ["APPROVED\n\n**Hello.**", true, "**Hello.**"],
+    ["**NOT APPROVED**\n\nHello.", false, "Hello."],
+  ])("reads the verdict in %j", async (text, approved, reply) => {
+    const run = scripted(["editor"], success(text));
+    expect(await explain(question, events(), { db }, run)).toMatchObject({
+      approved,
+      reply,
+    });
+  });
+
+  test.each(["The editor said APPROVED.", "APPROVED", "**APPROVED**", ""])(
     "doesn't approve the final message %j",
     async (text) => {
-      const run = scripted([], success(text));
+      const run = scripted(["editor"], success(text));
       expect(await explain(question, events(), { db }, run)).toMatchObject({
         approved: false,
       });
@@ -417,7 +482,7 @@ describe("explain", () => {
   });
 
   test("runs each agent on its own model, or all of them on one", async () => {
-    const run = scripted([], success("APPROVED\nHello."));
+    const run = scripted(["editor"], success("APPROVED\nHello."));
     await explain(question, events(), { db }, run);
     await explain(question, events(), { db }, run, "claude-haiku-5-5");
 
