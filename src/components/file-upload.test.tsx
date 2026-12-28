@@ -47,6 +47,37 @@ describe("refusal", () => {
     megabytes.map((size) => ({ size: size * MEGABYTE }));
   const limits = { maxBytes: 4 * MEGABYTE, maxFiles: 10 };
 
+  test("refuses a file whose type isn't accepted", () => {
+    const docx = {
+      name: "notes.docx",
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      size: 1,
+    };
+
+    expect(refusal([docx], { accept: ".pdf,image/png" })).toContain(
+      "notes.docx",
+    );
+  });
+
+  test("refuses an empty file", () => {
+    const empty = { name: "a.pdf", type: "application/pdf", size: 0 };
+
+    expect(refusal([empty], { accept: ".pdf" })).toContain("empty");
+  });
+
+  test("accepts a match by extension, exact type or wildcard", () => {
+    const accepted = (name: string, type: string, accept: string) =>
+      refusal([{ name, type, size: 1 }], { accept });
+
+    expect(accepted("a.PDF", "application/pdf", ".pdf")).toBeUndefined();
+    expect(accepted("a", "image/png", "image/png")).toBeUndefined();
+    expect(accepted("a", "video/mp4", "video/*")).toBeUndefined();
+  });
+
+  test("still accepts files given by size alone", () => {
+    expect(refusal([{ size: 1 }], {})).toBeUndefined();
+  });
+
   test("names the file's size and the limit", () => {
     expect(refusal(files(6.2), { maxBytes: 4 * MEGABYTE })).toBe(
       "That file is 6.2 MB. Choose one up to 4 MB.",
