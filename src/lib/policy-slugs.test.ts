@@ -5,9 +5,11 @@ import { expect, test } from "vitest";
 
 import { POLICY_SLUGS } from "./policy-slugs";
 
-test("POLICY_SLUGS lists exactly the files in content/knowledge/policies", () => {
+test.each(Object.keys(POLICY_SLUGS))("lists every policy in %s", (folder) => {
   const files = readdirSync(
-    path.join(process.cwd(), "content", "knowledge", "policies"),
+    path.join(process.cwd(), "content", folder, "policies"),
   );
-  expect(POLICY_SLUGS.map((slug) => `${slug}.md`).sort()).toEqual(files.sort());
+  expect(POLICY_SLUGS[folder].map((slug) => `${slug}.md`).sort()).toEqual(
+    files.sort(),
+  );
 });

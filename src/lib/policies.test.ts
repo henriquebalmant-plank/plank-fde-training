@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { getPolicy, listPolicies } from "@/lib/policies";
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
-import { TEAMS } from "@/lib/request-model";
+import { TEAMS } from "@/lib/teams";
 
 // Wrap readFile in a spy that still reads real files, so tests can check
 // whether the filesystem was touched.
@@ -59,7 +59,7 @@ describe("listPolicies", () => {
     const policies = await listPolicies();
 
     expect(policies.map((policy) => policy.slug).sort()).toEqual(
-      [...POLICY_SLUGS].sort(),
+      [...POLICY_SLUGS.knowledge].sort(),
     );
     for (const policy of policies) {
       expect(TEAMS).toContain(policy.owner);

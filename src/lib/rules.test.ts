@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-import file from "../../content/rules.json";
 import { customer } from "./customer";
 import { applyRules, normalizePhone, rules, RulesSchema } from "./rules";
 
@@ -16,6 +15,8 @@ const ticket = {
   team: null as string | null,
 };
 
+const ruleOf = (id: string) => rules.find((rule) => rule.id === id)!;
+
 /** The messages of a table that must be refused, each after its path. */
 function refused(input: unknown): string[] {
   const { error } = RulesSchema.safeParse(input);
@@ -25,32 +26,41 @@ function refused(input: unknown): string[] {
 }
 
 describe("the table", () => {
-  test("has 6 rules with unique ids and real teams", () => {
-    expect(rules).toHaveLength(6);
-    expect(new Set(rules.map(({ id }) => id)).size).toBe(6);
+  test("has unique ids and real teams", () => {
+    expect(new Set(rules.map(({ id }) => id)).size).toBe(rules.length);
     const teams = customer.teams.map(({ id }) => id);
     const routed = rules.flatMap(({ then }) =>
-      "set" in then ? [then.set.team] : [],
+      "set" in then && "team" in then.set ? [then.set.team] : [],
     );
-    expect(routed).toEqual(["finance", "engineering", "operations"]);
+    expect(routed.slice(0, 3)).toEqual([
+      "finance",
+      "engineering",
+      "operations",
+    ]);
     for (const team of routed) expect(teams).toContain(team);
   });
 
   test("is refused with a duplicate id", () => {
-    expect(refused([...file, file[0]])).toEqual([
-      '6.id: There is already a rule "contact-phone".',
+    expect(refused([...rules, rules[0]])).toEqual([
+      `${rules.length}.id: There is already a rule "contact-phone".`,
     ]);
   });
 
   test("is refused with a team the customer doesn't have", () => {
-    const rule = { ...file[2], then: { set: { team: "support" } } };
+    const rule = {
+      ...ruleOf("ticket-finance"),
+      then: { set: { team: "support" } },
+    };
     expect(refused([rule])).toEqual([
       '0.then.set.team: There is no team "support".',
     ]);
   });
 
   test("is refused when it changes an invoice, which records no changes", () => {
-    const rule = { ...file[5], then: { set: { terms: "Net 30" } } };
+    const rule = {
+      ...ruleOf("invoice-over-5000"),
+      then: { set: { terms: "Net 30" } },
+    };
     expect(refused([rule])).toEqual([
       "0.then: A rule on an invoice can only flag a field.",
     ]);
@@ -58,11 +68,13 @@ describe("the table", () => {
 
   test("is refused with a broken pattern or an unknown action", () => {
     expect(
-      refused([{ ...file[0], when: { phone: { matches: "(" } } }]),
+      refused([
+        { ...ruleOf("contact-phone"), when: { phone: { matches: "(" } } },
+      ]),
     ).toHaveLength(1);
-    expect(refused([{ ...file[0], then: { delete: "phone" } }])).toHaveLength(
-      1,
-    );
+    expect(
+      refused([{ ...ruleOf("contact-phone"), then: { delete: "phone" } }]),
+    ).toHaveLength(1);
   });
 });
 
@@ -197,7 +209,7 @@ describe("the invoice rule", () => {
 test("each rule sees the record as the rules before it left it", () => {
   const table = RulesSchema.parse([
     { id: "a", on: "ticket", when: {}, then: { set: { title: "Invoice" } } },
-    ...file,
+    ...rules,
   ]);
   const { record, applied } = applyRules("ticket", ticket, table);
   expect(record.team).toBe("finance");

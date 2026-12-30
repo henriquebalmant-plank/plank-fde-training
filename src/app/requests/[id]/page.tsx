@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { Track } from "@/lib/analytics";
 import { config } from "@/lib/config";
+import { customer } from "@/lib/customer";
 import { listDocuments } from "@/lib/documents-store";
 import { listRecordings } from "@/lib/recordings";
 import { latestReport } from "@/lib/reports";
@@ -23,7 +24,7 @@ export async function generateMetadata({
   const request = await readRequest((await params).id);
   return {
     title: request?.title ?? "Request",
-    description: "A work request filed in WorkBot.",
+    description: `A work request filed in ${customer.assistant}.`,
   };
 }
 

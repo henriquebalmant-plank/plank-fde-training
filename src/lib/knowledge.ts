@@ -1,4 +1,5 @@
-// The knowledge base: Markdown files in content/knowledge/<section>/<slug>.md.
+// The knowledge base: Markdown files in content/<folder>/<section>/<slug>.md,
+// where the customer's file names the folder.
 // It imports neither `server-only` nor `next/*`, and uses relative imports, so
 // the terminal scripts (cli/) can load it as plain Node.
 import { readdir, readFile } from "node:fs/promises";
@@ -8,9 +9,10 @@ import { runInNewContext } from "node:vm";
 import matter from "gray-matter";
 import { z } from "zod";
 
+import { customer } from "./customer";
 import type { Embedder } from "./embeddings";
-import { TEAMS } from "./request-model";
 import { SECTIONS, type Section } from "./sections";
+import { TEAMS } from "./teams";
 import type { Query } from "./tools";
 
 export { SECTIONS, type Section };
@@ -21,7 +23,7 @@ export type KnowledgeDocument = {
   section: Section;
   slug: string;
   title: string;
-  /** One of TEAMS in request-model.ts. */
+  /** One of TEAMS in teams.ts. */
   owner: string;
   /** YYYY-MM-DD. */
   updated: string;
@@ -31,7 +33,7 @@ export type KnowledgeDocument = {
   body: string;
 };
 
-const ROOT = path.join(process.cwd(), "content", "knowledge");
+const ROOT = path.join(process.cwd(), "content", customer.knowledge);
 
 /** Lowercase words joined by single hyphens: `remote-work`, never `../x`. */
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -119,7 +121,7 @@ export function parseDocument(
   slug: string,
   source: string,
 ): KnowledgeDocument {
-  const file = `content/knowledge/${section}/${slug}.md`;
+  const file = `content/${customer.knowledge}/${section}/${slug}.md`;
   // YAML only: gray-matter would otherwise run `---js` front matter as code.
   const refuse = () => {
     throw new Error(`${file}: only YAML front matter is allowed`);

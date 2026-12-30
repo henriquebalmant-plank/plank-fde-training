@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
+import { settingsWith } from "../src/lib/customer";
 import { modelFor, settings } from "./models";
 
 function stub(env: Record<string, string>) {
@@ -23,7 +24,7 @@ test("settings reads the keys, ROUTES and OUTAGE, and empty is unset", () => {
   expect(settings()).toEqual({
     keys: { anthropic: "a", openai: undefined },
     db: undefined,
-    overrides: { judge: "anthropic/large" },
+    routes: settingsWith({ judge: "anthropic/large" }).routes,
     outage: undefined,
   });
   stub({ OUTAGE: "anthropic" });

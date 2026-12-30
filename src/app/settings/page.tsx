@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
+import { customer } from "@/lib/customer";
 import { listMemories } from "@/lib/memory";
 import { visitorId } from "@/lib/visitor";
 
@@ -8,7 +9,7 @@ import { Memories, MemoriesHeader } from "./memories";
 
 export const metadata: Metadata = {
   title: "Settings",
-  description: "What WorkBot remembers about you, and how to make it forget.",
+  description: `What ${customer.assistant} remembers about you, and how to make it forget.`,
 };
 
 // The headings are in the static shell. The facts belong to one visitor, so
@@ -21,7 +22,9 @@ export default function SettingsPage() {
         fallback={
           <>
             <MemoriesHeader />
-            <p className="text-[#595959]">Loading what WorkBot remembers…</p>
+            <p className="text-[#595959]">
+              Loading what {customer.assistant} remembers…
+            </p>
           </>
         }
       >

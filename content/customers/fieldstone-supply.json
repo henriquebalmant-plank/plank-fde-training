@@ -52,5 +52,10 @@
     "letter": "operations",
     "job": "operations"
   },
+  "escalation": {
+    "security": "engineering",
+    "hr": "people"
+  },
+  "knowledge": "knowledge",
   "customerSections": ["faq", "policies"]
 }

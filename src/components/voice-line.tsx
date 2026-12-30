@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
-  TEAM_LABELS,
+  type TeamLabels,
   type WorkRequest,
 } from "@/lib/request-model";
 import type { VoiceReply } from "@/lib/voice";
@@ -197,7 +197,7 @@ export function nextCall(call: Call, event: CallEvent): Call {
   return { ...call, voice: next(ready, event) };
 }
 
-async function askWorkBot(
+async function askAssistant(
   turns: Turn[],
   signal: AbortSignal,
 ): Promise<VoiceReply> {
@@ -217,8 +217,14 @@ const canSpeak = () =>
   Boolean(navigator.mediaDevices);
 const subscribe = () => () => {};
 
+type CallerProps = {
+  /** What the assistant calls itself. */
+  assistant: string;
+  teamLabels: TeamLabels;
+};
+
 /** A call with WorkBot, spoken, or typed when the browser can't listen. */
-export function VoiceLine() {
+export function VoiceLine(props: CallerProps) {
   const [call, dispatch] = useReducer(nextCall, NO_CALL);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [asking, setAsking] = useState(false);
@@ -253,7 +259,7 @@ export function VoiceLine() {
   useEffect(() => {
     if (state !== "thinking") return;
     const controller = new AbortController();
-    askWorkBot(turns, controller.signal).then(
+    askAssistant(turns, controller.signal).then(
       (reply) => {
         if (!controller.signal.aborted) dispatch({ type: "reply", reply });
       },
@@ -311,6 +317,7 @@ export function VoiceLine() {
 
   return (
     <CallView
+      {...props}
       call={call}
       typing={typing}
       asking={asking}
@@ -344,7 +351,9 @@ export function CallView({
   onStart,
   onStop,
   onSay,
-}: {
+  assistant,
+  teamLabels,
+}: CallerProps & {
   call: Call;
   typing: boolean;
   /** Waiting for the person to allow the microphone. */
@@ -368,9 +377,11 @@ export function CallView({
     <div className="flex flex-col gap-6 text-[15px] leading-[1.55]">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl leading-[1.3] font-semibold">Call WorkBot</h1>
+          <h1 className="text-2xl leading-[1.3] font-semibold">
+            Call {assistant}
+          </h1>
           <p className="text-muted-foreground">
-            Say what happened. WorkBot files the request.
+            Say what happened. {assistant} files the request.
           </p>
         </div>
         {/* A typed call starts with its first line. */}
@@ -420,7 +431,7 @@ export function CallView({
               )}
             >
               <span className="sr-only">
-                {who === "caller" ? "You: " : "WorkBot: "}
+                {who === "caller" ? "You: " : `${assistant}: `}
               </span>
               {text}
             </p>
@@ -444,7 +455,7 @@ export function CallView({
           role="alert"
           className="rounded-[10px] border border-chat-danger-border px-3.5 py-3 text-sm"
         >
-          WorkBot couldn’t answer, so the call ended. Start it again.
+          {assistant} couldn’t answer, so the call ended. Start it again.
         </p>
       )}
 
@@ -456,8 +467,8 @@ export function CallView({
           <span className="flex min-w-0 flex-col gap-1">
             <span className="font-semibold wrap-anywhere">{request.title}</span>
             <span className="text-sm text-muted-foreground">
-              {TEAM_LABELS[request.team]} · {PRIORITY_LABELS[request.priority]}{" "}
-              · {STATUS_LABELS[request.status]}
+              {teamLabels[request.team]} · {PRIORITY_LABELS[request.priority]} ·{" "}
+              {STATUS_LABELS[request.status]}
             </span>
           </span>
           <span className="font-medium text-chat-accent">View request</span>

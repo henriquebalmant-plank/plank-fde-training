@@ -12,11 +12,15 @@ on:
       - "!src/lib/**/*.test.ts"
       - "!src/lib/**/*.test.tsx"
       - "!cli/**/*.test.ts"
-      # The customer, whose names and teams are in the prompts.
-      - "content/customer.json"
+      # The customers, whose names and teams are in the prompts, and the
+      # settings, which pick the models.
+      - "content/customers/**"
+      - "content/defaults.json"
+      - "src/lib/settings.ts"
       # The evals' cases and the knowledge base.
       - "content/eval/**"
       - "content/knowledge/**"
+      - "content/knowledge-*/**"
       # The versions of the SDKs.
       - "package.json"
       - "pnpm-lock.yaml"

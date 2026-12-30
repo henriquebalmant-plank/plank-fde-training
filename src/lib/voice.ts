@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import { customer } from "@/lib/customer";
 import { intake } from "@/lib/intake";
-import { TEAM_LABELS, type WorkRequest } from "@/lib/request-model";
+import { type WorkRequest } from "@/lib/request-model";
+import { TEAM_LABELS } from "@/lib/teams";
 import type { Turn } from "@/lib/voice-model";
 
 // WorkBot's side of a voice call: it asks what it still needs to know, then

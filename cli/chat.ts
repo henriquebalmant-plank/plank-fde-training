@@ -26,6 +26,7 @@ import {
   customerSections,
   type KnowledgeOptions,
 } from "../src/lib/knowledge-tools";
+import { customer } from "../src/lib/customer";
 import { voyage } from "../src/lib/embeddings";
 import { investigate, type Entry } from "../src/lib/investigate";
 import { policySource } from "../src/lib/policy-files";
@@ -353,7 +354,7 @@ async function main() {
   };
   if (tty) {
     console.log(
-      `WorkBot chat on ${session.provider.name}/${session.model}. Type /help for commands.`,
+      `${customer.assistant} chat on ${session.provider.name}/${session.model}. Type /help for commands.`,
     );
   }
 

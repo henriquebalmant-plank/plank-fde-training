@@ -3,9 +3,10 @@ import Link from "next/link";
 import { cn } from "cn";
 
 import { buttonVariants } from "@/components/ui/button";
+import { customer } from "@/lib/customer";
 
 export const metadata: Metadata = {
-  title: { absolute: "WorkBot | Enterprise workflow platform" },
+  title: { absolute: `${customer.assistant} | Enterprise workflow platform` },
 };
 
 export default function Home() {
@@ -13,13 +14,13 @@ export default function Home() {
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 py-16 sm:px-6">
       <div className="max-w-2xl">
         <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
-          WorkBot
+          {customer.assistant}
         </h1>
         <p className="mt-4 text-base leading-7 text-muted-foreground sm:text-lg">
-          WorkBot is an enterprise workflow platform. It gives teams one place
-          to define, run and track the requests, approvals and hand-offs behind
-          their daily operations, so work keeps moving without anyone chasing it
-          by email or chat.
+          {customer.assistant} is an enterprise workflow platform. It gives
+          teams one place to define, run and track the requests, approvals and
+          hand-offs behind their daily operations, so work keeps moving without
+          anyone chasing it by email or chat.
         </p>
         {/* cn drops the base border-transparent, which would hide the outline. */}
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">

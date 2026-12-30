@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
-
-import { NewRequestSchema, RequestFilterSchema } from "@/lib/request-model";
+import { NewRequestSchema, RequestFilterSchema } from "@/lib/teams";
 
 describe("NewRequestSchema", () => {
   const valid = {

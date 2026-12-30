@@ -30,6 +30,8 @@ const none: Spec = { root: "", elements: {} };
 const render = (props: Partial<GeneratorViewProps>) =>
   renderToStaticMarkup(
     <GeneratorView
+      assistant="WorkBot"
+      teamLabels={{}}
       spec={null}
       editing={false}
       streaming={false}
@@ -43,7 +45,9 @@ const render = (props: Partial<GeneratorViewProps>) =>
 
 describe("Generator", () => {
   test("starts with a description field and three examples", () => {
-    const html = renderToStaticMarkup(<Generator />);
+    const html = renderToStaticMarkup(
+      <Generator assistant="WorkBot" teamLabels={{}} />,
+    );
 
     expect(html).toContain('aria-label="Description"');
     expect(html).toContain("Create page");

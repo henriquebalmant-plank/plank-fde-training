@@ -5,7 +5,7 @@ import Markdown from "react-markdown";
 
 import { Badge } from "@/components/ui/badge";
 import { getPolicy, listPolicies } from "@/lib/policies";
-import { TEAM_LABELS } from "@/lib/request-model";
+import { TEAM_LABELS } from "@/lib/teams";
 
 type Props = { params: Promise<{ slug: string }> };
 

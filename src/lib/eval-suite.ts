@@ -31,12 +31,12 @@ import { seedPrompt, SYSTEM, versions } from "./prompts";
 import {
   modelOf,
   parts,
-  routesFor,
   type ConcreteModel,
+  type ModelOptions,
   type Route,
-  type Settings,
   type Task,
 } from "./routing";
+import type { Settings } from "./settings";
 import { SYSTEM_PROMPT } from "./system-prompt";
 import type { Query } from "./tools";
 import { withTrace } from "./tracing";
@@ -100,9 +100,9 @@ export async function livePrompt(db: Query) {
  */
 export function firstRoute(
   task: Task,
-  settings: Settings,
+  settings: ModelOptions & { routes: Settings["routes"] },
 ): { route: Route; model: ConcreteModel } {
-  const [route] = routesFor(task, settings.overrides);
+  const [route] = settings.routes[task];
   const [provider] = parts(route);
   if (!settings.keys[provider]) {
     throw new Error(`Add ${provider.toUpperCase()}_API_KEY to .env.local.`);

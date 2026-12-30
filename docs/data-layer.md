@@ -14,7 +14,7 @@ flowchart LR
   Hook["POST /api/webhooks/github"]
   Night["reconcile: every night, or Reconcile now"]
   Map["Mapping per source: unified.ts"]
-  Rules["Rule table: content/rules.json"]
+  Rules["Rules: content/rules.rules, then the customer's"]
   Tickets[("tickets")]
   Contacts[("contacts")]
   Log[("sync_log: lag and drift")]
@@ -77,16 +77,17 @@ flowchart LR
 
 ## The rule table
 
-[content/rules.json](../content/rules.json) runs in order when a record is stored. The file is checked at startup, and it can't name a team that the customer doesn't have.
+[content/rules.rules](../content/rules.rules), then the customer's file, such as [fieldstone-supply.rules](../content/customers/fieldstone-supply.rules), run in order when a record is stored. The files are checked at startup, and they can't name a team that the customer doesn't have. [Config-first design](config.md#add-a-rule) has the language and how to add a rule.
 
-| Rule                 | What it does                                                                |
-| -------------------- | --------------------------------------------------------------------------- |
-| `contact-phone`      | Writes a phone of 7 digits or more as E.164. 10 digits are North American   |
-| `contact-company`    | Names the company after the email's domain, unless it is a personal mailbox |
-| `ticket-finance`     | Routes by words in the title, when no one has set a team                    |
-| `ticket-engineering` | The same                                                                    |
-| `ticket-operations`  | The same                                                                    |
-| `invoice-over-5000`  | Sends an invoice over 5,000 to a person                                     |
+| Rule                     | What it does                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `contact-phone`          | Writes a phone of 7 digits or more as E.164. 10 digits are North American          |
+| `contact-company`        | Names the company after the email's domain, unless it is a personal mailbox        |
+| `ticket-finance`         | Routes by words in the title, when no one has set a team                           |
+| `ticket-engineering`     | The same                                                                           |
+| `ticket-operations`      | The same                                                                           |
+| `ticket-building-faults` | The same, for lights, heating and leaks. A model wrote it and a person approved it |
+| `invoice-over-5000`      | Sends an invoice over 5,000 to a person                                            |
 
 ## Cache with a stated age
 

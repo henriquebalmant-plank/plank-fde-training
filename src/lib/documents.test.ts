@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { schemas, type Document } from "./document-model";
 import { classify, toRequest } from "./documents";
-import { NewRequestSchema } from "./request-model";
+import { NewRequestSchema } from "./teams";
 
 type Data<T extends Document["type"]> = Extract<Document, { type: T }>["data"];
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { customer } from "@/lib/customer";
 
 import "./globals.css";
 
@@ -17,12 +18,11 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    template: "%s | WorkBot",
-    default: "WorkBot",
+    template: `%s | ${customer.assistant}`,
+    default: customer.assistant,
   },
-  description:
-    "WorkBot is an enterprise workflow platform for the requests, approvals and hand-offs behind daily operations.",
-  applicationName: "WorkBot",
+  description: `${customer.assistant} is an enterprise workflow platform for the requests, approvals and hand-offs behind daily operations.`,
+  applicationName: customer.assistant,
 };
 
 // Following a #content link adds a history entry without router state, and

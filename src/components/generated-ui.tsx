@@ -18,7 +18,15 @@ import {
   type SetState,
 } from "@json-render/react";
 import { cn } from "cn";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { z } from "zod";
 
 import type { ErrorResponse } from "@/app/api/requests/types";
@@ -61,19 +69,25 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { catalog } from "@/lib/catalog";
+import { catalogFor } from "@/lib/catalog";
 import {
-  NewRequestSchema,
   PRIORITY_LABELS,
+  RequestDraft,
   STATUS_LABELS,
-  TEAM_LABELS,
   type Priority,
+  type TeamLabels,
 } from "@/lib/request-model";
 
 // The model writes the props, and nothing checks them before they get here:
 // an element can arrive before the state it reads, or with the wrong type.
 // A component that throws stays hidden until its element changes, so these
 // components never trust a list or an enum.
+
+// Without teams: only the prompt names them, and the server writes that.
+const catalog = catalogFor([]);
+
+/** The customer's teams, for the components that the registry renders. */
+const TeamLabelsContext = createContext<TeamLabels>({});
 
 type Components = typeof catalog.data.components;
 type Props<K extends keyof Components> = BaseComponentProps<
@@ -333,11 +347,20 @@ function TableView({ props }: Props<"Table">) {
 }
 
 /** Labels for the values a request is stored with, by column. */
-const CELL_LABELS = new Map<string, Record<string, string>>([
-  ["team", TEAM_LABELS],
-  ["priority", PRIORITY_LABELS],
-  ["status", STATUS_LABELS],
-]);
+type CellLabels = ReadonlyMap<string, Record<string, string>>;
+
+function useCellLabels(): CellLabels {
+  const teams = useContext(TeamLabelsContext);
+  return useMemo(
+    () =>
+      new Map<string, Record<string, string>>([
+        ["team", teams],
+        ["priority", PRIORITY_LABELS],
+        ["status", STATUS_LABELS],
+      ]),
+    [teams],
+  );
+}
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 
@@ -348,8 +371,12 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
 });
 
 /** The model often copies stored values as they are; people read labels. */
-function readable(column: string, text: string): string {
-  const labels = CELL_LABELS.get(column);
+function readable(
+  column: string,
+  text: string,
+  cellLabels?: CellLabels,
+): string {
+  const labels = cellLabels?.get(column);
   if (labels && Object.hasOwn(labels, text)) return labels[text];
   if (TIMESTAMP.test(text) && !Number.isNaN(Date.parse(text))) {
     return dateFormat.format(new Date(text));
@@ -359,9 +386,10 @@ function readable(column: string, text: string): string {
 
 /** A cell's text, or a coloured badge for a request's priority. */
 function Cell({ column, value }: { column: string; value: unknown }) {
+  const cellLabels = useCellLabels();
   // React throws on an object, which would hide the whole table.
   if (value == null || typeof value === "object") return null;
-  const text = readable(column, String(value));
+  const text = readable(column, String(value), cellLabels);
   const priority = text.toLowerCase();
   if (column === "priority" && Object.hasOwn(PRIORITY_TONES, priority)) {
     return (
@@ -372,15 +400,28 @@ function Cell({ column, value }: { column: string; value: unknown }) {
 }
 
 /** A chart's points, with a label for each that is a stored value. */
-function labelled(data: Point[] | null | undefined): Point[] {
+function useLabelled(data: Point[] | null | undefined): Point[] {
+  const cellLabels = useCellLabels();
   return list(data).map((point) => {
-    for (const labels of CELL_LABELS.values()) {
+    for (const labels of cellLabels.values()) {
       if (Object.hasOwn(labels, point.label)) {
         return { ...point, label: labels[point.label] };
       }
     }
     return point;
   });
+}
+
+function BarChartView({ props }: Props<"BarChart">) {
+  return <BarChart title={props.title} data={useLabelled(props.data)} />;
+}
+
+function LineChartView({ props }: Props<"LineChart">) {
+  return <LineChart title={props.title} data={useLabelled(props.data)} />;
+}
+
+function PieChartView({ props }: Props<"PieChart">) {
+  return <PieChart title={props.title} data={useLabelled(props.data)} />;
 }
 
 /** A timeline's items, with stored timestamps written as dates. */
@@ -583,7 +624,7 @@ type Outcome = { status: "success" | "error"; message: string };
 async function fileRequest(
   params: Record<string, unknown> | undefined,
 ): Promise<Outcome> {
-  const parsed = NewRequestSchema.safeParse({
+  const parsed = RequestDraft.safeParse({
     ...params,
     // A field nobody touched has no value in state yet. As empty text it gets
     // the schema's own message, such as "Enter a title."
@@ -630,15 +671,9 @@ const { registry, handlers } = defineRegistry(catalog, {
     Badge: ({ props }) => <ToneBadge {...props} />,
     Alert: AlertView,
     Table: TableView,
-    BarChart: ({ props }) => (
-      <BarChart title={props.title} data={labelled(props.data)} />
-    ),
-    LineChart: ({ props }) => (
-      <LineChart title={props.title} data={labelled(props.data)} />
-    ),
-    PieChart: ({ props }) => (
-      <PieChart title={props.title} data={labelled(props.data)} />
-    ),
+    BarChart: BarChartView,
+    LineChart: LineChartView,
+    PieChart: PieChartView,
     Timeline: ({ props }) => <Timeline items={dated(props.items)} />,
     Tabs: TabsView,
     Form: FormView,
@@ -755,7 +790,11 @@ export function withoutWatchedRequests(spec: Spec): Spec {
   };
 }
 
-type GeneratedUIProps = { spec: Spec; streaming?: boolean };
+type GeneratedUIProps = {
+  spec: Spec;
+  teamLabels: TeamLabels;
+  streaming?: boolean;
+};
 
 /**
  * Draws a generated page from its spec, as much of it as has arrived. The
@@ -767,7 +806,11 @@ export function GeneratedUI(props: GeneratedUIProps) {
   return props.spec.root ? <GeneratedPage {...props} /> : null;
 }
 
-function GeneratedPage({ spec, streaming = false }: GeneratedUIProps) {
+function GeneratedPage({
+  spec,
+  teamLabels,
+  streaming = false,
+}: GeneratedUIProps) {
   // Our own store: the provider's misses a patch that changes an array in
   // place, because the array is still the same object. For the same reason
   // this keeps clones of the spec's state, never the state itself.
@@ -787,7 +830,13 @@ function GeneratedPage({ spec, streaming = false }: GeneratedUIProps) {
       <VisibilityProvider>
         <ValidationProvider>
           <Actions>
-            <Renderer spec={safeSpec} registry={registry} loading={streaming} />
+            <TeamLabelsContext value={teamLabels}>
+              <Renderer
+                spec={safeSpec}
+                registry={registry}
+                loading={streaming}
+              />
+            </TeamLabelsContext>
           </Actions>
         </ValidationProvider>
       </VisibilityProvider>

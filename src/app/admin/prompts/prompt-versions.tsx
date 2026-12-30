@@ -1,3 +1,4 @@
+import { customer } from "@/lib/customer";
 import type { PromptVersion } from "@/lib/prompts";
 
 import { SplitForm } from "./split-form";
@@ -26,7 +27,7 @@ export function PromptVersions({
         {readOnly ? (
           <>
             <p className="rounded-[10px] bg-muted px-4 py-3 text-[15px]/5.5">
-              Read-only on production until WorkBot has sign-in.
+              Read-only on production until {customer.assistant} has sign-in.
             </p>
             <VersionsTable
               versions={rows}

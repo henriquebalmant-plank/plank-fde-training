@@ -10,11 +10,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { config, type Environment } from "@/lib/config";
+import { customer } from "@/lib/customer";
 
 export const metadata: Metadata = {
   title: "Settings",
-  description:
-    "The environment and commit of the WorkBot deployment serving this page.",
+  description: `The environment and commit of the ${customer.assistant} deployment serving this page.`,
 };
 
 const environmentBadge: Record<
@@ -39,8 +39,8 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle>Deployment</CardTitle>
           <CardDescription>
-            Where this copy of WorkBot is running and the commit it was built
-            from.
+            Where this copy of {customer.assistant} is running and the commit it
+            was built from.
           </CardDescription>
         </CardHeader>
         <CardContent>

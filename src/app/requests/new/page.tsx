@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { FileUpload } from "@/components/file-upload";
 import { Track } from "@/lib/analytics";
+import { customer } from "@/lib/customer";
 import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 
 import { submitDocument } from "./actions";
@@ -31,8 +32,8 @@ export default function NewRequestPage() {
         className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-5 py-4"
       >
         <p className="flex-[1_1_220px] text-sm text-muted-foreground">
-          WorkBot reads an invoice, email, letter or job posting and files the
-          request. PDF or image, up to 4&nbsp;MB.
+          {customer.assistant} reads an invoice, email, letter or job posting
+          and files the request. PDF or image, up to 4&nbsp;MB.
         </p>
         <FileUpload
           action={submitDocument}
@@ -44,7 +45,9 @@ export default function NewRequestPage() {
           variant="outline"
         />
       </section>
-      <RequestForm />
+      <RequestForm
+        teams={customer.teams.map(({ id, label }) => ({ id, label }))}
+      />
       <Suspense fallback={null}>
         <Track event="request_form_viewed" />
       </Suspense>

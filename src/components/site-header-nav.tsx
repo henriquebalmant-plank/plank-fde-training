@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "cn";
 
 import { buttonVariants } from "@/components/ui/button";
+import { CUSTOMER_PAGES } from "@/generated/pages";
 
 const items = [
   { href: "/chat", label: "Chat" },
@@ -14,6 +15,8 @@ const items = [
   { href: "/dashboards", label: "Dashboards", className: "max-sm:hidden" },
   { href: "/requests", label: "Requests" },
   { href: "/policies", label: "Policies" },
+  // Entities for customers (pnpm generate).
+  ...CUSTOMER_PAGES.map((page) => ({ ...page, className: "max-sm:hidden" })),
   { href: "/admin", label: "Admin" },
   // Hidden on phones too; the footer links to it.
   { href: "/settings", label: "Settings", className: "max-sm:hidden" },

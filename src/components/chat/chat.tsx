@@ -14,6 +14,8 @@ import { isRunning } from "./tool-call";
 
 export type ChatProps = {
   id: string;
+  /** What the assistant calls itself. */
+  assistant: string;
   /** Default: none. Read only on mount. */
   initialMessages?: UIMessage[];
   /** Fires once when a reply ends, whether finished, stopped or failed; not per token and not on mount. */
@@ -26,6 +28,7 @@ const BOTTOM_SLACK = 32;
 /** One conversation with /api/chat. Fills its parent, which sets the height. */
 export function Chat({
   id,
+  assistant,
   initialMessages,
   onMessages,
 }: ChatProps): React.ReactNode {
@@ -90,7 +93,9 @@ export function Chat({
       >
         {messages.length === 0 && (
           <div className="m-auto px-4 text-center">
-            <h2 className="text-lg font-semibold">Ask WorkBot a question</h2>
+            <h2 className="text-lg font-semibold">
+              Ask {assistant} a question
+            </h2>
             <p className="mt-1 text-[15px] text-muted-foreground">
               It can calculate, read a web page and save a note.
             </p>
@@ -106,7 +111,7 @@ export function Chat({
         {busy && isWaiting(messages.at(-1)) && (
           <div
             role="status"
-            aria-label="WorkBot is replying"
+            aria-label={`${assistant} is replying`}
             className="flex h-5 items-center"
           >
             <span className="size-2.5 rounded-full bg-chat-accent motion-safe:animate-pulse" />
@@ -117,7 +122,7 @@ export function Chat({
             role="alert"
             className="flex items-center justify-between gap-3 rounded-[10px] border border-chat-danger-border py-1.5 pr-1.5 pl-3.5 text-sm"
           >
-            <span>{failureText(error)}</span>
+            <span>{failureText(error, assistant)}</span>
             <Button
               variant="outline"
               className="h-11 px-3.5"

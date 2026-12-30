@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "globalPassThroughEnv": ["CI", "NEXT_TELEMETRY_DISABLED"],
+  "tasks": {
+    "lint": {},
+    "typecheck": {},
+    "test": {},
+    "build": {
+      "dependsOn": ["typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+    },
+    "//#generate:check": { "inputs": ["$TURBO_DEFAULT$", "!site/**"] },
+    "//#lint": { "inputs": ["$TURBO_DEFAULT$", "!site/**"] },
+    "//#format:check": {},
+    "//#typecheck": { "inputs": ["$TURBO_DEFAULT$", "!site/**"] },
+    "//#test": {
+      "env": ["CUSTOMER", "DATABASE_URL"]
+    },
+    "//#build": {
+      "dependsOn": ["//#typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*", "!site/**"],
+      "env": [
+        "ALERT_DAILY_DOLLARS",
+        "ANTHROPIC_API_KEY",
+        "BRAVE_SEARCH_KEY",
+        "CUSTOMER",
+        "DATABASE_URL",
+        "GITHUB_REPO",
+        "GITHUB_TOKEN",
+        "GITHUB_WEBHOOK_SECRET",
+        "INNGEST_EVENT_KEY",
+        "INNGEST_SIGNING_KEY",
+        "OPENAI_API_KEY",
+        "OUTAGE",
+        "POSTHOG_HOST",
+        "POSTHOG_KEY",
+        "ROUTES",
+        "VERCEL_ENV",
+        "VERCEL_GIT_COMMIT_SHA",
+        "VOYAGE_API_KEY"
+      ],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+    }
+  }
+}
