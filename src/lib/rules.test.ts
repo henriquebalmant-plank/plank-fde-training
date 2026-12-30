@@ -49,6 +49,13 @@ describe("the table", () => {
     ]);
   });
 
+  test("is refused when it changes an invoice, which records no changes", () => {
+    const rule = { ...file[5], then: { set: { terms: "Net 30" } } };
+    expect(refused([rule])).toEqual([
+      "0.then: A rule on an invoice can only flag a field.",
+    ]);
+  });
+
   test("is refused with a broken pattern or an unknown action", () => {
     expect(
       refused([{ ...file[0], when: { phone: { matches: "(" } } }]),

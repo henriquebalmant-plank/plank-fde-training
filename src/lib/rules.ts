@@ -58,12 +58,20 @@ export const RulesSchema = z
   .superRefine((rules, context) => {
     const ids = rules.map(({ id }) => id);
     const teams = customer.teams.map(({ id }) => id);
-    rules.forEach(({ id, then }, i) => {
+    rules.forEach(({ id, on, then }, i) => {
       if (ids.indexOf(id) !== i) {
         context.addIssue({
           code: "custom",
           path: [i, "id"],
           message: `There is already a rule "${id}".`,
+        });
+      }
+      // A document has no list of applied changes.
+      if (on === "invoice" && !("flag" in then)) {
+        context.addIssue({
+          code: "custom",
+          path: [i, "then"],
+          message: "A rule on an invoice can only flag a field.",
         });
       }
       if ("set" in then && "team" in then.set) {

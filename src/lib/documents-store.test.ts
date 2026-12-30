@@ -151,6 +151,18 @@ describe("saveDocument and listDocuments", () => {
     expect(saved.review).toEqual([]);
   });
 
+  test("flag an invoice over 5,000, unless it was checked", async () => {
+    const id = await storedRequestId();
+    const large = { ...document, data: { ...invoice, total: 7420 } };
+
+    expect((await saveDocument(id, large)).review).toEqual(["terms", "total"]);
+    const doubted = { ...large, review: ["total"] };
+    expect((await saveDocument(id, doubted)).review).toEqual(["total"]);
+    const approved = { ...large, review: [] };
+    const saved = await saveDocument(id, approved, { checked: true });
+    expect(saved.review).toEqual([]);
+  });
+
   test("list only the request's own, newest first", async () => {
     const id = await storedRequestId();
     const first = await saveDocument(id, document);
