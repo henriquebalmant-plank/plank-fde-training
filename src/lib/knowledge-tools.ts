@@ -17,6 +17,7 @@ import {
   type KnowledgeDocument,
   type Section,
 } from "./knowledge";
+import type { Role } from "./roles";
 import { tool, type Tool } from "./tool";
 import type { Query } from "./tools";
 
@@ -31,6 +32,13 @@ export type KnowledgeOptions = {
   sections?: readonly Section[];
 };
 
+/** Anyone may read a customer's sections; any other section needs a viewer. */
+export function accessTo(sections: readonly Section[]): Role {
+  return sections.every((name) => customerSections.includes(name))
+    ? "public"
+    : "viewer";
+}
+
 /** The most lines and characters of matches grep returns. */
 export const MAX_GREP_LINES = 50;
 export const MAX_GREP_CHARS = 6_000;
@@ -42,6 +50,8 @@ export const MAX_GREP_CHARS = 6_000;
  */
 export function knowledgeTools(options: KnowledgeOptions): Tool[] {
   const { db, embedder, sections = SECTIONS } = options;
+
+  const access = accessTo(sections);
 
   /** The document at `path`, if the caller may see it. */
   async function open(path: string): Promise<KnowledgeDocument> {
@@ -55,6 +65,7 @@ export function knowledgeTools(options: KnowledgeOptions): Tool[] {
   return [
     tool({
       name: "find",
+      access,
       description:
         "Search the knowledge base. Call it first for any question the company's documents may answer, " +
         "and again with other words if the results miss. " +
@@ -88,6 +99,7 @@ export function knowledgeTools(options: KnowledgeOptions): Tool[] {
     }),
     tool({
       name: "ls",
+      access,
       description:
         "List what the knowledge base holds. Call it to see what there is, or a document's headings before you read it. " +
         'Examples: {} lists the sections, {"path": "policies"} a section\'s documents, ' +
@@ -116,6 +128,7 @@ export function knowledgeTools(options: KnowledgeOptions): Tool[] {
     }),
     tool({
       name: "cat",
+      access,
       description:
         "Read one section of a document, or a whole document. Call it on what find, ls or grep shows as relevant, " +
         "before you answer from it. " +
@@ -135,6 +148,7 @@ export function knowledgeTools(options: KnowledgeOptions): Tool[] {
     }),
     tool({
       name: "grep",
+      access,
       description:
         "Search the documents' text for an exact phrase or a regular expression. Call it for a figure, a code or a name " +
         "that find may miss, or to see everywhere a term appears. " +

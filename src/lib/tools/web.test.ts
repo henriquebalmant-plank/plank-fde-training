@@ -1,3 +1,4 @@
+import { actingAs } from "../fixtures/acting";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { query } from "../db";
 import type { Resolve } from "../web";
@@ -124,7 +125,7 @@ describe("tools", () => {
         },
       }),
     );
-    const search = webSearchTool({ key: "k", fetch });
+    const [search] = actingAs("viewer", [webSearchTool({ key: "k", fetch })]);
     expect(search.name).toBe("web_search");
     expect(search.description).toMatch(/Call it for/);
     expect(await search.run({ query: "a" })).toBe(
@@ -135,7 +136,9 @@ describe("tools", () => {
   test("web_search tells the model to broaden an empty search", async () => {
     const { fetch } = fakeFetch(Response.json({ web: { results: [] } }));
     await expect(
-      webSearchTool({ key: "k", fetch }).run({ query: "zzqx" }),
+      actingAs("viewer", [webSearchTool({ key: "k", fetch })])[0].run({
+        query: "zzqx",
+      }),
     ).rejects.toThrow('No results found for "zzqx". Try broadening the search');
   });
 });
@@ -200,10 +203,10 @@ describe("read_url with a cache", () => {
 });
 
 describe("second review fixes", () => {
-  test("employeeTools never hands its fetch to read_url", async () => {
-    const { employeeTools } = await import("../tools");
+  test("toolsFor never hands its fetch to read_url", async () => {
+    const { toolsFor } = await import("../tools");
     const { fetch, calls } = fakeFetch();
-    const tools = employeeTools({ db: async () => [], fetch });
+    const tools = toolsFor("admin", { db: async () => [], fetch });
     const readUrl = tools.find((t) => t.name === "read_url")!;
     // localhost is refused before any connection, so no network is used.
     await expect(readUrl.run({ url: "http://localhost/" })).rejects.toThrow(

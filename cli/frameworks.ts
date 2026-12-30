@@ -18,6 +18,7 @@ import { parseArgs } from "node:util";
 
 import { z } from "zod";
 
+import { asOperator } from "../src/lib/actor";
 import { voyage } from "../src/lib/embeddings";
 import type { RunOptions, RunResult } from "../src/lib/frameworks/researcher";
 import { indexKnowledge } from "../src/lib/knowledge";
@@ -131,7 +132,7 @@ async function main() {
   for (const total of totals(runs)) console.log(total);
 }
 
-main()
+asOperator(main)
   .catch((error: unknown) => {
     console.error(
       `Error: ${error instanceof Error ? error.message : String(error)}`,

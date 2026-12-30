@@ -111,6 +111,7 @@ export function readUrlTool({
 }: ReadOptions & { cache?: CacheOptions } = {}) {
   return tool({
     name: "read_url",
+    access: "public",
     description:
       "Read the text of a public web page. Call it when the user gives a URL or asks what a page says, " +
       "or when a web_search result looks relevant and its snippet is not enough. " +
@@ -160,6 +161,7 @@ function asOf(time: Date): string {
 export function webSearchTool(options: SearchOptions) {
   return tool({
     name: "web_search",
+    access: "viewer",
     description:
       "Search the web with Brave Search. Call it for facts that may be newer than your training, " +
       `or that are not in ${customer.assistant}'s company policies: news, prices, releases, public documentation. ` +

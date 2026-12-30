@@ -3,11 +3,16 @@
 // (src/lib/tools.ts), which imports the tool modules.
 import { z } from "zod";
 
+import { currentActor } from "./actor";
+import { permits, type Role } from "./roles";
+
 type Definition<S extends z.ZodObject> = {
   /** snake_case, e.g. "calculator". */
   name: string;
   /** Says when to call it, with an example. */
   description: string;
+  /** The least role that may run it, checked on every run. */
+  access: Role;
   input: S;
   /** Gets the parsed input. Returns text for the model; throws to fail. */
   run(input: z.output<S>): Promise<string>;
@@ -18,8 +23,9 @@ export type Tool<S extends z.ZodObject = z.ZodObject> = Omit<
   "run"
 > & {
   /**
-   * Parses the input with the schema, so defaults apply to every caller, then
-   * runs the tool. Rejects with InvalidInputError when the schema refuses it.
+   * Checks the current actor's role, parses the input with the schema, so
+   * defaults apply to every caller, then runs the tool. Rejects with
+   * AccessError or InvalidInputError when either refuses.
    */
   // Method syntax on purpose: it makes `input` bivariant, so a Tool<ZodObject>
   // with a specific shape fits in a Tool[].
@@ -31,6 +37,11 @@ export class InvalidInputError extends Error {
   override name = "InvalidInputError";
 }
 
+/** The actor's role is below the tool's. The message is for the model. */
+export class AccessError extends Error {
+  override name = "AccessError";
+}
+
 /** Defines a tool, typing `run`'s input from the schema. */
 export function tool<S extends z.ZodObject>(
   definition: Definition<S>,
@@ -38,6 +49,14 @@ export function tool<S extends z.ZodObject>(
   return {
     ...definition,
     async run(input) {
+      // Before the input is used, and whatever offered the tool: what the
+      // model read can make it ask for anything.
+      const { role } = currentActor();
+      if (!permits(role, definition.access)) {
+        throw new AccessError(
+          `${definition.name} needs the ${definition.access} role, and this person has the ${role} role. Nothing was done. Tell the person, and don't try again.`,
+        );
+      }
       const parsed = definition.input.safeParse(input);
       if (!parsed.success) {
         throw new InvalidInputError(

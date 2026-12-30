@@ -1,8 +1,13 @@
 import { expect, test } from "vitest";
 
+import { withActor } from "../actor";
 import topics from "../../../content/eval/topics.json";
 import { query as db } from "../db";
-import { runOpenAI } from "./openai";
+import { runOpenAI as runOpenAIUnwrapped } from "./openai";
+
+/** As someone who may use every tool of the run. */
+const runOpenAI = (...args: Parameters<typeof runOpenAIUnwrapped>) =>
+  withActor({ role: "viewer" }, () => runOpenAIUnwrapped(...args));
 
 // One run on the real Anthropic API with claude-haiku-5-5: under a cent.
 test("the OpenAI Agents SDK writes a sourced report on refunds", async () => {

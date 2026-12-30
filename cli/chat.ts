@@ -14,6 +14,7 @@ import { parseArgs, styleText } from "node:util";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 
+import { asOperator } from "../src/lib/actor";
 import type { AgentOptions } from "../src/lib/agent";
 import {
   anthropic,
@@ -33,7 +34,7 @@ import { policySource } from "../src/lib/policy-files";
 import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
-import { employeeTools, type PageCache } from "../src/lib/tools";
+import { toolsFor, type PageCache } from "../src/lib/tools";
 import { query } from "./db";
 
 const EFFORTS: Effort[] = ["low", "medium", "high"];
@@ -119,7 +120,8 @@ function parseFlags(): Session {
     maxTokens,
     temperature,
     effort,
-    tools: employeeTools({
+    // The person at the terminal holds the keys, so nothing is held back.
+    tools: toolsFor("admin", {
       ...knowledge,
       cache,
       braveKey: process.env.BRAVE_SEARCH_KEY,
@@ -395,4 +397,4 @@ async function main() {
   await query.close();
 }
 
-void main();
+void asOperator(main);

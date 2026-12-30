@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import { query as db } from "../db";
+import { actingAs } from "../fixtures/acting";
 import { inputSchema } from "../tool";
 import { runTool } from "../tools";
 import { BRAVE_SEARCH_URL } from "../tools/web";
@@ -8,7 +9,10 @@ import { Notebook, researchTools, type ToolOptions } from "./tools";
 
 function setUp(options: Partial<ToolOptions> = {}) {
   const notebook = new Notebook();
-  const tools = researchTools(notebook, { knowledge: { db }, ...options });
+  const tools = actingAs(
+    "viewer",
+    researchTools(notebook, { knowledge: { db }, ...options }),
+  );
   return {
     notebook,
     tools,

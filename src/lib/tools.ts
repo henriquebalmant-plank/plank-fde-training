@@ -1,7 +1,7 @@
 // The tool registry: what the model may call, with a description and an input
 // schema beside the code that runs it. It imports neither `server-only` nor
 // `@/lib/config`, because the terminal chat (cli/chat.ts) loads it outside
-// Next.js; its dependencies come in through the two tool sets' options.
+// Next.js; its dependencies come in through toolsFor's options.
 import type { CacheOptions } from "./cache";
 import {
   githubConnect,
@@ -9,12 +9,14 @@ import {
   githubTools,
   type GitHub,
 } from "./github";
+import { SECTIONS } from "./knowledge";
 import {
   customerSections,
   knowledgeTools,
   type KnowledgeOptions,
 } from "./knowledge-tools";
-import { InvalidInputError, type Tool } from "./tool";
+import { permits, type Role } from "./roles";
+import { AccessError, InvalidInputError, type Tool } from "./tool";
 import { calculator } from "./tools/calculator";
 import { findContactTool } from "./tools/contacts";
 import { saveNoteTool } from "./tools/notes";
@@ -35,7 +37,7 @@ export type PageCache = Omit<CacheOptions, "db">;
  * `db` is for the knowledge base's index, save_note, find_contact and the
  * ticket tools.
  */
-export type EmployeeOptions = Omit<KnowledgeOptions, "sections"> & {
+export type ToolOptions = Omit<KnowledgeOptions, "sections"> & {
   /** web_search is registered only when this is set. */
   braveKey?: string;
   /** The ticket tools are registered only when both values are set. */
@@ -46,16 +48,18 @@ export type EmployeeOptions = Omit<KnowledgeOptions, "sections"> & {
 };
 
 /**
- * For staff (the terminal): the whole knowledge base, calculator, read_url,
- * save_note, find_contact, web_search when braveKey is set, and the ticket tools
- * when github is.
+ * The tools a role may use, so the model isn't offered one that would refuse
+ * it. The public gets the sections a customer may read, calculator and
+ * read_url; a viewer the whole knowledge base and what only reads; an agent
+ * what writes too. The check that counts is in each tool's run() (tool.ts).
  */
-export function employeeTools(options: EmployeeOptions): Tool[] {
+export function toolsFor(role: Role, options: ToolOptions): Tool[] {
   const { braveKey, github = {}, fetch, db, embedder, cache } = options;
-  return [
+  const sections = permits(role, "viewer") ? SECTIONS : customerSections;
+  const tools: Tool[] = [
     // First: listed after the knowledge tools, Haiku often skips it.
     calculator,
-    ...knowledgeTools({ db, embedder }),
+    ...knowledgeTools({ db, embedder, sections }),
     // read_url always uses its own guarded connection, never options.fetch:
     // a plain fetch would skip the DNS-rebinding check.
     readUrlTool({ cache: cache && { ...cache, db } }),
@@ -66,27 +70,12 @@ export function employeeTools(options: EmployeeOptions): Tool[] {
       ? githubTools({ connect: githubConnect(github), repo: github.repo, db })
       : []),
   ];
-}
-
-/**
- * For the web chat, which anyone can open: only the sections a customer may
- * read, calculator and read_url. No notes, no contacts, no web search and no
- * tickets.
- */
-export function customerTools(
-  options: Omit<KnowledgeOptions, "sections"> & { cache?: PageCache },
-): Tool[] {
-  const { db, embedder, cache } = options;
-  return [
-    calculator,
-    ...knowledgeTools({ db, embedder, sections: customerSections }),
-    readUrlTool({ cache: cache && { ...cache, db } }),
-  ];
+  return tools.filter(({ access }) => permits(role, access));
 }
 
 /**
  * Runs the named tool on the model's input. Never throws: an unknown tool,
- * input its schema rejects, or a throw from the tool comes back as a failed
+ * a role below the tool's, input its schema rejects, or a throw from the tool comes back as a failed
  * result whose text tells the model what went wrong.
  */
 export async function runTool(
@@ -108,7 +97,7 @@ export async function runTool(
       result: cap(await found.run(input as Record<string, unknown>)),
     };
   } catch (error) {
-    if (error instanceof InvalidInputError) {
+    if (error instanceof InvalidInputError || error instanceof AccessError) {
       return { failed: true, result: cap(error.message) };
     }
     const message = error instanceof Error ? error.message : String(error);

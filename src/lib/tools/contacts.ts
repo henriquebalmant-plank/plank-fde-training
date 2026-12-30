@@ -66,6 +66,7 @@ function formatContact(contact: Found): string {
 export function findContactTool(db: Query) {
   return tool({
     name: "find_contact",
+    access: "viewer",
     description:
       "Look up a person or a company that sent a document or is on a ticket, by phone, email, name or company. " +
       "Call it when someone asks who a phone number belongs to, or how to reach someone. " +

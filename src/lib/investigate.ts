@@ -170,6 +170,7 @@ Do not guess. State only what a source says, and keep amounts, limits and names 
 function saveFindingTool(findings: Finding[]): Tool {
   return tool({
     name: "save_finding",
+    access: "public",
     description:
       "Save one fact that helps answer the question, with its source. Call it once per fact, after you read the source. " +
       'Example: {"fact": "Meals are covered up to $60 a day", "source": "policies/travel#Daily allowance"}.',
@@ -192,6 +193,7 @@ function saveFindingTool(findings: Finding[]): Tool {
 
 const writeReport: Tool = tool({
   name: "write_report",
+  access: "public",
   description:
     "Write the final report and end the investigation. Call it once, when you have what the question needs. " +
     'Example: {"report": "Yes, up to $60 a day (policies/travel#Daily allowance)."}.',

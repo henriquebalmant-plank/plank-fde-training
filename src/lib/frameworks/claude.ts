@@ -72,7 +72,7 @@ export async function runClaude(
         [SERVER]: createSdkMcpServer({
           name: SERVER,
           alwaysLoad: true,
-          tools: tools.map(serve),
+          tools: tools.map((tool) => serve(tool)),
         }),
       },
       hooks: {

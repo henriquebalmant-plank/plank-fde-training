@@ -6,11 +6,16 @@ import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { expect, test, vi } from "vitest";
 
+import { withActor } from "../actor";
 import topics from "../../../content/eval/topics.json";
 import { query as db } from "../db";
 import { costOf } from "../providers";
-import { remit, runOpenAI } from "./openai";
+import { remit, runOpenAI as runOpenAIUnwrapped } from "./openai";
 import { MAX_STEPS, MODEL } from "./researcher";
+
+/** As someone who may use every tool of the run. */
+const runOpenAI = (...args: Parameters<typeof runOpenAIUnwrapped>) =>
+  withActor({ role: "viewer" }, () => runOpenAIUnwrapped(...args));
 
 type Reply = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 

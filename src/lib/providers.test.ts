@@ -46,6 +46,7 @@ async function requestBody(fetchMock: ReturnType<typeof fakeFetch>, n = 0) {
 const runDouble = vi.fn(async ({ n }: { n: number }) => String(n * 2));
 const double = tool({
   name: "double",
+  access: "public",
   description: "Doubles a number. Call it to double any number, e.g. 21.",
   input: z.object({ n: z.number() }),
   run: runDouble,
@@ -739,8 +740,8 @@ describe("openai tool loop", () => {
 
 describe("openaiTool", () => {
   test("every tool whose fields are all required is strict, with no extra properties", async () => {
-    const { employeeTools } = await import("./tools");
-    const tools = employeeTools({
+    const { toolsFor } = await import("./tools");
+    const tools = toolsFor("admin", {
       db: async () => [],
       braveKey: "k",
       github: { token: "t", repo: "acme/desk" },
@@ -768,6 +769,7 @@ describe("openaiTool", () => {
     const param = openaiTool(
       tool({
         name: "greet",
+        access: "public",
         description: "Greets someone, e.g. Ana.",
         input: z.object({ name: z.string(), title: z.string().optional() }),
         async run({ name }) {

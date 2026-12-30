@@ -17,12 +17,14 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 
+import { currentActor, withActor } from "./actor";
 import { customer } from "./customer";
 import {
   customerSections,
   knowledgeTools,
   type KnowledgeOptions,
 } from "./knowledge-tools";
+import type { Actor } from "./roles";
 import type { Tool } from "./tool";
 import { runTool } from "./tools";
 
@@ -180,19 +182,25 @@ export function knowledgeServer({ db, embedder }: CustomerKnowledge) {
     name: "knowledge",
     alwaysLoad: true,
     tools: knowledgeTools({ db, embedder, sections: customerSections }).map(
-      serve,
+      (tool) => serve(tool),
     ),
   });
 }
 
-/** One of our tools as an Agent SDK tool. A failure comes back as `isError`. */
-export function serve(tool: Tool) {
+/**
+ * One of our tools as an Agent SDK tool. A failure comes back as `isError`.
+ * The SDK calls it from its own events, outside the caller's async context, so
+ * it runs as the actor present now.
+ */
+export function serve(tool: Tool, actor: Actor = currentActor()) {
   return sdkTool(
     tool.name,
     tool.description,
     tool.input.shape,
     async (input) => {
-      const { result, failed } = await runTool([tool], tool.name, input);
+      const { result, failed } = await withActor(actor, () =>
+        runTool([tool], tool.name, input),
+      );
       return { content: [{ type: "text", text: result }], isError: failed };
     },
   );

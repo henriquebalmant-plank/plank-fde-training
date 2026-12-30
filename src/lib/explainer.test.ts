@@ -8,6 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, test, vi } from "vitest";
 
+import { withActor } from "./actor";
 import { query as db } from "./db";
 import {
   agents,
@@ -16,10 +17,13 @@ import {
   guardrail,
   KNOWLEDGE_TOOLS,
   knowledgeServer,
+  serve,
   record,
   type Run,
   type TraceStep,
 } from "./explainer";
+import { knowledgeTools } from "./knowledge-tools";
+import type { Role } from "./roles";
 
 const base = {
   session_id: "session",
@@ -121,6 +125,17 @@ describe("knowledgeServer", () => {
       content: [{ type: "text", text: "faq/\npolicies/" }],
     });
   });
+});
+
+test("serve runs the tool as the actor present when it was made", async () => {
+  const whole = knowledgeTools({ db }).filter(({ name }) => name === "ls");
+  const list = async (role: Role) => {
+    const [served] = withActor({ role }, () => whole.map((t) => serve(t)));
+    // Called with no actor around it, as the SDK does from its own events.
+    return served.handler({ path: "" }, {});
+  };
+  expect(await list("viewer")).toMatchObject({ isError: false });
+  expect(await list("public")).toMatchObject({ isError: true });
 });
 
 describe("agents", () => {

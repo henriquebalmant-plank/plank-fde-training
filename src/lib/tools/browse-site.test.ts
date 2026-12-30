@@ -2,6 +2,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, test, vi } from "vitest";
 
 import type { Browser, Step } from "../browser-agent";
+import { actingAs } from "../fixtures/acting";
 import { costOf } from "../providers";
 import { browseSiteTool } from "./browse-site";
 
@@ -66,12 +67,16 @@ function fakeBrowser(log: string[], crashAt = Infinity): Browser {
   };
 }
 
+/** The tool, run by an agent. */
+const browseSite = (options: Parameters<typeof browseSiteTool>[0]) =>
+  actingAs("agent", [browseSiteTool(options)])[0];
+
 describe("browse_site", () => {
   test("returns the page's text when the agent gives up", async () => {
     const log: string[] = [];
     const browser = vi.fn(async () => fakeBrowser(log));
     const readPage = vi.fn(async () => "a".repeat(7_000));
-    const result = await browseSiteTool({
+    const result = await browseSite({
       model: scripted(giveUp),
       browser,
       readPage,
@@ -97,7 +102,7 @@ describe("browse_site", () => {
       .mockResolvedValueOnce(fakeBrowser(log));
     const readPage = vi.fn(async () => "unused");
     const spend = vi.fn();
-    const result = await browseSiteTool({
+    const result = await browseSite({
       model: scripted(click, done),
       browser,
       readPage,
@@ -134,7 +139,7 @@ describe("browse_site", () => {
       }),
     });
     const spend = vi.fn();
-    await browseSiteTool({
+    await browseSite({
       model,
       browser: async () => fakeBrowser([]),
       readPage: async () => "Invoices",
@@ -149,7 +154,7 @@ describe("browse_site", () => {
     const browser = vi.fn(async () => {
       throw new Error("Chrome is not installed");
     });
-    const result = await browseSiteTool({
+    const result = await browseSite({
       model: scripted(done),
       browser,
       readPage: async () => "Invoices",
@@ -163,7 +168,7 @@ describe("browse_site", () => {
 
   test("stops after 8 steps", async () => {
     const model = scripted(click);
-    const result = await browseSiteTool({
+    const result = await browseSite({
       model,
       browser: async () => fakeBrowser([]),
       readPage: async () => "Invoices",
@@ -180,14 +185,14 @@ describe("browse_site", () => {
         throw new Error("Already closed");
       },
     }));
-    const tool = browseSiteTool({ model: scripted(done), browser });
+    const tool = browseSite({ model: scripted(done), browser });
 
     expect(await tool.run(INPUT)).toBe("Paid.");
     expect(browser).toHaveBeenCalledTimes(1);
   });
 
   test("fails with both reasons when the page can't be read either", async () => {
-    const tool = browseSiteTool({
+    const tool = browseSite({
       model: scripted(giveUp),
       browser: async () => fakeBrowser([]),
       readPage: async () => {

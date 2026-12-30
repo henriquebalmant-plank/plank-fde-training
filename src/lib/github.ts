@@ -224,6 +224,7 @@ export function githubTools({ connect, repo, db }: GithubToolOptions): Tool[] {
   return [
     tool({
       name: "find_ticket",
+      access: "viewer",
       description:
         `Search the tickets in the ticketing system and ${customer.assistant}'s own requests, open and closed, by words in the title or body. Call it before file_ticket, ` +
         "to see whether the problem already has a ticket, and when someone asks about a ticket. " +
@@ -252,6 +253,7 @@ export function githubTools({ connect, repo, db }: GithubToolOptions): Tool[] {
     }),
     tool({
       name: "file_ticket",
+      access: "agent",
       description:
         "File a new ticket in the ticketing system. Call it only when someone asks for a ticket or reports a problem that a team must fix. " +
         "Call find_ticket first: if a ticket covers the problem, give its number, or add to it with comment_on_ticket. " +
@@ -299,6 +301,7 @@ export function githubTools({ connect, repo, db }: GithubToolOptions): Tool[] {
     }),
     tool({
       name: "comment_on_ticket",
+      access: "agent",
       description:
         "Add a comment to a ticket that exists. Call it to add facts to a ticket that find_ticket found, using its number. " +
         "Don't comment to ask for a change of state or assignee, or to repeat what the ticket says. " +
