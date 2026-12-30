@@ -9,7 +9,7 @@ vi.mock("./actions", () => ({ review: vi.fn() }));
 
 const REQUEST = "00000000-0000-4000-8000-000000000001";
 
-function render(changes: Partial<InboxItem>): string {
+function render(changes: Partial<InboxItem>, canReview = true): string {
   const item: InboxItem = {
     id: "00000000-0000-4000-8000-000000000002",
     name: "harbor-supplies-0412.pdf",
@@ -26,12 +26,14 @@ function render(changes: Partial<InboxItem>): string {
     updatedAt: new Date("2026-12-23T10:42:00Z"),
     ...changes,
   };
-  return renderToStaticMarkup(<InboxTable items={[item]} />);
+  return renderToStaticMarkup(
+    <InboxTable items={[item]} canReview={canReview} />,
+  );
 }
 
 describe("InboxTable", () => {
   test("says when there are no documents", () => {
-    const html = renderToStaticMarkup(<InboxTable items={[]} />);
+    const html = renderToStaticMarkup(<InboxTable items={[]} canReview />);
 
     expect(html).toContain("No documents yet.");
     expect(html).not.toContain("<table");
@@ -59,6 +61,13 @@ describe("InboxTable", () => {
     expect(html).toContain("Due date, tax");
     expect(html).toContain('aria-label="Approve harbor-supplies-0412.pdf"');
     expect(html).toContain('aria-label="Reject harbor-supplies-0412.pdf"');
+  });
+
+  test("offers a viewer no decision", () => {
+    const html = render({ status: "awaiting_review", kind: "invoice" }, false);
+
+    expect(html).toContain("Waiting for an agent.");
+    expect(html).not.toContain("<button");
   });
 
   test("links a filed document to its request, with nothing left to check", () => {

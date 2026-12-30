@@ -1,8 +1,9 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
 import { query } from "@/lib/db";
+import { headersOf } from "@/lib/fixtures/signed-in";
 import { takeTraces } from "@/lib/fixtures/traces";
 import { modelFor } from "@/lib/models";
 import { listRequests } from "@/lib/requests";
@@ -40,11 +41,17 @@ function reply(answer: unknown = triaged) {
   return model;
 }
 
+/** The headers of a program that may call this. */
+let signedIn: Record<string, string>;
+beforeAll(async () => {
+  signedIn = await headersOf("agent");
+});
+
 function post(body: unknown, headers: Record<string, string> = {}) {
   return POST(
     new Request("http://localhost/api/intake", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: { "Content-Type": "application/json", ...signedIn, ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }),
   );

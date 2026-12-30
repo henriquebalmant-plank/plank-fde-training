@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
+import { requireUser } from "@/lib/current-user";
 import { fromUpload, ingest } from "@/lib/documents-store";
 import { modelFor } from "@/lib/models";
 import type { NewRequestInput } from "@/lib/request-model";
@@ -11,9 +12,9 @@ import { createRequest } from "@/lib/requests";
 import { withTrace } from "@/lib/tracing";
 import { visitorId } from "@/lib/visitor";
 
-// Public by design until sign-in exists (WB-21): anyone can file a request,
-// and filing one from a document spends on the Anthropic key. The file's size
-// and the output limits bound what one document can cost.
+// For agents: a Server Action is a public endpoint, whatever page shows it, and
+// filing from a document spends on the Anthropic key. The file's size and the
+// output limits bound what one document can cost.
 
 type Field = keyof NewRequestInput;
 
@@ -36,6 +37,7 @@ export async function submitRequest(
   _prevState: RequestFormState,
   formData: FormData,
 ): Promise<RequestFormState> {
+  await requireUser("agent");
   const values: Record<Field, string> = {
     title: text(formData, "title"),
     details: text(formData, "details"),
@@ -65,6 +67,7 @@ export async function submitRequest(
 
 /** Files a request from an uploaded document, then opens that request. */
 export async function submitDocument(formData: FormData): Promise<void> {
+  await requireUser("agent");
   const upload = await fromUpload(formData.get("document"));
   // The page checks the size and offers only these types, so leave it as is.
   if ("refused" in upload) return;

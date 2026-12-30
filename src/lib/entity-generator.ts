@@ -26,6 +26,12 @@ const sentence = (name: string) => pascal(lower(name));
 
 const json = (value: unknown) => JSON.stringify(value);
 
+/**
+ * Who can read and add an entity. A customer has no account, so what is for
+ * customers is open to anyone.
+ */
+const guarded = ({ access }: Entity) => access === "employee";
+
 /** The names that an entity's files share. */
 function namesOf(entity: Entity) {
   const { name, plural, access } = entity;
@@ -194,32 +200,38 @@ function bodyLimit(entity: Entity): number {
 }
 
 function routeOf(entity: Entity): string {
-  const { name, plural, access } = entity;
+  const { name, plural } = entity;
   const { module, create, list } = namesOf(entity);
   const kilobytes = bodyLimit(entity);
-  return `// Public by design until sign-in exists (WB-21): anyone can list and create
-// ${lower(plural)}. ${access === "employee" ? "For employees, so the check on /api/admin will cover it." : "For customers."}
+  const guard = (role: string) =>
+    guarded(entity)
+      ? `const access = await authorized(request, "${role}");
+  if ("response" in access) return access.response;
+`
+      : "";
+  return `// ${guarded(entity) ? `A viewer can list ${lower(plural)}, and an agent can create them.` : `Public: for customers, who have no account. Anyone can list and create\n// ${lower(plural)}.`}
 
 import { connection } from "next/server";
 import { z } from "zod";
 
 import { ${create}, ${list} } from "@/generated/${module}";
-import { readBody } from "@/lib/read-body";
+${guarded(entity) ? 'import { authorized } from "@/lib/current-user";\n' : ""}import { readBody } from "@/lib/read-body";
 
 import type { CreatedResponse, ErrorResponse, ListResponse } from "./types";
 
 /** Largest POST body accepted, in bytes. */
 const MAX_BODY_BYTES = ${kilobytes} * 1024;
 
-export async function GET() {
+export async function GET(${guarded(entity) ? "request: Request" : ""}) {
   // The list changes, so wait for the request instead of prerendering.
   await connection();
-
+  ${guard("viewer")}
   const body: ListResponse = { ${plural}: await ${list}() };
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
+  ${guard("agent")}
   // The header can be missing or wrong, so the read itself also stops at the
   // limit.
   const header = request.headers.get("content-length");
@@ -319,10 +331,11 @@ function testOf(entity: Entity): string {
       .filter((field) => !field.required)
       .map((field) => [field.name, defaultOf(field) ?? null]),
   );
+  const checked = guarded(entity);
   return `import { beforeEach, expect, test, vi } from "vitest";
 
-import { query } from "@/lib/db";
-
+${checked ? 'import type { UserRole } from "@/lib/auth";\n' : ""}import { query } from "@/lib/db";
+${checked ? 'import { headersOf } from "@/lib/fixtures/signed-in";\n' : ""}
 import { GET, POST } from "./route";
 import {
   CreatedResponseSchema,
@@ -339,16 +352,24 @@ vi.mock("next/server", async (importOriginal) => ({
 /** The required fields alone. */
 const valid = ${json(valid)};
 
-const post = (input: unknown) =>
+const post = async (input: unknown${checked ? ', role: UserRole = "agent"' : ""}) =>
   POST(
     new Request("http://localhost${api}", {
       method: "POST",
+      ${checked ? "headers: await headersOf(role)," : ""}
       body: JSON.stringify(input),
     }),
   );
 
+${
+  checked
+    ? `const get = async (role?: UserRole) =>
+  GET(new Request("http://localhost${api}", { headers: await headersOf(role) }));
+`
+    : ""
+}
 async function list() {
-  const response = await GET();
+  const response = await ${checked ? 'get("viewer")' : "GET()"};
   expect(response.status).toBe(200);
   return ListResponseSchema.parse(await response.json()).${plural};
 }
@@ -374,7 +395,24 @@ test("refuses one without ${lower(first.name)}, and names the field", async () =
   expect(Object.keys(fieldErrors ?? {})).toEqual([${json(first.name)}]);
   expect(await list()).toEqual([]);
 });
-`;
+${
+  checked
+    ? `
+test("answers 401 to a stranger, and lets a viewer only read", async () => {
+  expect((await get()).status).toBe(401);
+  const stranger = await POST(
+    new Request("http://localhost${api}", {
+      method: "POST",
+      body: JSON.stringify(valid),
+    }),
+  );
+  expect(stranger.status).toBe(401);
+  expect((await post(valid, "viewer")).status).toBe(403);
+  expect(await list()).toEqual([]);
+});
+`
+    : ""
+}`;
 }
 
 const kindOf = (field: Field) =>
@@ -387,7 +425,8 @@ function titleOf({ fields }: Entity): Field {
 }
 
 function pageOf(entity: Entity): string {
-  const { plural, label, access, fields } = entity;
+  const { plural, label, fields } = entity;
+  const checked = guarded(entity);
   const { type, module, list } = namesOf(entity);
   const title = titleOf(entity);
   const others = fields.filter((field) => field !== title);
@@ -408,13 +447,16 @@ function pageOf(entity: Entity): string {
     return nullable(field) ? `{record.${field.name} && (${line})}` : line;
   };
   // The admin layout already has the page's <main>.
-  const [open, close] =
-    access === "employee"
-      ? [`<div className="flex flex-col gap-5">`, "</div>"]
-      : [
-          `<main className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-10 sm:px-6">`,
-          "</main>",
-        ];
+  const [open, close] = checked
+    ? [`<div className="flex flex-col gap-5">`, "</div>"]
+    : [
+        `<main className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-10 sm:px-6">`,
+        "</main>",
+      ];
+  const add = `<section aria-labelledby="new" className="mt-3 flex flex-col gap-4">
+        <h2 id="new" className="text-lg/6.5 font-semibold">New ${label.toLowerCase()}</h2>
+        <${type}Form />
+      </section>`;
   return `import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -422,7 +464,13 @@ import { CELL, Head, RowHead, TABLE } from "@/app/admin/report-table";
 import { formatChanged } from "@/app/admin/tickets/ticket-format";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { ${list}, type ${type} } from "@/generated/${module}";
-
+${
+  checked
+    ? `import { requireUser } from "@/lib/current-user";
+import { permits } from "@/lib/roles";
+`
+    : ""
+}
 import { ${type}Form } from "./form";
 
 export const metadata: Metadata = {
@@ -447,20 +495,37 @@ export default function ${pascal(plural)}Page() {
       >
         <List />
       </Suspense>
-      <section aria-labelledby="new" className="mt-3 flex flex-col gap-4">
-        <h2 id="new" className="text-lg/6.5 font-semibold">New ${label.toLowerCase()}</h2>
-        <${type}Form />
-      </section>
+      ${
+        checked
+          ? `<Suspense fallback={null}>
+        <Add />
+      </Suspense>`
+          : add
+      }
     ${close}
   );
 }
-
+${
+  checked
+    ? `
+/** The form, for someone who may add one. Its action checks again. */
+async function Add() {
+  const { role } = await requireUser("viewer");
+  if (!permits(role, "agent")) return null;
+  return (
+    ${add}
+  );
+}
+`
+    : ""
+}
 async function List() {
+  ${checked ? 'const { role } = await requireUser("viewer");' : ""}
   const records = await ${list}();
   if (records.length === 0) {
     return (
       <p className="rounded-[10px] border border-dashed border-input px-6 py-12 text-center text-[15px]/5.5 text-muted-foreground">
-        No ${lower(plural)} yet. Add the first one below.
+        No ${lower(plural)} yet.${checked ? '{permits(role, "agent") && " Add the first one below."}' : " Add the first one below."}
       </p>
     );
   }
@@ -572,9 +637,12 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { ${create}, type New${type}Input } from "@/generated/${module}";
-
-// Public by design until sign-in exists (WB-21): a Server Action is a public
-// endpoint, whatever page shows it.
+${guarded(entity) ? 'import { requireUser } from "@/lib/current-user";\n' : ""}
+${
+  guarded(entity)
+    ? `// For agents: a Server Action is a public endpoint, whatever page shows it.`
+    : `// Public: for customers, who have no account.`
+}
 
 type Field = keyof New${type}Input;
 
@@ -591,6 +659,7 @@ export async function add${type}(
   _state: ${type}FormState,
   form: FormData,
 ): Promise<${type}FormState> {
+  ${guarded(entity) ? 'await requireUser("agent");' : ""}
   const text = (name: Field) => {
     const value = form.get(name);
     return typeof value === "string" ? value.trim() : "";

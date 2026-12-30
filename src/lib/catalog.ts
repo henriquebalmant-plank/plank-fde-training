@@ -18,12 +18,27 @@ const cell = z.union([z.string(), z.number(), z.null()]);
 const oneOf = (values: readonly string[]) =>
   new Intl.ListFormat("en-GB", { type: "disjunction" }).format(values);
 
+const actionsFor = (teams: readonly string[]) => ({
+  // The prompt prints only an action's description, so it names the params.
+  submit_request: {
+    params: z.object({
+      title: z.string(),
+      details: z.string(),
+      team: z.string(),
+      priority: z.string(),
+    }),
+    description: `Files a work request. Params: title, details, team (${oneOf(teams)}) and priority (${oneOf(PRIORITIES)}). Pass each one from state, for example {"$state":"/form/title"}. It writes { status: "success" or "error", message } to /submission; show the message in Alerts visible on /submission/status.`,
+  },
+});
+
 /**
  * The catalog whose prompt names these teams. Only the prompt does: the browser
- * builds its registry with none, and the API checks the team.
+ * builds its registry with none, and the API checks the team. Without canFile
+ * the prompt has no action, for someone who may not file requests.
  */
-export const catalogFor = (teams: readonly string[]) =>
-  defineCatalog(schema, {
+export const catalogFor = (teams: readonly string[], canFile = true) => {
+  const actions = actionsFor(teams);
+  return defineCatalog(schema, {
     components: {
       // Layout
       Page: {
@@ -189,16 +204,6 @@ export const catalogFor = (teams: readonly string[]) =>
         description: "Runs an action on press.",
       },
     },
-    actions: {
-      // The prompt prints only an action's description, so it names the params.
-      submit_request: {
-        params: z.object({
-          title: z.string(),
-          details: z.string(),
-          team: z.string(),
-          priority: z.string(),
-        }),
-        description: `Files a work request. Params: title, details, team (${oneOf(teams)}) and priority (${oneOf(PRIORITIES)}). Pass each one from state, for example {"$state":"/form/title"}. It writes { status: "success" or "error", message } to /submission; show the message in Alerts visible on /submission/status.`,
-      },
-    },
+    actions: (canFile ? actions : {}) as typeof actions,
   });
+};

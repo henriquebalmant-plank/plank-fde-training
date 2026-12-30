@@ -77,11 +77,15 @@ describe("RequestsTable", () => {
   });
 
   test("shows the empty state, linking to the intake form, when given no requests", () => {
-    const html = renderToStaticMarkup(<RequestsTable requests={[]} />);
+    const html = renderToStaticMarkup(<RequestsTable requests={[]} canFile />);
 
     expect(html).toContain("No requests yet.");
     expect(html).toContain('href="/requests/new"');
     expect(html).not.toContain("<table");
+    // A viewer can't file one.
+    expect(renderToStaticMarkup(<RequestsTable requests={[]} />)).not.toContain(
+      'href="/requests/new"',
+    );
   });
 
   test("says no requests match, linking to the unfiltered list, when filtered to nothing", () => {

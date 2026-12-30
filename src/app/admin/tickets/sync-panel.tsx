@@ -11,6 +11,8 @@ type SyncPanelProps = {
   assistant: string;
   /** The page's heading, which the buttons sit beside. */
   children: ReactNode;
+  /** Whether the person may start a pull. */
+  canSync: boolean;
   /** How long ago the copy was pulled; undefined before the first pull. */
   age?: string;
 };
@@ -23,6 +25,7 @@ const BUTTONS = [
 export function SyncPanelView({
   assistant,
   children,
+  canSync,
   age,
   state,
   action,
@@ -36,7 +39,7 @@ export function SyncPanelView({
         {children}
         <div className="flex flex-wrap gap-2">
           {/* A form each, so only the pressed button turns busy. */}
-          {BUTTONS.map(({ mode, label, busy }) => (
+          {(canSync ? BUTTONS : []).map(({ mode, label, busy }) => (
             <form key={mode} action={action}>
               <input type="hidden" name="mode" value={mode} />
               <PendingButton

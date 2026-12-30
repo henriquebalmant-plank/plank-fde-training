@@ -3,14 +3,15 @@
 import { refresh } from "next/cache";
 
 import { config } from "@/lib/config";
+import { requireUser } from "@/lib/current-user";
 import { githubEnabled } from "@/lib/github";
 import { pullIssues, syncContacts, syncRequests } from "@/lib/sync";
 
 /** How the last press of Sync now or Reconcile now ended. */
 export type SyncState = "idle" | "pulled" | "failed";
 
-// Public by design until sign-in exists (WB-21): anyone can start a pull. It
-// only reads from GitHub.
+// For agents: a Server Action is a public endpoint, whatever page shows it. A
+// pull only reads from GitHub.
 
 /**
  * Syncs, or reconciles when the form's `mode` says so, and shows the page
@@ -21,6 +22,7 @@ export async function syncNow(
   _previous: SyncState,
   form: FormData,
 ): Promise<SyncState> {
+  await requireUser("agent");
   // The page has no button then, so this means a forged request.
   if (!githubEnabled(config.github)) return "idle";
 

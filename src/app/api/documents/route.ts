@@ -1,10 +1,10 @@
-// Public by design until sign-in exists (WB-21): anyone can file a document
-// here, which spends on the Anthropic key. The size and output limits bound
-// what one call can cost.
+// For agents: a call files a document and spends on the Anthropic key. The size
+// and output limits bound what one call can cost.
 
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
+import { authorized } from "@/lib/current-user";
 import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 import { fromUpload, ingest } from "@/lib/documents-store";
 import type { Source } from "@/lib/extract";
@@ -33,6 +33,9 @@ const MAX_JSON_BYTES = 128 * 1024;
 type Input = { source: Source; name: string };
 
 export async function POST(request: Request) {
+  const access = await authorized(request, "agent");
+  if ("response" in access) return access.response;
+
   const type = request.headers.get("content-type") ?? "";
   const isForm = /^multipart\/form-data\b/i.test(type);
 

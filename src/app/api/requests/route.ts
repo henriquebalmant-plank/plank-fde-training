@@ -1,9 +1,9 @@
-// Public by design: the project has no auth yet, so anyone can list and
-// create requests. Add a caller check to POST when auth lands.
+// A viewer can list requests, and an agent can create them.
 
 import { connection } from "next/server";
 import { z } from "zod";
 
+import { authorized } from "@/lib/current-user";
 import { readBody } from "@/lib/read-body";
 import { createRequest, listRequests } from "@/lib/requests";
 
@@ -12,16 +12,21 @@ import type { CreatedResponse, ErrorResponse, ListResponse } from "./types";
 /** Largest POST body accepted, in bytes. */
 const MAX_BODY_BYTES = 10 * 1024;
 
-export async function GET() {
+export async function GET(request: Request) {
   // With Cache Components on, a handler that touches no request data is
   // prerendered at build time. The list changes, so wait for the request.
   await connection();
+  const access = await authorized(request, "viewer");
+  if ("response" in access) return access.response;
 
   const body: ListResponse = { requests: await listRequests() };
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
+  const access = await authorized(request, "agent");
+  if ("response" in access) return access.response;
+
   // Reject an oversized body before reading it. The header can be missing
   // or wrong (chunked uploads), so the read itself also stops at the limit.
   const header = request.headers.get("content-length");

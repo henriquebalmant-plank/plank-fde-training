@@ -44,7 +44,14 @@ const CELL = "py-3 pr-4 pl-0 align-top whitespace-normal";
 const HEAD = "h-auto py-3 pr-4 pl-0 text-[13px] text-muted-foreground";
 
 /** The uploaded documents, with a decision to make on those that wait. */
-export function InboxTable({ items }: { items: readonly InboxItem[] }) {
+export function InboxTable({
+  items,
+  canReview,
+}: {
+  items: readonly InboxItem[];
+  /** Whether the person may decide on a document. */
+  canReview: boolean;
+}) {
   if (items.length === 0) {
     return (
       <p className="rounded-[10px] border border-dashed border-input px-6 py-12 text-center text-[15px] text-muted-foreground">
@@ -76,14 +83,20 @@ export function InboxTable({ items }: { items: readonly InboxItem[] }) {
       </TableHeader>
       <TableBody>
         {items.map((item) => (
-          <InboxRow key={item.id} item={item} />
+          <InboxRow key={item.id} item={item} canReview={canReview} />
         ))}
       </TableBody>
     </Table>
   );
 }
 
-function InboxRow({ item }: { item: InboxItem }) {
+function InboxRow({
+  item,
+  canReview,
+}: {
+  item: InboxItem;
+  canReview: boolean;
+}) {
   const { variant, className } = STATUS_BADGE[item.status];
   const toCheck = DONE.includes(item.status) ? [] : item.review;
   return (
@@ -113,15 +126,20 @@ function InboxRow({ item }: { item: InboxItem }) {
         {fieldLabel(toCheck.join(", "))}
       </TableCell>
       <TableCell className={CELL}>
-        <Outcome item={item} />
+        <Outcome item={item} canReview={canReview} />
       </TableCell>
     </TableRow>
   );
 }
 
 /** What became of the document, or the buttons that decide it. */
-function Outcome({ item }: { item: InboxItem }) {
+function Outcome({ item, canReview }: { item: InboxItem; canReview: boolean }) {
   if (item.status === "awaiting_review") {
+    if (!canReview) {
+      return (
+        <p className="text-sm text-muted-foreground">Waiting for an agent.</p>
+      );
+    }
     return (
       <div className="flex flex-wrap gap-2">
         <form action={review.bind(null, item.id, "approved")}>

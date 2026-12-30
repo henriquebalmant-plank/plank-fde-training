@@ -4,29 +4,20 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
 import { asOwner } from "@/lib/fixtures/database";
+import { signInAs } from "@/lib/fixtures/signed-in";
 import { addVersion, seedPrompt, SYSTEM, versions } from "@/lib/prompts";
 
 import { createVersion, saveSplit } from "./actions";
 import { MAX_NOTE, MAX_TEXT } from "./limits";
 
-const { refresh, env } = vi.hoisted(() => ({
-  refresh: vi.fn(),
-  env: { current: "local" },
-}));
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/cache")>()),
   refresh,
 }));
-vi.mock("@/lib/config", async (importOriginal) => {
-  const { config } = await importOriginal<typeof import("@/lib/config")>();
-  return {
-    config: {
-      ...config,
-      get environment() {
-        return env.current;
-      },
-    },
-  };
+vi.mock("next/headers", async () => {
+  const fixture = await import("@/lib/fixtures/signed-in");
+  return fixture.nextHeaders;
 });
 
 function form(fields: Record<string, string>): FormData {
@@ -42,7 +33,7 @@ async function shares(): Promise<Record<number, number>> {
 }
 
 beforeEach(async () => {
-  env.current = "local";
+  await signInAs("admin");
   refresh.mockClear();
   await query("delete from prompts");
   await seedPrompt(query, SYSTEM, "First text.");
@@ -112,17 +103,6 @@ describe("saveSplit", () => {
     expect(await shares()).toEqual({ 1: 100, 2: 0 });
     expect(refresh).not.toHaveBeenCalled();
     error.mockRestore();
-  });
-
-  test("changes nothing on production", async () => {
-    env.current = "production";
-    const state = await saveSplit(
-      {},
-      form({ "share-1": "0", "share-2": "100" }),
-    );
-
-    expect(state.error).toBe("Prompts are read-only on production.");
-    expect(await shares()).toEqual({ 1: 100, 2: 0 });
   });
 });
 
@@ -215,13 +195,5 @@ describe("createVersion", () => {
     // inspect, unlike JSON.stringify, also reads an Error's message and cause.
     expect(inspect(error.mock.calls, { depth: null })).not.toContain(text);
     error.mockRestore();
-  });
-
-  test("adds nothing on production", async () => {
-    env.current = "production";
-    const state = await createVersion({}, form({ note: "New.", text: "New." }));
-
-    expect(state.error).toBe("Prompts are read-only on production.");
-    expect(await versions(query, SYSTEM)).toHaveLength(2);
   });
 });

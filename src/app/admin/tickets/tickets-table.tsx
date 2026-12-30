@@ -17,17 +17,22 @@ import { formatChanged } from "./ticket-format";
 export function TicketsTable({
   tickets,
   pulled,
+  canSync,
 }: {
   tickets: readonly StoredTicket[];
   /** Whether a pull has finished, so an empty copy means no issues. */
   pulled: boolean;
+  /** Whether the person has the Sync now button. */
+  canSync: boolean;
 }) {
   if (tickets.length === 0) {
     return (
       <Note>
         {pulled
           ? "This repository has no issues."
-          : "No tickets yet. Press Sync now to pull them."}
+          : canSync
+            ? "No tickets yet. Press Sync now to pull them."
+            : "No tickets yet. An agent can pull them."}
       </Note>
     );
   }

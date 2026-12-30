@@ -5,6 +5,8 @@ import { dirname } from "node:path";
 import { after } from "next/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { signInAs } from "@/lib/fixtures/signed-in";
+import type { User } from "@/lib/auth";
 import { modelCall, takeTraces } from "@/lib/fixtures/traces";
 import { MAX_QUESTION } from "@/lib/recording-model";
 import { listRecordings, saveRecording } from "@/lib/recordings";
@@ -32,6 +34,10 @@ vi.mock("next/cache", async (importOriginal) => ({
   refresh,
 }));
 vi.mock("next/navigation", () => ({ notFound }));
+vi.mock("next/headers", async () => {
+  const fixture = await import("@/lib/fixtures/signed-in");
+  return fixture.nextHeaders;
+});
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track }));
 // The agent has its own tests; here only what goes in and comes out.
@@ -54,6 +60,9 @@ const { config } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/config", () => ({ config }));
 
+/** Who the actions run as. */
+let user: User;
+
 async function storedRequestId(): Promise<string> {
   const result = await createRequest({
     title: "New laptop",
@@ -65,6 +74,7 @@ async function storedRequestId(): Promise<string> {
 }
 
 beforeEach(async () => {
+  user = await signInAs("agent");
   // Start every test with an empty table.
   await query("delete from requests");
   refresh.mockClear();
@@ -134,7 +144,7 @@ describe("investigateRequest", () => {
     // Only what a customer may read, and browse_site's own public browser.
     expect(options.knowledge.sections).toEqual(["faq", "policies"]);
     expect(options).not.toHaveProperty("browser");
-    expect(options.cache).toEqual({ caller: "admin", background: after });
+    expect(options.cache).toEqual({ caller: user.id, background: after });
     expect(await latestReport(id)).toMatchObject({
       report: "Replace it.",
       findings,
@@ -309,8 +319,8 @@ describe("askAboutRecording", () => {
   });
 });
 
-describe("model calls are recorded under admin", () => {
-  const admin = (name: string) => ({ caller: "admin", name, prompt: null });
+describe("model calls are recorded under the user", () => {
+  const call = (name: string) => ({ caller: user.id, name, prompt: null });
 
   test("an investigation's", async () => {
     investigate.mockImplementation(async () => {
@@ -318,7 +328,7 @@ describe("model calls are recorded under admin", () => {
       return { report: "Replace it.", findings: [], total: 0 };
     });
     await investigateRequest(await storedRequestId());
-    expect(await takeTraces()).toEqual([admin("investigate")]);
+    expect(await takeTraces()).toEqual([call("investigate")]);
   });
 
   test("a recording's, and a question's about it", async () => {
@@ -336,10 +346,7 @@ describe("model calls are recorded under admin", () => {
     const upload = new FormData();
     upload.set("recording", new File(["a"], "a.mp4", { type: "video/mp4" }));
     await attachRecording(id, upload);
-    expect(await takeTraces()).toEqual([
-      admin("recording"),
-      admin("recording"),
-    ]);
+    expect(await takeTraces()).toEqual([call("recording"), call("recording")]);
 
     video.askRecording.mockImplementation(async () => {
       await modelCall();
@@ -349,6 +356,6 @@ describe("model calls are recorded under admin", () => {
     const question = new FormData();
     question.set("question", "When?");
     await askAboutRecording(recording.id, undefined, question);
-    expect(await takeTraces()).toEqual([admin("recording")]);
+    expect(await takeTraces()).toEqual([call("recording")]);
   });
 });

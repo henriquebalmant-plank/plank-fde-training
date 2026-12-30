@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { FileUpload } from "@/components/file-upload";
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 import { listInbox } from "@/lib/inbox";
 import { MAX_BATCH_FILES } from "@/lib/inbox-model";
 import { listNotifications } from "@/lib/notify";
+import { permits } from "@/lib/roles";
 
 import { uploadDocuments } from "./actions";
 import { AutoRefresh } from "./auto-refresh";
@@ -20,8 +22,9 @@ export const metadata: Metadata = {
   description: `The documents ${customer.assistant} is reading, and those that need a check.`,
 };
 
-// The headings and buttons are in the static shell. The rows are read per
-// request (both lists await io()), so the fallbacks show until they stream in.
+// The headings are in the static shell. The rows are read per request (both
+// lists await io()), and the buttons wait for the role, so the fallbacks show
+// until they stream in.
 export default function InboxPage() {
   return (
     <div className="flex flex-col gap-10">
@@ -36,16 +39,20 @@ export default function InboxPage() {
               in all.
             </p>
           </div>
-          <FileUpload
-            action={uploadDocuments}
-            name="documents"
-            accept=".pdf,image/png,image/jpeg,image/webp"
-            label="Upload documents"
-            busy="Uploading…"
-            multiple
-            maxFiles={MAX_BATCH_FILES}
-            maxBytes={MAX_DOCUMENT_BYTES}
-          />
+          <Suspense fallback={null}>
+            <ForAgents>
+              <FileUpload
+                action={uploadDocuments}
+                name="documents"
+                accept=".pdf,image/png,image/jpeg,image/webp"
+                label="Upload documents"
+                busy="Uploading…"
+                multiple
+                maxFiles={MAX_BATCH_FILES}
+                maxBytes={MAX_DOCUMENT_BYTES}
+              />
+            </ForAgents>
+          </Suspense>
         </div>
         <Suspense fallback={<Loading label="Loading documents…" />}>
           <Documents />
@@ -62,7 +69,11 @@ export default function InboxPage() {
               Reminders run every day at 09:00 UTC.
             </p>
           </div>
-          <RunReminders />
+          <Suspense fallback={null}>
+            <ForAgents>
+              <RunReminders />
+            </ForAgents>
+          </Suspense>
         </div>
         <Suspense fallback={<Loading label="Loading the outbox…" />}>
           <Outbox />
@@ -72,17 +83,25 @@ export default function InboxPage() {
   );
 }
 
+/** Controls that a viewer doesn't get. Their actions check again. */
+async function ForAgents({ children }: { children: ReactNode }) {
+  const { role } = await requireUser("viewer");
+  return permits(role, "agent") ? children : null;
+}
+
 async function Documents() {
+  const { role } = await requireUser("viewer");
   const items = await listInbox();
   return (
     <>
-      <InboxTable items={items} />
+      <InboxTable items={items} canReview={permits(role, "agent")} />
       <AutoRefresh active={stillMoving(items)} />
     </>
   );
 }
 
 async function Outbox() {
+  await requireUser("viewer");
   return <OutboxList notifications={await listNotifications()} />;
 }
 

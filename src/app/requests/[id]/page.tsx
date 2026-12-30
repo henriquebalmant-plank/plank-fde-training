@@ -6,11 +6,13 @@ import { notFound } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { Track } from "@/lib/analytics";
 import { config } from "@/lib/config";
+import { currentUser, requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { listDocuments } from "@/lib/documents-store";
 import { listRecordings } from "@/lib/recordings";
 import { latestReport } from "@/lib/reports";
 import { getRequest } from "@/lib/requests";
+import { permits } from "@/lib/roles";
 
 import { RequestDetail } from "./request-detail";
 
@@ -21,7 +23,10 @@ const readRequest = cache(getRequest);
 export async function generateMetadata({
   params,
 }: Pick<PageProps<"/requests/[id]">, "params">): Promise<Metadata> {
-  const request = await readRequest((await params).id);
+  // The title is part of the request, so a stranger gets the same one for any
+  // id. Every role can read requests. The page itself sends them to sign in.
+  const user = await currentUser();
+  const request = user && (await readRequest((await params).id));
   return {
     title: request?.title ?? "Request",
     description: `A work request filed in ${customer.assistant}.`,
@@ -57,6 +62,7 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 }
 
 async function RequestContent({ id }: { id: string }) {
+  const { role } = await requireUser("viewer");
   const [request, report, documents, recordings] = await Promise.all([
     readRequest(id),
     latestReport(id),
@@ -71,6 +77,7 @@ async function RequestContent({ id }: { id: string }) {
         report={report}
         documents={documents}
         recordings={recordings}
+        canAct={permits(role, "agent")}
         // Vercel has no ffmpeg and stops request bodies at 4.5 MB.
         canAttach={config.environment === "local"}
       />

@@ -1,6 +1,5 @@
-// Public by design until sign-in exists (WB-21): anyone can generate a page,
-// which spends on the Anthropic key. The body and output limits bound what one
-// request can cost.
+// For viewers: a page shows the requests, which they can read, and spends on the
+// Anthropic key. The body and output limits bound what one request can cost.
 
 import {
   createTextStreamResponse,
@@ -12,11 +11,13 @@ import {
 import { z } from "zod";
 
 import { catalogFor } from "@/lib/catalog";
+import { authorized } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { modelFor } from "@/lib/models";
 import { PAGE_END } from "@/lib/page-end";
 import { readBody } from "@/lib/read-body";
 import { requestSummary, type RequestSummary } from "@/lib/requests";
+import { permits } from "@/lib/roles";
 import { TEAMS } from "@/lib/teams";
 import { withTrace } from "@/lib/tracing";
 import { visitorId } from "@/lib/visitor";
@@ -45,6 +46,9 @@ const CUSTOM_RULES = [
 ];
 
 export async function POST(request: Request) {
+  const access = await authorized(request, "viewer");
+  if ("response" in access) return access.response;
+
   // Reject an oversized body before reading it. The header can be missing
   // or wrong (chunked uploads), so the read itself also stops at the limit.
   const header = request.headers.get("content-length");
@@ -75,7 +79,11 @@ export async function POST(request: Request) {
   const { prompt, currentSpec } = parsed.data;
 
   const caller = (await visitorId()) ?? "anonymous";
-  const system = instructions(await requestSummary(), currentSpec);
+  const system = instructions(
+    await requestSummary(),
+    currentSpec,
+    permits(access.user.role, "agent"),
+  );
   const result = withTrace({ caller, name: "generate" }, () =>
     streamText({
       model: modelFor("generate"),
@@ -132,13 +140,15 @@ function withEndMark(
  * screen. The data goes here and not in the user message, so an edit works
  * from the same numbers. JSON.stringify keeps each on one line: text typed
  * into a request can't start a line of its own and pass for an instruction.
+ * Someone who can't file requests gets a page without the action that does.
  */
 function instructions(
   summary: RequestSummary,
   currentSpec: PostRequest["currentSpec"],
+  canFile: boolean,
 ): string {
   const parts = [
-    catalogFor(TEAMS).prompt({ customRules: CUSTOM_RULES }),
+    catalogFor(TEAMS, canFile).prompt({ customRules: CUSTOM_RULES }),
     `REQUEST SUMMARY: every work request in ${customer.assistant}, as JSON. "total" and the "by" counts cover all of them; "latest" holds only the 10 newest. Use these numbers as they are and never invent figures.\n${JSON.stringify(summary)}`,
   ];
   if (currentSpec?.root) {

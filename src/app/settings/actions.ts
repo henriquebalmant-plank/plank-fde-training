@@ -6,8 +6,8 @@ import { z } from "zod";
 import { forget, forgetAll } from "@/lib/memory";
 import { visitorId } from "@/lib/visitor";
 
-// Public by design until sign-in exists (WB-21): the visitor cookie decides
-// whose memories a call can touch, so every write is scoped by it.
+// Public: the chat remembers a browser, signed in or not. The visitor cookie
+// decides whose memories a call can touch, so every write is scoped by it.
 
 /** What a Forget button shows: failed means that nothing was forgotten. */
 export type ForgetState = { failed: boolean };

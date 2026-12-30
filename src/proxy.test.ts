@@ -4,9 +4,20 @@ import {
   isRewrite,
   unstable_doesMiddlewareMatch,
 } from "next/experimental/testing/server";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { query } from "@/lib/db";
+import { SESSION_COOKIE, startSession } from "@/lib/auth";
+import { headersOf } from "@/lib/fixtures/signed-in";
+import { PATH_HEADER } from "@/lib/next-path";
 import { createRequest } from "@/lib/requests";
 
 import { config, proxy } from "./proxy";
@@ -20,8 +31,17 @@ const NOT_FOUND = "http://localhost/404-not-found";
 const run = (path: string, headers?: HeadersInit) =>
   proxy(new NextRequest(new URL(path, "http://localhost"), { headers }));
 
-/** Runs proxy for a browser that already has its visitor cookie. */
-const runKnown = (path: string) => run(path, { cookie: `visitor=${VISITOR}` });
+let session: string;
+beforeAll(async () => {
+  const { authorization } = await headersOf("viewer");
+  const key = authorization.replace("Bearer ", "");
+  const started = await startSession(query, key);
+  session = `${SESSION_COOKIE}=${started?.token}`;
+});
+
+/** Runs proxy for a signed-in browser that has its visitor cookie. */
+const runKnown = (path: string) =>
+  run(path, { cookie: `visitor=${VISITOR}; ${session}` });
 
 async function storedRequestId(): Promise<string> {
   const created = await createRequest({
@@ -76,7 +96,7 @@ describe("proxy", () => {
   });
 
   test("gives a new browser a random visitor id in an httpOnly cookie", async () => {
-    const response = await run("/requests/new");
+    const response = await run("/chat");
 
     const cookie = response.cookies.get("visitor");
     expect(cookie?.value).toMatch(/^[0-9a-f-]{36}$/);
@@ -90,13 +110,13 @@ describe("proxy", () => {
     expect(response.headers.get("x-middleware-request-cookie")).toContain(
       `visitor=${cookie?.value}`,
     );
-    const next = await run("/requests/new");
+    const next = await run("/chat");
     expect(next.cookies.get("visitor")?.value).not.toBe(cookie?.value);
   });
 
   test("marks the cookie secure over https", async () => {
     const response = await proxy(
-      new NextRequest(new URL("/requests", "https://workbot.example")),
+      new NextRequest(new URL("/chat", "https://workbot.example")),
     );
     expect(response.cookies.get("visitor")?.secure).toBe(true);
   });
@@ -105,7 +125,7 @@ describe("proxy", () => {
     ["empty", "visitor="],
     ["not a UUID", "visitor=made-up; theme=dark"],
   ])("replaces a visitor cookie that is %s", async (_case, cookie) => {
-    const response = await run("/requests", { cookie });
+    const response = await run("/chat", { cookie });
 
     const issued = response.cookies.get("visitor")?.value;
     expect(issued).toMatch(/^[0-9a-f-]{36}$/);
@@ -152,7 +172,7 @@ describe("proxy", () => {
     ]) {
       expect(getRewrittenUrl(await runKnown(path))).toBe(NOT_FOUND);
     }
-    const response = await run("/requests/not-a-uuid");
+    const response = await run("/requests/not-a-uuid", { cookie: session });
     expect(getRewrittenUrl(response)).toBe(NOT_FOUND);
     expect(response.cookies.get("visitor")).toBeDefined();
   });
@@ -170,8 +190,85 @@ describe("proxy", () => {
   test("still gives a new browser its visitor id when the database is unreachable", async () => {
     breakDatabase();
 
-    const response = await run(`/requests/${UNKNOWN_ID}`);
+    const response = await run(`/requests/${UNKNOWN_ID}`, { cookie: session });
 
     expect(response.cookies.get("visitor")?.value).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test.each([
+    ["/requests", "/sign-in?next=%2Frequests"],
+    [
+      "/requests?team=it&status=open",
+      "/sign-in?next=%2Frequests%3Fteam%3Dit%26status%3Dopen",
+    ],
+    ["/admin", "/sign-in?next=%2Fadmin"],
+    ["/admin/tickets", "/sign-in?next=%2Fadmin%2Ftickets"],
+    ["/dashboards", "/sign-in?next=%2Fdashboards"],
+    ["/voice", "/sign-in?next=%2Fvoice"],
+  ])("sends a stranger from %s to sign in", async (path, expected) => {
+    const response = await run(path);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      `http://localhost${expected}`,
+    );
+    expect(response.cookies.get("visitor")).toBeDefined();
+  });
+
+  test.each([
+    "/",
+    "/chat",
+    "/policies",
+    "/settings",
+    "/sign-in?next=%2Fadmin",
+    "/administration",
+  ])("lets a stranger open %s", async (path) => {
+    expect((await run(path)).headers.get("location")).toBeNull();
+  });
+
+  test("lets a session cookie or a key through, for the page to check", async () => {
+    for (const [name, value] of [
+      ["cookie", `${SESSION_COOKIE}=made-up`],
+      ["authorization", "Bearer made-up"],
+    ]) {
+      const response = await run("/admin", { [name]: value });
+      expect(response.headers.get("location")).toBeNull();
+    }
+    for (const [name, value] of [
+      ["cookie", `${SESSION_COOKIE}=`],
+      ["authorization", "Basic c2FtOnNhbQ=="],
+    ]) {
+      const response = await run("/admin", { [name]: value });
+      expect(response.headers.get("location")).toContain("/sign-in");
+    }
+  });
+
+  test("tells a stranger the same for every request id", async () => {
+    const id = await storedRequestId();
+    const headers = { cookie: `${SESSION_COOKIE}=made-up` };
+
+    for (const path of [`/requests/${id}`, `/requests/${UNKNOWN_ID}`]) {
+      expect((await run(path)).headers.get("location")).toContain("/sign-in");
+      const response = await run(path, headers);
+      expect(isRewrite(response)).toBe(false);
+      expect(response.status).toBe(200);
+    }
+  });
+
+  test("lets an action's POST through, to answer for itself", async () => {
+    const response = await proxy(
+      new NextRequest("http://localhost/admin/tickets", { method: "POST" }),
+    );
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  test("tells the page its own path, whatever the browser claims", async () => {
+    const response = await run("/requests?team=it", {
+      cookie: session,
+      [PATH_HEADER]: "/elsewhere",
+    });
+    expect(response.headers.get(`x-middleware-request-${PATH_HEADER}`)).toBe(
+      "/requests?team=it",
+    );
   });
 });

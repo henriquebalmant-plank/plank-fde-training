@@ -31,7 +31,7 @@ const request: WorkRequest = {
 
 describe("RequestDetail limits", () => {
   test("limits a recording to what the server accepts", () => {
-    renderToStaticMarkup(<RequestDetail request={request} canAttach />);
+    renderToStaticMarkup(<RequestDetail request={request} canAct canAttach />);
 
     const maxBytes = upload.mock.calls[0]?.[0].maxBytes;
     expect(maxBytes).toBeGreaterThan(0);

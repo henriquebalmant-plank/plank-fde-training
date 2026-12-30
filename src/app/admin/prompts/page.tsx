@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { io } from "next/cache";
 import { Suspense } from "react";
 
-import { config } from "@/lib/config";
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import { seedPrompt, SYSTEM, versions } from "@/lib/prompts";
@@ -36,15 +36,11 @@ export default function PromptsPage() {
 }
 
 async function Versions() {
+  await requireUser("admin");
   await io();
   // So version 1 shows before anyone has used the chat.
   await seedPrompt(query, SYSTEM, SYSTEM_PROMPT);
-  return (
-    <PromptVersions
-      versions={await versions(query, SYSTEM)}
-      readOnly={config.environment === "production"}
-    />
-  );
+  return <PromptVersions versions={await versions(query, SYSTEM)} />;
 }
 
 function Loading() {

@@ -10,6 +10,7 @@ import { after } from "next/server";
 
 import { track } from "@/lib/analytics";
 import { config } from "@/lib/config";
+import { requireUser } from "@/lib/current-user";
 import { query } from "@/lib/db";
 import { voyage } from "@/lib/embeddings";
 import { investigate } from "@/lib/investigate";
@@ -28,16 +29,15 @@ import {
   summarize,
 } from "@/lib/video";
 
-// Public by design until sign-in exists (WB-21): anyone can change a status,
-// start an investigation or ask about a recording, which spends on the
-// provider's key. The agent's step, dollar and time limits bound what one
-// investigation can cost, and MAX_QUESTION bounds a question.
-
-/** Who these actions' model calls and stored web pages are for, until sign-in says (WB-21). */
-const CALLER = "admin";
+// For agents: a Server Action is a public endpoint, whatever page shows it, and
+// an investigation or a question spends on the provider's key. The model calls
+// and the stored web pages carry the user's id. The agent's step, dollar and
+// time limits bound what one investigation can cost, and MAX_QUESTION bounds a
+// question.
 
 /** Sets a request's status, then reruns the page so it shows the new one. */
 export async function setStatus(id: string, status: string): Promise<void> {
+  await requireUser("agent");
   const result = await updateRequestStatus(id, status);
   if (!result.success) {
     // notFound throws, so nothing after it runs.
@@ -62,11 +62,12 @@ export async function setStatus(id: string, status: string): Promise<void> {
  * shows the new one. Takes minutes: the page's maxDuration covers it.
  */
 export async function investigateRequest(id: string): Promise<void> {
+  const user = await requireUser("agent");
   const request = await getRequest(id);
   if (!request) notFound();
 
   const investigation = await withTrace(
-    { caller: CALLER, name: "investigate" },
+    { caller: user.id, name: "investigate" },
     () =>
       investigate(
         `${request.title}\n\n${request.details}`,
@@ -77,7 +78,7 @@ export async function investigateRequest(id: string): Promise<void> {
             embedder: voyage(config.voyageApiKey),
             sections: customerSections,
           },
-          cache: { caller: CALLER, background: after },
+          cache: { caller: user.id, background: after },
         },
       ),
   );
@@ -95,6 +96,7 @@ export async function attachRecording(
   id: string,
   formData: FormData,
 ): Promise<void> {
+  const user = await requireUser("agent");
   // The page only offers the upload on your machine, so this means a forged
   // request: Vercel has no ffmpeg and stops request bodies at 4.5 MB.
   if (config.environment !== "local") return;
@@ -113,7 +115,7 @@ export async function attachRecording(
     const seconds = await duration(path);
     const frames = await extractFrames(path);
     const { scenes, summary } = await withTrace(
-      { caller: CALLER, name: "recording" },
+      { caller: user.id, name: "recording" },
       async () => {
         const model = modelFor("read");
         const scenes = await describeFrames(frames, model);
@@ -140,6 +142,7 @@ export async function askAboutRecording(
   state: RecordingAnswer | undefined,
   formData: FormData,
 ): Promise<RecordingAnswer | undefined> {
+  const user = await requireUser("agent");
   const value = formData.get("question");
   const question = typeof value === "string" ? value.trim() : "";
   // The form enforces both limits, so this means a forged request.
@@ -147,7 +150,7 @@ export async function askAboutRecording(
   const recording = await getRecording(recordingId);
   if (!recording) notFound();
 
-  const answer = await withTrace({ caller: CALLER, name: "recording" }, () =>
+  const answer = await withTrace({ caller: user.id, name: "recording" }, () =>
     askRecording(recording.scenes, question, modelFor("read")),
   );
   return { question, answer };

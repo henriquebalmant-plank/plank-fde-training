@@ -32,6 +32,7 @@ const render = (props: Partial<GeneratorViewProps>) =>
     <GeneratorView
       assistant="WorkBot"
       teamLabels={{}}
+      canFile
       spec={null}
       editing={false}
       streaming={false}
@@ -46,7 +47,7 @@ const render = (props: Partial<GeneratorViewProps>) =>
 describe("Generator", () => {
   test("starts with a description field and three examples", () => {
     const html = renderToStaticMarkup(
-      <Generator assistant="WorkBot" teamLabels={{}} />,
+      <Generator assistant="WorkBot" teamLabels={{}} canFile />,
     );
 
     expect(html).toContain('aria-label="Description"');
@@ -56,6 +57,13 @@ describe("Generator", () => {
     expect(html).toContain("Timeline of requests");
     expect(html).not.toContain("New page");
     expect(html).not.toContain("Generated page");
+  });
+
+  test("offers no request form to someone who can't file one", () => {
+    const html = render({ canFile: false });
+
+    expect(html).toContain("Operations dashboard");
+    expect(html).not.toContain("Request form");
   });
 
   test("says it is building before the first patch, with a way out", () => {

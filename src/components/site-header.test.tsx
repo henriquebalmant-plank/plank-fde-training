@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 
 import { SiteHeader } from "@/components/site-header";
+import { SiteHeaderNav } from "@/components/site-header-nav";
+import type { Role } from "@/lib/roles";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
 
@@ -9,10 +11,12 @@ vi.mock("next/navigation", () => ({
   usePathname: () => pathname.current,
 }));
 
-function render(path: string) {
+function render(path: string, role: Role = "admin") {
   pathname.current = path;
-  return renderToStaticMarkup(<SiteHeader />);
+  return renderToStaticMarkup(<SiteHeaderNav role={role} />);
 }
+
+const hrefs = (html: string) => links(html).map(({ href }) => href);
 
 function links(html: string) {
   return [...html.matchAll(/<a [^>]*>/g)].map(([tag]) => ({
@@ -23,20 +27,22 @@ function links(html: string) {
 }
 
 describe("SiteHeader", () => {
-  test("shows the product name and links home, then to chat first", () => {
-    const html = render("/");
+  test("shows the product name, and the links for everyone until the role is known", () => {
+    const html = renderToStaticMarkup(<SiteHeader />);
 
     expect(html).toContain("WorkBot");
-    expect(links(html).map(({ href }) => href)).toEqual([
-      "/",
-      "/chat",
-      "/voice",
-      "/dashboards",
-      "/requests",
-      "/policies",
-      "/admin",
-      "/settings",
-    ]);
+    expect(hrefs(html)).toEqual(["/", "/chat", "/policies", "/settings"]);
+  });
+
+  const viewer = ["/chat", "/dashboards", "/requests", "/policies", "/admin"];
+  const agent = ["/chat", "/voice", ...viewer.slice(1)];
+  test.each<[Role, string[]]>([
+    ["public", ["/chat", "/policies", "/settings", "/sign-in"]],
+    ["viewer", [...viewer, "/settings"]],
+    ["agent", [...agent, "/settings"]],
+    ["admin", [...agent, "/settings"]],
+  ])("gives %s the links it can open", (role, expected) => {
+    expect(hrefs(render("/", role))).toEqual(expected);
   });
 
   test.each([

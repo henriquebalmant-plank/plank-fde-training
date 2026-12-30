@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 
+import { renderPage, signInAs } from "@/lib/fixtures/signed-in";
 import type { StoredTicket } from "@/lib/tickets";
 
 import TicketsPage from "./page";
@@ -16,6 +17,10 @@ import { TicketsTable } from "./tickets-table";
 
 // The real action is server code.
 vi.mock("./actions", () => ({ syncNow: vi.fn() }));
+vi.mock("next/headers", async () => {
+  const fixture = await import("@/lib/fixtures/signed-in");
+  return fixture.nextHeaders;
+});
 vi.mock("@/lib/config", () => ({
   config: { customer: "acme", databaseUrl: "memory://", github: {} },
 }));
@@ -35,8 +40,9 @@ const ticket: StoredTicket = {
   applied: [],
 };
 
-test("without configuration, the page names the variables and has no button", () => {
-  const html = renderToStaticMarkup(<TicketsPage />);
+test("without configuration, the page names the variables and has no button", async () => {
+  await signInAs("viewer");
+  const { html } = await renderPage(<TicketsPage />);
 
   expect(html).toContain("Not configured. Set GITHUB_TOKEN and GITHUB_REPO");
   expect(html).not.toContain("<button");
@@ -45,7 +51,7 @@ test("without configuration, the page names the variables and has no button", ()
 describe("TicketsTable", () => {
   test("shows a ticket's title, link, labels, state, assignee and time", () => {
     const html = renderToStaticMarkup(
-      <TicketsTable tickets={[ticket]} pulled />,
+      <TicketsTable tickets={[ticket]} pulled canSync />,
     );
 
     expect(html).toContain('href="https://github.com/acme/desk/issues/7"');
@@ -58,7 +64,11 @@ describe("TicketsTable", () => {
 
   test("shows the team's name after the number, when a ticket has one", () => {
     const html = renderToStaticMarkup(
-      <TicketsTable tickets={[{ ...ticket, team: "finance" }]} pulled />,
+      <TicketsTable
+        tickets={[{ ...ticket, team: "finance" }]}
+        pulled
+        canSync
+      />,
     );
 
     expect(html).toContain("#7 · Finance · facilities · urgent");
@@ -69,6 +79,7 @@ describe("TicketsTable", () => {
       <TicketsTable
         tickets={[{ ...ticket, state: "closed", assignee: null }]}
         pulled
+        canSync
       />,
     );
 
@@ -77,12 +88,15 @@ describe("TicketsTable", () => {
   });
 
   test("tells a copy never pulled from a repository without issues", () => {
-    const note = (pulled: boolean) =>
-      renderToStaticMarkup(<TicketsTable tickets={[]} pulled={pulled} />);
+    const note = (pulled: boolean, canSync = true) =>
+      renderToStaticMarkup(
+        <TicketsTable tickets={[]} pulled={pulled} canSync={canSync} />,
+      );
 
     expect(note(false)).toContain(
       "No tickets yet. Press Sync now to pull them.",
     );
+    expect(note(false, false)).toContain("An agent can pull them.");
     expect(note(true)).toContain("This repository has no issues.");
   });
 });
@@ -92,6 +106,7 @@ describe("SyncPanelView", () => {
     renderToStaticMarkup(
       <SyncPanelView
         assistant="WorkBot"
+        canSync
         state="idle"
         action={vi.fn()}
         {...props}
@@ -114,6 +129,10 @@ describe("SyncPanelView", () => {
 
     expect(html).toMatch(/value="reconcile".*Reconcile now.*value="sync"/);
     expect(html).toContain("Sync now");
+  });
+
+  test("has no button for a viewer", () => {
+    expect(view({ canSync: false })).not.toContain("<button");
   });
 
   test("after a failed pull, says how old the copy is", () => {

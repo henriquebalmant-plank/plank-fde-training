@@ -5,9 +5,9 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { createVendor, type NewVendorInput } from "@/generated/vendor";
+import { requireUser } from "@/lib/current-user";
 
-// Public by design until sign-in exists (WB-21): a Server Action is a public
-// endpoint, whatever page shows it.
+// For agents: a Server Action is a public endpoint, whatever page shows it.
 
 type Field = keyof NewVendorInput;
 
@@ -24,6 +24,7 @@ export async function addVendor(
   _state: VendorFormState,
   form: FormData,
 ): Promise<VendorFormState> {
+  await requireUser("agent");
   const text = (name: Field) => {
     const value = form.get(name);
     return typeof value === "string" ? value.trim() : "";

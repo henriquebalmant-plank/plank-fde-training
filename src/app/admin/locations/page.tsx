@@ -12,6 +12,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { listLocations, type Location } from "@/generated/location";
+import { requireUser } from "@/lib/current-user";
+import { permits } from "@/lib/roles";
 
 import { LocationForm } from "./form";
 
@@ -39,22 +41,34 @@ export default function LocationsPage() {
       >
         <List />
       </Suspense>
-      <section aria-labelledby="new" className="mt-3 flex flex-col gap-4">
-        <h2 id="new" className="text-lg/6.5 font-semibold">
-          New location
-        </h2>
-        <LocationForm />
-      </section>
+      <Suspense fallback={null}>
+        <Add />
+      </Suspense>
     </div>
   );
 }
 
+/** The form, for someone who may add one. Its action checks again. */
+async function Add() {
+  const { role } = await requireUser("viewer");
+  if (!permits(role, "agent")) return null;
+  return (
+    <section aria-labelledby="new" className="mt-3 flex flex-col gap-4">
+      <h2 id="new" className="text-lg/6.5 font-semibold">
+        New location
+      </h2>
+      <LocationForm />
+    </section>
+  );
+}
+
 async function List() {
+  const { role } = await requireUser("viewer");
   const records = await listLocations();
   if (records.length === 0) {
     return (
       <p className="rounded-[10px] border border-dashed border-input px-6 py-12 text-center text-[15px]/5.5 text-muted-foreground">
-        No locations yet. Add the first one below.
+        No locations yet.{permits(role, "agent") && " Add the first one below."}
       </p>
     );
   }

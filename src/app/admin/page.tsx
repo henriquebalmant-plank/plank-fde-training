@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { OverviewContent } from "@/app/admin/overview-content";
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { listRequests } from "@/lib/requests";
 
@@ -25,6 +26,7 @@ export default function AdminOverviewPage() {
 }
 
 async function Overview() {
+  await requireUser("viewer");
   const requests = await listRequests();
   return <OverviewContent requests={requests} />;
 }

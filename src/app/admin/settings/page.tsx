@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
 import type { Metadata } from "next";
 
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { config, type Environment } from "@/lib/config";
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 
 export const metadata: Metadata = {
@@ -27,9 +28,9 @@ const environmentBadge: Record<
   local: "outline",
 };
 
-// A Server Component with no request data, so it is prerendered at build
-// time. Vercel builds every deployment with its own VERCEL_ENV and commit,
-// so the values shown always match the deployment serving the page.
+// The card is in the static shell, and its values wait for the role. Vercel
+// builds every deployment with its own VERCEL_ENV and commit, so they always
+// match the deployment serving the page.
 export default function SettingsPage() {
   return (
     <div className="max-w-2xl">
@@ -44,20 +45,31 @@ export default function SettingsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3">
-            <dt className="text-muted-foreground">Environment</dt>
-            <dd>
-              <Badge variant={environmentBadge[config.environment]}>
-                {config.environment}
-              </Badge>
-            </dd>
-            <dt className="text-muted-foreground">Commit</dt>
-            <dd>
-              <code className="font-mono">{config.commit}</code>
-            </dd>
-          </dl>
+          <Suspense
+            fallback={<p className="text-muted-foreground">Loading…</p>}
+          >
+            <Deployment />
+          </Suspense>
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+async function Deployment() {
+  await requireUser("viewer");
+  return (
+    <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3">
+      <dt className="text-muted-foreground">Environment</dt>
+      <dd>
+        <Badge variant={environmentBadge[config.environment]}>
+          {config.environment}
+        </Badge>
+      </dd>
+      <dt className="text-muted-foreground">Commit</dt>
+      <dd>
+        <code className="font-mono">{config.commit}</code>
+      </dd>
+    </dl>
   );
 }

@@ -50,6 +50,8 @@ type RequestDetailProps = {
   documents?: StoredDocument[];
   /** What WorkBot read in the recordings attached to it, newest first. */
   recordings?: Recording[];
+  /** Whether the person may change anything here. Without it, all is read only. */
+  canAct?: boolean;
   /** Whether this server can read an upload: only on your machine. */
   canAttach?: boolean;
 };
@@ -59,6 +61,7 @@ export function RequestDetail({
   report,
   documents = [],
   recordings = [],
+  canAct = false,
   canAttach = false,
 }: RequestDetailProps) {
   return (
@@ -97,17 +100,20 @@ export function RequestDetail({
             {STATUS_LABELS[request.status]}
           </Badge>
         </p>
-        <div className="mt-4">
-          <StatusButtons requestId={request.id} current={request.status} />
-        </div>
+        {canAct && (
+          <div className="mt-4">
+            <StatusButtons requestId={request.id} current={request.status} />
+          </div>
+        )}
       </section>
 
-      <Research requestId={request.id} report={report} />
+      <Research requestId={request.id} report={report} canAct={canAct} />
 
       <Recordings
         requestId={request.id}
         recordings={recordings}
-        canAttach={canAttach}
+        canAct={canAct}
+        canAttach={canAct && canAttach}
       />
     </article>
   );
@@ -116,9 +122,11 @@ export function RequestDetail({
 function Research({
   requestId,
   report,
+  canAct,
 }: {
   requestId: string;
   report?: Report;
+  canAct: boolean;
 }) {
   return (
     <section aria-label="Research" className="border-t pt-6">
@@ -138,9 +146,14 @@ function Research({
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">No report yet.</p>
       )}
-      <form action={investigateRequest.bind(null, requestId)} className="mt-4">
-        <PendingButton busy="Investigating…">Investigate</PendingButton>
-      </form>
+      {canAct && (
+        <form
+          action={investigateRequest.bind(null, requestId)}
+          className="mt-4"
+        >
+          <PendingButton busy="Investigating…">Investigate</PendingButton>
+        </form>
+      )}
     </section>
   );
 }
@@ -182,10 +195,12 @@ function DocumentCard({ document }: { document: StoredDocument }) {
 function Recordings({
   requestId,
   recordings,
+  canAct,
   canAttach,
 }: {
   requestId: string;
   recordings: Recording[];
+  canAct: boolean;
   canAttach: boolean;
 }) {
   return (
@@ -212,13 +227,23 @@ function Recordings({
         <p className="text-sm text-muted-foreground">No recordings yet.</p>
       )}
       {recordings.map((recording) => (
-        <RecordingCard key={recording.id} recording={recording} />
+        <RecordingCard
+          key={recording.id}
+          recording={recording}
+          canAsk={canAct}
+        />
       ))}
     </section>
   );
 }
 
-function RecordingCard({ recording }: { recording: Recording }) {
+function RecordingCard({
+  recording,
+  canAsk,
+}: {
+  recording: Recording;
+  canAsk: boolean;
+}) {
   const { id, name, seconds, summary, createdAt } = recording;
   return (
     <article className="flex flex-col gap-4 rounded-[14px] border p-5 text-[15px]">
@@ -242,7 +267,7 @@ function RecordingCard({ recording }: { recording: Recording }) {
           </li>
         ))}
       </ol>
-      <RecordingQuestion ask={askAboutRecording.bind(null, id)} />
+      {canAsk && <RecordingQuestion ask={askAboutRecording.bind(null, id)} />}
     </article>
   );
 }

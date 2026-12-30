@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
 import { fakeGithub } from "@/lib/fixtures/github";
+import { signInAs } from "@/lib/fixtures/signed-in";
 import { createRequest } from "@/lib/requests";
 import { lastSync, listTickets } from "@/lib/tickets";
 
@@ -21,6 +22,10 @@ vi.mock("@/lib/github", async (original) => ({
   ...(await original<typeof import("@/lib/github")>()),
   githubConnect: () => connect,
 }));
+vi.mock("next/headers", async () => {
+  const fixture = await import("@/lib/fixtures/signed-in");
+  return fixture.nextHeaders;
+});
 // refresh only works inside a real Server Action.
 vi.mock("next/cache", async (original) => ({
   ...(await original<typeof import("next/cache")>()),
@@ -36,6 +41,7 @@ const press = (mode: string) => {
 };
 
 beforeEach(async () => {
+  await signInAs("agent");
   await query("delete from requests");
   await query("delete from tickets");
   await query("delete from syncs");
