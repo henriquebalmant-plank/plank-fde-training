@@ -16,6 +16,7 @@ import {
 } from "./knowledge-tools";
 import { InvalidInputError, type Tool } from "./tool";
 import { calculator } from "./tools/calculator";
+import { findContactTool } from "./tools/contacts";
 import { saveNoteTool } from "./tools/notes";
 import { readUrlTool, webSearchTool } from "./tools/web";
 
@@ -30,7 +31,10 @@ export type Query = <
 /** Whose pages read_url keeps. Without it, read_url fetches every time. */
 export type PageCache = Omit<CacheOptions, "db">;
 
-/** `db` is for the knowledge base's index, save_note and the ticket tools. */
+/**
+ * `db` is for the knowledge base's index, save_note, find_contact and the
+ * ticket tools.
+ */
 export type EmployeeOptions = Omit<KnowledgeOptions, "sections"> & {
   /** web_search is registered only when this is set. */
   braveKey?: string;
@@ -43,8 +47,8 @@ export type EmployeeOptions = Omit<KnowledgeOptions, "sections"> & {
 
 /**
  * For staff (the terminal): the whole knowledge base, calculator, read_url,
- * save_note, web_search when braveKey is set, and the ticket tools when github
- * is.
+ * save_note, find_contact, web_search when braveKey is set, and the ticket tools
+ * when github is.
  */
 export function employeeTools(options: EmployeeOptions): Tool[] {
   const { braveKey, github = {}, fetch, db, embedder, cache } = options;
@@ -56,6 +60,7 @@ export function employeeTools(options: EmployeeOptions): Tool[] {
     // a plain fetch would skip the DNS-rebinding check.
     readUrlTool({ cache: cache && { ...cache, db } }),
     saveNoteTool(db),
+    findContactTool(db),
     ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
     ...(githubEnabled(github)
       ? githubTools({ connect: githubConnect(github), repo: github.repo, db })
@@ -65,7 +70,8 @@ export function employeeTools(options: EmployeeOptions): Tool[] {
 
 /**
  * For the web chat, which anyone can open: only the sections a customer may
- * read, calculator and read_url. No notes, no web search and no tickets.
+ * read, calculator and read_url. No notes, no contacts, no web search and no
+ * tickets.
  */
 export function customerTools(
   options: Omit<KnowledgeOptions, "sections"> & { cache?: PageCache },

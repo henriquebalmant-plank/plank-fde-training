@@ -24,6 +24,7 @@ describe("employeeTools", () => {
       "grep",
       "read_url",
       "save_note",
+      "find_contact",
     ];
     expect(names(employeeTools({ db }))).toEqual(always);
     expect(names(employeeTools({ db, braveKey: "key" }))).toEqual([
@@ -65,7 +66,7 @@ describe("employeeTools", () => {
 });
 
 describe("customerTools", () => {
-  test("has no notes, no web search and no tickets, whatever it is given", () => {
+  test("has no notes, no contacts, no web search and no tickets, whatever it is given", () => {
     const github = { token: "t", repo: "acme/desk" };
     const options = { db, braveKey: "key", github };
     expect(names(customerTools(options))).toEqual([
