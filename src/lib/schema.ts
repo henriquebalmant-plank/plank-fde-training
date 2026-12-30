@@ -153,4 +153,40 @@ export const SCHEMA: readonly string[] = [
   `alter table traces
     add column if not exists fallback_from text,
     add column if not exists fallback_reason text`,
+  // A copy of the tickets in the customer's ticketing system
+  // (src/lib/tickets.ts). id is "owner/repo#number" and source names the
+  // system and the repository. updated_at is the ticketing system's time.
+  `create table if not exists tickets (
+    id text primary key,
+    source text not null,
+    number int not null,
+    title text not null,
+    body text not null,
+    state text not null,
+    assignee text,
+    labels jsonb not null default '[]',
+    link text not null,
+    updated_at timestamptz not null
+  )`,
+  `create index if not exists tickets_source_updated_at_idx
+    on tickets (source, updated_at desc)`,
+  // The last pull of each source: when, and how many tickets it got.
+  `create table if not exists syncs (
+    source text primary key,
+    pulled_at timestamptz not null default now(),
+    count int not null
+  )`,
+  // One row per write to the ticketing system. The key says what the write is
+  // about, and the row is claimed before the write, so a repeated call can't
+  // write twice. number and link are null until the write is recorded.
+  // created_at is the first claim, claimed_at the last attempt.
+  `create table if not exists filings (
+    kind text not null,
+    key text not null,
+    number int,
+    link text,
+    created_at timestamptz not null default now(),
+    claimed_at timestamptz not null default now(),
+    primary key (kind, key)
+  )`,
 ];
