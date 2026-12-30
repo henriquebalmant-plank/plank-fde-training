@@ -7,6 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { customer } from "@/lib/customer";
 import type { StoredTicket } from "@/lib/tickets";
 
 import { CELL, Head, RowHead, TABLE } from "../report-table";
@@ -51,6 +52,7 @@ export function TicketsTable({
 
 function TicketRow({ ticket }: { ticket: StoredTicket }) {
   const { key, title, state, assignee, labels, link, updatedAt } = ticket;
+  const team = customer.teams.find(({ id }) => id === ticket.team);
   return (
     <TableRow className="hover:bg-transparent">
       <RowHead>
@@ -61,7 +63,7 @@ function TicketRow({ ticket }: { ticket: StoredTicket }) {
           {title}
         </a>
         <div className="text-[13px]/5 font-normal text-muted-foreground">
-          {[`#${key}`, ...labels].join(" · ")}
+          {[`#${key}`, ...(team ? [team.label] : []), ...labels].join(" · ")}
         </div>
       </RowHead>
       <TableCell className={CELL}>

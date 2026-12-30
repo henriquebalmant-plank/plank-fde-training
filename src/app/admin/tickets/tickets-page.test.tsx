@@ -56,6 +56,14 @@ describe("TicketsTable", () => {
     expect(html).toContain("28 Dec, 18:36 UTC");
   });
 
+  test("shows the team's name after the number, when a ticket has one", () => {
+    const html = renderToStaticMarkup(
+      <TicketsTable tickets={[{ ...ticket, team: "finance" }]} pulled />,
+    );
+
+    expect(html).toContain("#7 · Finance · facilities · urgent");
+  });
+
   test("shows a closed ticket that nobody has", () => {
     const html = renderToStaticMarkup(
       <TicketsTable

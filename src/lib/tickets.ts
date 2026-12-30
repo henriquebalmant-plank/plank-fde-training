@@ -24,7 +24,8 @@ const PageSchema = z.object({
 /**
  * The repository's issues, open and closed, a page at a time. With `since`,
  * only those that changed at or after that time, and with `state`, only those
- * in it. The oldest change comes first, so a pull that stops halfway can go on from the newest one it stored.
+ * in it. The oldest change comes first, so a pull that stops halfway can go on
+ * from the newest one it stored.
  */
 export async function* issuePages(
   mcp: Pick<Mcp, "call">,
@@ -103,7 +104,8 @@ const CLOCK_SKEW_MS = 60 * 60 * 1000;
  * webhook that got lost, or a deletion. With `full` it reconciles: it reads
  * every issue, and logs and mends what the copy missed and what is gone.
  *
- * The first pull logs no lag and nothing missed: its lags would be the ages of old issues.
+ * The first pull logs no lag and nothing missed: its lags would be the ages of
+ * old issues.
  */
 export async function pullTickets(
   db: Query,
