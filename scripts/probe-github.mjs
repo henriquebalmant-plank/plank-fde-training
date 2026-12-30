@@ -51,7 +51,9 @@ for (const { number, state, title } of issues.slice(0, 5)) {
 await client.close();
 
 const refused = new Client({ name: "workbot-probe", version: "1.0.0" });
-await connect(refused, "not-a-token").then(
+// In the format of a real one, or GitHub calls it a bad request instead.
+const badToken = `github_pat_${"0".repeat(22)}_${"0".repeat(59)}`;
+await connect(refused, badToken).then(
   () => console.log("a bad token: connected, which is a surprise"),
   (error) => console.log(`a bad token: ${error.name}: ${error.message}`),
 );
