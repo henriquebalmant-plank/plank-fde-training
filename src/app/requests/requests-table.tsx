@@ -29,10 +29,13 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
 export function RequestsTable({
   requests,
   filtered = false,
+  canFile = false,
 }: {
   requests: WorkRequest[];
   /** Whether a filter is applied, which changes what an empty list says. */
   filtered?: boolean;
+  /** Whether the person may file one, which an empty list then offers. */
+  canFile?: boolean;
 }) {
   if (requests.length === 0 && filtered) {
     return (
@@ -54,12 +57,14 @@ export function RequestsTable({
     return (
       <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed px-6 py-12 text-center">
         <p className="text-muted-foreground">No requests yet.</p>
-        <Link
-          href="/requests/new"
-          className={buttonVariants({ variant: "outline" })}
-        >
-          File the first request
-        </Link>
+        {canFile && (
+          <Link
+            href="/requests/new"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            File the first request
+          </Link>
+        )}
       </div>
     );
   }

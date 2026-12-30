@@ -1,8 +1,17 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { query } from "@/lib/db";
+import { headersOf } from "@/lib/fixtures/signed-in";
 import { takeTraces } from "@/lib/fixtures/traces";
 import { modelFor } from "@/lib/models";
 import { PAGE_END } from "@/lib/page-end";
@@ -59,12 +68,19 @@ function reply(unified: "stop" | "length" = "stop") {
   return model;
 }
 
+/** The headers of a program that may call this. */
+let signedIn: Record<string, string>;
+beforeAll(async () => {
+  signedIn = await headersOf("agent");
+});
+
 function post(body: unknown, init: RequestInit = {}) {
   return POST(
     new Request("http://localhost/api/generate", {
       method: "POST",
       body: typeof body === "string" ? body : JSON.stringify(body),
       ...init,
+      headers: { ...signedIn, ...init.headers },
     }),
   );
 }
@@ -164,6 +180,20 @@ describe("POST /api/generate streams", () => {
 });
 
 describe("the instructions", () => {
+  test("give a viewer no action, because it can't file requests", async () => {
+    const model = reply();
+    const response = await post(
+      { prompt: "A request form" },
+      { headers: await headersOf("viewer") },
+    );
+    await response.text();
+
+    expect(response.status).toBe(200);
+    const sent = JSON.stringify(model.doStreamCalls[0].prompt);
+    expect(sent).toContain("BarChart");
+    expect(sent).not.toContain("submit_request");
+  });
+
   test("hold the catalog, the rules and the summary, not the user message", async () => {
     await createRequest({
       title: "New laptop",

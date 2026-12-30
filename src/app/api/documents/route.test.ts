@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { track } from "@/lib/analytics";
 import { fromUpload, ingest } from "@/lib/documents-store";
+import { headersOf } from "@/lib/fixtures/signed-in";
 import { modelCall, takeTraces } from "@/lib/fixtures/traces";
 import { modelFor } from "@/lib/models";
 import type { WorkRequest } from "@/lib/request-model";
@@ -46,11 +47,17 @@ const document = {
   createdAt: new Date("2026-12-22T15:30:01.000Z"),
 };
 
+/** The headers of a program that may call this. */
+let signedIn: Record<string, string>;
+beforeAll(async () => {
+  signedIn = await headersOf("agent");
+});
+
 function post(body: BodyInit, headers: Record<string, string> = {}) {
   return POST(
     new Request("http://localhost/api/documents", {
       method: "POST",
-      headers,
+      headers: { ...signedIn, ...headers },
       body,
     }),
   );
@@ -205,6 +212,7 @@ describe("POST /api/documents", () => {
     const oversized = new Request("http://localhost/api/documents", {
       method: "POST",
       headers: {
+        ...signedIn,
         "Content-Type": "multipart/form-data; boundary=x",
         "Content-Length": String(5 * MB),
       },

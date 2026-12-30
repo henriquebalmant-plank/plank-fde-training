@@ -206,6 +206,7 @@ describe("database MCP server", () => {
       "documents",
       "filings",
       "inbox",
+      "keys",
       "memories",
       "notes",
       "notifications",
@@ -213,10 +214,12 @@ describe("database MCP server", () => {
       "recordings",
       "reports",
       "requests",
+      "sessions",
       "sync_log",
       "syncs",
       "tickets",
       "traces",
+      "users",
     ];
     expect(JSON.parse(content.text)).toEqual([...written, ...generated].sort());
   });

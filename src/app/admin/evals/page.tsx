@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { io } from "next/cache";
 import { Suspense } from "react";
 
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import { readScoreboard } from "@/lib/scoreboard";
@@ -35,6 +36,7 @@ export default function EvalsPage() {
 }
 
 async function Report() {
+  await requireUser("viewer");
   await io();
   const [scoreboard, fallbacks] = await Promise.all([
     readScoreboard(),

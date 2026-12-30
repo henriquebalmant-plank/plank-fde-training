@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { FileUpload } from "@/components/file-upload";
 import { Track } from "@/lib/analytics";
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 
@@ -17,9 +18,8 @@ export const metadata: Metadata = {
 /** Seconds the page's actions may take: a document is read in two steps. */
 export const maxDuration = 120;
 
-// The page itself is static; only the upload and the form are Client Components.
-// Track reads the visitor cookie, so it waits behind Suspense and the rest
-// of the page still prerenders.
+// The headings are in the static shell. The upload and the form wait for the
+// role, behind Suspense, and so does Track, which reads the visitor cookie.
 export default function NewRequestPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6">
@@ -27,6 +27,21 @@ export default function NewRequestPage() {
       <p className="mt-2 text-muted-foreground">
         Tell us what you need and which team should pick it up.
       </p>
+      <Suspense
+        fallback={
+          <p className="mt-6 text-muted-foreground">Loading the form…</p>
+        }
+      >
+        <Intake />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Intake() {
+  await requireUser("agent");
+  return (
+    <>
       <section
         aria-label="File it from a document"
         className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-5 py-4"
@@ -51,6 +66,6 @@ export default function NewRequestPage() {
       <Suspense fallback={null}>
         <Track event="request_form_viewed" />
       </Suspense>
-    </main>
+    </>
   );
 }

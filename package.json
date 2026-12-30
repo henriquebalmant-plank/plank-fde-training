@@ -22,6 +22,7 @@
     "routes": "node --env-file-if-exists=.env.local --import tsx cli/routes.ts",
     "frameworks": "node --env-file-if-exists=.env.local --import tsx cli/frameworks.ts",
     "rule": "node --env-file-if-exists=.env.local --import tsx cli/rule.ts",
+    "users": "node --env-file-if-exists=.env.local --import tsx cli/users.ts",
     "generate": "node --import tsx cli/generate.ts",
     "generate:check": "node --import tsx cli/generate.ts --check",
     "lint": "eslint --max-warnings 0",

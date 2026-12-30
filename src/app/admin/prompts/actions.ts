@@ -3,15 +3,14 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 
-import { config } from "@/lib/config";
+import { requireUser } from "@/lib/current-user";
 import { query } from "@/lib/db";
 import { addVersion, setShares, SYSTEM } from "@/lib/prompts";
 
 import { MAX_NOTE, MAX_TEXT } from "./limits";
 
-// /admin has no sign-in yet (WB-21), so anyone could send these. Both refuse
-// on production, whatever the page shows: a Server Action is a public endpoint.
-const READ_ONLY = "Prompts are read-only on production.";
+// For admins, on production too. A Server Action is a public endpoint, whatever
+// page shows it, so each one checks the role itself.
 
 /** Logs the message only: the whole error object can hold the prompt's text. */
 function logFailure(what: string, error: unknown): void {
@@ -55,7 +54,7 @@ export async function saveSplit(
   _state: SplitState,
   formData: FormData,
 ): Promise<SplitState> {
-  if (config.environment === "production") return { error: READ_ONLY };
+  await requireUser("admin");
 
   const values: Record<string, string> = {};
   for (const [name, value] of formData) {
@@ -119,12 +118,11 @@ export async function createVersion(
   _state: VersionState,
   formData: FormData,
 ): Promise<VersionState> {
+  await requireUser("admin");
   const values = {
     note: field(formData, "note"),
     text: field(formData, "text"),
   };
-  if (config.environment === "production") return { error: READ_ONLY, values };
-
   const parsed = VersionSchema.safeParse(values);
   if (!parsed.success) {
     return { errors: z.flattenError(parsed.error).fieldErrors, values };

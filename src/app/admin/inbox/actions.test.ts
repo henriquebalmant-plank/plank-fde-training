@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
+import { signInAs } from "@/lib/fixtures/signed-in";
 import { getItem, listInbox, receive, updateItem } from "@/lib/inbox";
 import type { InboxStatus } from "@/lib/inbox-model";
 
@@ -11,6 +12,10 @@ const { send, refresh } = vi.hoisted(() => ({
   refresh: vi.fn(),
 }));
 vi.mock("@/inngest/client", () => ({ inngest: { send } }));
+vi.mock("next/headers", async () => {
+  const fixture = await import("@/lib/fixtures/signed-in");
+  return fixture.nextHeaders;
+});
 // refresh only works inside a real Server Action.
 vi.mock("next/cache", async (original) => ({
   ...(await original<typeof import("next/cache")>()),
@@ -29,6 +34,7 @@ function batch(...files: File[]): FormData {
 }
 
 beforeEach(async () => {
+  await signInAs("agent");
   await query("delete from inbox");
   send.mockReset();
   refresh.mockReset();

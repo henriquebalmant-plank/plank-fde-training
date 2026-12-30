@@ -25,7 +25,9 @@ const request: WorkRequest = {
 
 describe("RequestDetail", () => {
   test("shows the title, badges, details and created date", () => {
-    const html = renderToStaticMarkup(<RequestDetail request={request} />);
+    const html = renderToStaticMarkup(
+      <RequestDetail request={request} canAct />,
+    );
 
     expect(html).toContain("<h1");
     expect(html).toContain("Laptop for new hire");
@@ -39,7 +41,9 @@ describe("RequestDetail", () => {
   });
 
   test("shows the status with a button for each other status", () => {
-    const html = renderToStaticMarkup(<RequestDetail request={request} />);
+    const html = renderToStaticMarkup(
+      <RequestDetail request={request} canAct />,
+    );
 
     const section = html.match(
       /<section aria-label="Status"[^>]*>[\s\S]*?<\/section>/,
@@ -50,8 +54,20 @@ describe("RequestDetail", () => {
     expect(section).not.toContain("Mark as In progress");
   });
 
+  test("offers a viewer nothing to press", () => {
+    const html = renderToStaticMarkup(
+      <RequestDetail request={request} canAttach />,
+    );
+
+    expect(html).toContain("In progress");
+    expect(html).toContain("No report yet.");
+    expect(html).not.toMatch(/<(button|form|input)/);
+  });
+
   test("offers to investigate when there is no report", () => {
-    const html = renderToStaticMarkup(<RequestDetail request={request} />);
+    const html = renderToStaticMarkup(
+      <RequestDetail request={request} canAct />,
+    );
 
     const section = researchSection(html);
     expect(section).toContain("No report yet.");
@@ -62,6 +78,7 @@ describe("RequestDetail", () => {
     const html = renderToStaticMarkup(
       <RequestDetail
         request={request}
+        canAct
         report={{
           id: "1",
           requestId: request.id,
@@ -127,6 +144,7 @@ describe("RequestDetail", () => {
     const one = renderToStaticMarkup(
       <RequestDetail
         request={request}
+        canAct
         documents={[{ ...document, review: ["terms"] }]}
       />,
     );
@@ -134,6 +152,7 @@ describe("RequestDetail", () => {
     const none = renderToStaticMarkup(
       <RequestDetail
         request={request}
+        canAct
         documents={[{ ...document, review: [] }]}
       />,
     );
@@ -141,7 +160,9 @@ describe("RequestDetail", () => {
   });
 
   test("leaves the section out of a request without documents", () => {
-    const html = renderToStaticMarkup(<RequestDetail request={request} />);
+    const html = renderToStaticMarkup(
+      <RequestDetail request={request} canAct />,
+    );
     expect(html).not.toContain("Documents");
   });
 
@@ -157,7 +178,7 @@ describe("RequestDetail", () => {
 
   test("shows each recording's length, date, timeline and question box", () => {
     const html = renderToStaticMarkup(
-      <RequestDetail request={request} recordings={[recording]} />,
+      <RequestDetail request={request} canAct recordings={[recording]} />,
     );
 
     const section = recordingsSection(html);
@@ -173,7 +194,7 @@ describe("RequestDetail", () => {
 
   test("offers the upload only when the server can read one", () => {
     const html = renderToStaticMarkup(
-      <RequestDetail request={request} canAttach />,
+      <RequestDetail request={request} canAct canAttach />,
     );
 
     const section = recordingsSection(html);

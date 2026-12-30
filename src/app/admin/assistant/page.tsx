@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { Chat } from "@/components/chat/chat";
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 
 export const metadata: Metadata = {
@@ -18,8 +20,17 @@ export default function AssistantPage() {
         aria-label="Chat"
         className="mt-4 h-[600px] rounded-xl border p-4"
       >
-        <Chat id="admin-assistant" assistant={customer.assistant} />
+        <Suspense
+          fallback={<p className="text-muted-foreground">Loading chat…</p>}
+        >
+          <AssistantChat />
+        </Suspense>
       </section>
     </>
   );
+}
+
+async function AssistantChat() {
+  await requireUser("viewer");
+  return <Chat id="admin-assistant" assistant={customer.assistant} />;
 }

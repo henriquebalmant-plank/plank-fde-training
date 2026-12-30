@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { GET, POST } from "./route";
 import {
@@ -7,6 +7,7 @@ import {
   ListResponseSchema,
 } from "./types";
 import { query } from "@/lib/db";
+import { headersOf } from "@/lib/fixtures/signed-in";
 
 // connection() throws outside a Next.js request scope. These tests call the
 // handlers directly, so let it resolve at once.
@@ -24,18 +25,24 @@ const valid = {
   priority: "high",
 };
 
+/** The headers of a program that may call this. */
+let signedIn: Record<string, string>;
+beforeAll(async () => {
+  signedIn = await headersOf("agent");
+});
+
 function post(body: string, headers: Record<string, string> = {}) {
   return POST(
     new Request(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
+      headers: { "Content-Type": "application/json", ...signedIn, ...headers },
       body,
     }),
   );
 }
 
 async function list() {
-  const response = await GET();
+  const response = await GET(new Request(url, { headers: signedIn }));
   expect(response.status).toBe(200);
   return ListResponseSchema.parse(await response.json()).requests;
 }
@@ -47,7 +54,7 @@ beforeEach(async () => {
 
 describe("GET /api/requests", () => {
   test("returns an empty list, never cached", async () => {
-    const response = await GET();
+    const response = await GET(new Request(url, { headers: signedIn }));
 
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -152,6 +159,7 @@ describe("POST /api/requests", () => {
       // in TypeScript do not know the option yet.
       new Request(url, {
         method: "POST",
+        headers: signedIn,
         body: stream,
         duplex: "half",
       } as RequestInit & { duplex: "half" }),

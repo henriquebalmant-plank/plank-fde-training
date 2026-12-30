@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { VoiceLine } from "@/components/voice-line";
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { TEAM_LABELS } from "@/lib/teams";
 
@@ -12,7 +14,16 @@ export const metadata: Metadata = {
 export default function VoicePage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-7 sm:px-6 sm:py-10">
-      <VoiceLine assistant={customer.assistant} teamLabels={TEAM_LABELS} />
+      <Suspense
+        fallback={<p className="text-muted-foreground">Loading the line…</p>}
+      >
+        <Line />
+      </Suspense>
     </main>
   );
+}
+
+async function Line() {
+  await requireUser("agent");
+  return <VoiceLine assistant={customer.assistant} teamLabels={TEAM_LABELS} />;
 }

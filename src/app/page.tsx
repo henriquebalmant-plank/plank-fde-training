@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cn } from "cn";
+import { Suspense } from "react";
 
 import { buttonVariants } from "@/components/ui/button";
+import { shownRole } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
+import { permits } from "@/lib/roles";
 
 export const metadata: Metadata = {
   title: { absolute: `${customer.assistant} | Enterprise workflow platform` },
@@ -27,18 +30,9 @@ export default function Home() {
           <Link href="/chat" className={buttonVariants({ size: "lg" })}>
             Chat
           </Link>
-          <Link
-            href="/voice"
-            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
-          >
-            Voice
-          </Link>
-          <Link
-            href="/dashboards"
-            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
-          >
-            Dashboards
-          </Link>
+          <Suspense fallback={null}>
+            <EmployeeLinks />
+          </Suspense>
           <Link
             href="/settings"
             className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
@@ -55,5 +49,30 @@ export default function Home() {
         </div>
       </div>
     </main>
+  );
+}
+
+/** The header has no room for these on phones. */
+async function EmployeeLinks() {
+  const role = await shownRole();
+  return (
+    <>
+      {permits(role, "agent") && (
+        <Link
+          href="/voice"
+          className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+        >
+          Voice
+        </Link>
+      )}
+      {permits(role, "viewer") && (
+        <Link
+          href="/dashboards"
+          className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+        >
+          Dashboards
+        </Link>
+      )}
+    </>
   );
 }

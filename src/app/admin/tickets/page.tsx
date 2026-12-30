@@ -4,9 +4,11 @@ import { Suspense, type ReactNode } from "react";
 
 import { cacheSummary } from "@/lib/cache";
 import { config } from "@/lib/config";
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import { githubEnabled } from "@/lib/github";
+import { permits } from "@/lib/roles";
 import { countDrift, medianLags } from "@/lib/sync-log";
 import { lastSync, listTickets } from "@/lib/tickets";
 
@@ -24,19 +26,30 @@ export const metadata: Metadata = {
 const LAG_HOURS = 7 * 24;
 const DRIFT_HOURS = 24;
 
-// The heading is in the static shell. The copy is read per request, so the
+// The title is in the static shell. The rest is read per request, so the
 // fallback shows until it streams in.
 export default function TicketsPage() {
+  return (
+    <div className="flex flex-col gap-5">
+      <Suspense fallback={<Loading />}>
+        <Tickets />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Tickets() {
+  const { role } = await requireUser("viewer");
   const { github } = config;
   if (!githubEnabled(github)) {
     return (
-      <div className="flex flex-col gap-5">
+      <>
         <Heading>{customer.assistant} has no ticketing system yet.</Heading>
         <Note>
           Not configured. Set GITHUB_TOKEN and GITHUB_REPO to copy a
           repository&apos;s issues here.
         </Note>
-      </div>
+      </>
     );
   }
 
@@ -52,16 +65,7 @@ export default function TicketsPage() {
       .
     </Heading>
   );
-  return (
-    <div className="flex flex-col gap-5">
-      <Suspense fallback={<Loading heading={heading} />}>
-        <Copy heading={heading} />
-      </Suspense>
-    </div>
-  );
-}
 
-async function Copy({ heading }: { heading: ReactNode }) {
   await io();
   const [tickets, sync, lag, drift, cache] = await Promise.all([
     listTickets(query, "github"),
@@ -74,6 +78,7 @@ async function Copy({ heading }: { heading: ReactNode }) {
     <>
       <SyncPanel
         assistant={customer.assistant}
+        canSync={permits(role, "agent")}
         age={sync && formatAge(sync.pulledAt, new Date())}
       >
         {heading}
@@ -87,7 +92,11 @@ async function Copy({ heading }: { heading: ReactNode }) {
         drift={drift}
         cache={cache}
       />
-      <TicketsTable tickets={tickets} pulled={sync !== undefined} />
+      <TicketsTable
+        tickets={tickets}
+        pulled={sync !== undefined}
+        canSync={permits(role, "agent")}
+      />
     </>
   );
 }
@@ -101,10 +110,10 @@ function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-function Loading({ heading }: { heading: ReactNode }) {
+function Loading() {
   return (
     <>
-      {heading}
+      <Heading>&nbsp;</Heading>
       <div aria-busy="true">
         <p className="sr-only">Loading the tickets…</p>
         <div className="h-30 animate-pulse rounded-[10px] bg-muted" />

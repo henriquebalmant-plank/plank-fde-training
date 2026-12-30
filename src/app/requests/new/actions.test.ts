@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ingest } from "@/lib/documents-store";
+import { signInAs } from "@/lib/fixtures/signed-in";
 import { modelCall, takeTraces } from "@/lib/fixtures/traces";
 import { listRequests } from "@/lib/requests";
 
@@ -23,7 +24,8 @@ vi.mock("@/lib/models", () => ({
 const request = vi.hoisted(() => ({
   visitor: undefined as string | undefined,
 }));
-vi.mock("next/headers", () => ({
+vi.mock("next/headers", async () => ({
+  ...(await import("@/lib/fixtures/signed-in")).nextHeaders,
   cookies: async () => ({
     get: () => request.visitor && { value: request.visitor },
   }),
@@ -41,6 +43,7 @@ function formData(fields: Record<string, string>): FormData {
 }
 
 beforeEach(async () => {
+  await signInAs("agent");
   // Start every test with an empty table.
   await query("delete from requests");
   redirect.mockClear();

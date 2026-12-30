@@ -28,6 +28,8 @@ const nextConfig: NextConfig = {
     ],
   },
   experimental: {
+    // For forbidden(), which shows src/app/forbidden.tsx.
+    authInterrupts: true,
     // Recordings are uploaded to a Server Action on the request page.
     serverActions: { bodySizeLimit: "50mb" },
     // Proxy runs on that page too, and cuts a body off at 10 MB by default.

@@ -18,6 +18,7 @@ const EXAMPLES = [
   },
   {
     label: "Request form",
+    files: true,
     prompt:
       "An intake form that files a work request. Ask for the title, details, team and priority, with a button that submits it, and show whether it was filed.",
   },
@@ -32,6 +33,8 @@ type PageProps = {
   /** What the assistant calls itself. */
   assistant: string;
   teamLabels: TeamLabels;
+  /** Whether the person may file requests, and so build a form that does. */
+  canFile: boolean;
 };
 
 /** The longest prompt /api/generate accepts. */
@@ -133,6 +136,7 @@ export type GeneratorViewProps = PageProps & {
 export function GeneratorView({
   assistant,
   teamLabels,
+  canFile,
   spec,
   editing,
   streaming,
@@ -216,16 +220,18 @@ export function GeneratorView({
 
       {!started && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {EXAMPLES.map(({ label, prompt }) => (
-            <Button
-              key={label}
-              variant="outline"
-              className="h-11 rounded-[10px] px-3.5"
-              onClick={() => generate(prompt)}
-            >
-              {label}
-            </Button>
-          ))}
+          {EXAMPLES.filter(({ files }) => canFile || !files).map(
+            ({ label, prompt }) => (
+              <Button
+                key={label}
+                variant="outline"
+                className="h-11 rounded-[10px] px-3.5"
+                onClick={() => generate(prompt)}
+              >
+                {label}
+              </Button>
+            ),
+          )}
         </div>
       )}
 

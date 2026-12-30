@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
 describe("AdminNav", () => {
   test("marks the overview as the current page on /admin", () => {
     pathname.current = "/admin";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const overview = html.match(/<a [^>]*href="\/admin"[^>]*>/)?.[0];
 
@@ -22,7 +22,7 @@ describe("AdminNav", () => {
 
   test("marks settings, not the overview, as current on /admin/settings", () => {
     pathname.current = "/admin/settings";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const overview = html.match(/<a [^>]*href="\/admin"[^>]*>/)?.[0];
     const settings = html.match(/<a [^>]*href="\/admin\/settings"[^>]*>/)?.[0];
@@ -34,7 +34,7 @@ describe("AdminNav", () => {
 
   test("links to the assistant and marks only it on /admin/assistant", () => {
     pathname.current = "/admin/assistant";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const assistant = html.match(
       /<a [^>]*href="\/admin\/assistant"[^>]*>/,
@@ -46,7 +46,7 @@ describe("AdminNav", () => {
 
   test("links to the inbox after the overview and marks only it", () => {
     pathname.current = "/admin/inbox";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
@@ -60,7 +60,7 @@ describe("AdminNav", () => {
 
   test("links to the tickets after the inbox and marks only them", () => {
     pathname.current = "/admin/tickets";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
@@ -74,7 +74,7 @@ describe("AdminNav", () => {
 
   test("links to the traces after the tickets and marks only them", () => {
     pathname.current = "/admin/traces";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
@@ -88,7 +88,7 @@ describe("AdminNav", () => {
 
   test("links to the evals after the traces and marks only them", () => {
     pathname.current = "/admin/evals";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
@@ -102,7 +102,7 @@ describe("AdminNav", () => {
 
   test("links to the prompts after the evals and marks only them", () => {
     pathname.current = "/admin/prompts";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
@@ -114,22 +114,31 @@ describe("AdminNav", () => {
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
 
-  test("links to every generated page, just before the settings", () => {
-    const html = renderToStaticMarkup(<AdminNav />);
+  test("links to every generated page, just before the users and the settings", () => {
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     const hrefs = [...html.matchAll(/ href="([^"]+)"/g)].map(
       ([, href]) => href,
     );
 
-    expect(hrefs.slice(-EMPLOYEE_PAGES.length - 1)).toEqual([
+    expect(hrefs.slice(-EMPLOYEE_PAGES.length - 2)).toEqual([
       ...EMPLOYEE_PAGES.map(({ href }) => href),
+      "/admin/users",
       "/admin/settings",
     ]);
   });
 
+  test("leaves the prompts and the users to admins", () => {
+    const html = renderToStaticMarkup(<AdminNav role="agent" />);
+
+    expect(html).toContain('href="/admin/inbox"');
+    expect(html).not.toContain('href="/admin/prompts"');
+    expect(html).not.toContain('href="/admin/users"');
+  });
+
   test("marks nothing as current on a page outside the nav", () => {
     pathname.current = "/admin/unknown";
-    const html = renderToStaticMarkup(<AdminNav />);
+    const html = renderToStaticMarkup(<AdminNav role="admin" />);
 
     expect(html).toContain('href="/admin"');
     expect(html).not.toContain("aria-current");

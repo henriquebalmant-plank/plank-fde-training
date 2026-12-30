@@ -26,14 +26,12 @@ const versions: PromptVersion[] = [
   },
 ];
 
-const render = (readOnly: boolean) =>
-  renderToStaticMarkup(
-    <PromptVersions versions={versions} readOnly={readOnly} />,
-  );
+const render = () =>
+  renderToStaticMarkup(<PromptVersions versions={versions} />);
 
 describe("PromptVersions", () => {
   test("shows each version's note, date, share and text", () => {
-    const html = render(false);
+    const html = render();
 
     expect(html).toContain("Adds a rule.");
     expect(html).toContain("Dec 23, 10:05 UTC");
@@ -43,17 +41,6 @@ describe("PromptVersions", () => {
   });
 
   test("starts a new version from the newest text", () => {
-    expect(render(false)).toMatch(/<textarea[^>]*>The second text\.</);
-  });
-
-  test("has no form on production, and says why", () => {
-    const html = render(true);
-
-    expect(html).toContain(
-      "Read-only on production until WorkBot has sign-in.",
-    );
-    expect(html).toContain("30%");
-    expect(html).toContain("Read version 1");
-    expect(html).not.toMatch(/<(form|input|textarea|button)/);
+    expect(render()).toMatch(/<textarea[^>]*>The second text\.</);
   });
 });

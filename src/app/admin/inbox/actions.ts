@@ -9,20 +9,22 @@ import {
   documentReviewed,
   remindersRequested,
 } from "@/inngest/events";
+import { requireUser } from "@/lib/current-user";
 import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 import { fromUpload } from "@/lib/documents-store";
 import { discard, getItem, receive } from "@/lib/inbox";
 import { MAX_BATCH_FILES } from "@/lib/inbox-model";
 
-// Public by design until sign-in exists (WB-21): anyone can upload documents,
-// which spends on the Anthropic key, decide on one or run the reminders. The
-// limits on a batch bound what one upload can cost.
+// For agents: a Server Action is a public endpoint, whatever page shows it, and
+// an upload spends on the Anthropic key. The limits on a batch bound what one
+// upload can cost.
 
 /**
  * Keeps the uploaded files and starts one workflow run for each. Returns
  * before any model reads them: the runs do that.
  */
 export async function uploadDocuments(formData: FormData): Promise<void> {
+  await requireUser("agent");
   const files = formData
     .getAll("documents")
     .filter((value) => value instanceof File);
@@ -60,6 +62,7 @@ const ReviewSchema = z.object({
 
 /** Sends a person's decision to the run that is waiting for it. */
 export async function review(id: string, decision: string): Promise<void> {
+  await requireUser("agent");
   const parsed = ReviewSchema.safeParse({ id, decision });
   // The buttons only send valid decisions, so this means a forged request.
   if (!parsed.success) return;
@@ -75,6 +78,7 @@ export async function review(id: string, decision: string): Promise<void> {
 
 /** Runs the daily reminders now. */
 export async function runReminders(): Promise<void> {
+  await requireUser("agent");
   await inngest.send(remindersRequested.create());
 
   refresh();

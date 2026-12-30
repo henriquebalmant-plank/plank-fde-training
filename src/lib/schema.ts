@@ -291,6 +291,35 @@ const BEFORE_ISOLATION: readonly string[] = [
   ...STATEMENTS,
   // The tables of the entities in content/entities/ (pnpm generate).
   ...TABLES,
+  // Who can sign in (src/lib/auth.ts): people and services.
+  `create table if not exists users (
+    id uuid primary key default gen_random_uuid(),
+    name text not null,
+    role text not null check (role in ('viewer', 'agent', 'admin')),
+    created_at timestamptz not null default now()
+  )`,
+  // The keys they sign in with. hash is the key's SHA-256, never the key, and
+  // last4 its last characters, to tell a person's keys apart. A revoked key
+  // keeps its row.
+  `create table if not exists keys (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null references users (id) on delete cascade,
+    hash text not null unique,
+    last4 text not null,
+    created_at timestamptz not null default now(),
+    last_used_at timestamptz,
+    revoked_at timestamptz
+  )`,
+  `create index if not exists keys_user_id_idx on keys (user_id)`,
+  // Signed-in browsers. hash is the SHA-256 of the token in the cookie, and
+  // key_id the key it came from.
+  `create table if not exists sessions (
+    hash text primary key,
+    key_id uuid not null references keys (id) on delete cascade,
+    created_at timestamptz not null default now(),
+    expires_at timestamptz not null
+  )`,
+  `create index if not exists sessions_key_id_idx on sessions (key_id)`,
   // New statements go here. A table gets its tenant column and its policy from
   // ISOLATION; a key that two tenants can both have also goes in KEYS.
 ];

@@ -6,7 +6,7 @@
 //   each with its own buckets, and a restart or a deploy fills them again.
 // - The chat keys them by visitor id, which nobody signs: a caller can send a
 //   new made-up id with each request and always find a full bucket.
-// Sign-in (WB-21) closes the second gap.
+// The chat is public, so sign-in (WB-166) leaves the second gap open.
 
 /** fullAt: when the bucket is full again, and so no longer worth keeping. */
 type Bucket = { tokens: number; at: number; fullAt: number };

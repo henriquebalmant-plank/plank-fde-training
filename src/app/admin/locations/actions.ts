@@ -5,9 +5,9 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 
 import { createLocation, type NewLocationInput } from "@/generated/location";
+import { requireUser } from "@/lib/current-user";
 
-// Public by design until sign-in exists (WB-21): a Server Action is a public
-// endpoint, whatever page shows it.
+// For agents: a Server Action is a public endpoint, whatever page shows it.
 
 type Field = keyof NewLocationInput;
 
@@ -24,6 +24,7 @@ export async function addLocation(
   _state: LocationFormState,
   form: FormData,
 ): Promise<LocationFormState> {
+  await requireUser("agent");
   const text = (name: Field) => {
     const value = form.get(name);
     return typeof value === "string" ? value.trim() : "";

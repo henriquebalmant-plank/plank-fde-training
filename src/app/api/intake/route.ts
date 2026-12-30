@@ -1,10 +1,10 @@
-// Public by design until sign-in exists (WB-21): anyone can create a request
-// here, which spends on the Anthropic key. The message and output limits bound
-// what one call can cost.
+// For agents: a call creates a request and spends on the Anthropic key. The
+// message and output limits bound what one call can cost.
 
 import { z } from "zod";
 
 import { track } from "@/lib/analytics";
+import { authorized } from "@/lib/current-user";
 import { intake } from "@/lib/intake";
 import { modelFor } from "@/lib/models";
 import { readBody } from "@/lib/read-body";
@@ -23,6 +23,9 @@ import {
 const MAX_BODY_BYTES = 64 * 1024;
 
 export async function POST(request: Request) {
+  const access = await authorized(request, "agent");
+  if ("response" in access) return access.response;
+
   // Reject an oversized body before reading it. The header can be missing
   // or wrong (chunked uploads), so the read itself also stops at the limit.
   const header = request.headers.get("content-length");

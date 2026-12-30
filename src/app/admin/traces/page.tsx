@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { io } from "next/cache";
 import { Suspense } from "react";
 
+import { requireUser } from "@/lib/current-user";
 import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import { traceSummary } from "@/lib/tracing";
@@ -33,6 +34,7 @@ export default function TracesPage() {
 }
 
 async function Report() {
+  await requireUser("viewer");
   await io();
   return <TracesReport summary={await traceSummary(query, 24)} />;
 }
