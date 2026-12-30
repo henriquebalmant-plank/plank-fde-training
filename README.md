@@ -28,18 +28,21 @@ Vercel hosts the app and builds it on every push. `main` is production, and ever
 
 Each environment has its own project or variables, its own keys and its own database, so work on one can't change another.
 
-| Variable                                   | Development (`.env.local`)                            | Staging (Vercel Preview)                     | Production (Vercel Production)    |
-| ------------------------------------------ | ----------------------------------------------------- | -------------------------------------------- | --------------------------------- |
-| `DATABASE_URL`                             | Your own Postgres, or unset for the embedded database | A database of its own, such as a Neon branch | The production database           |
-| `ANTHROPIC_API_KEY`                        | Your key                                              | A key of its own                             | A key of its own                  |
-| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Unset: `pnpm inngest` runs the workflows              | From Inngest's Vercel integration            | From Inngest's Vercel integration |
-| `ALERT_DAILY_DOLLARS`                      | Optional, 5 by default                                | Optional                                     | Optional                          |
+| Variable                                   | Development (`.env.local`)                                       | Staging (Vercel Preview)                     | Production (Vercel Production)     |
+| ------------------------------------------ | ---------------------------------------------------------------- | -------------------------------------------- | ---------------------------------- |
+| `DATABASE_URL`                             | Your own Postgres, or unset for the embedded database            | A database of its own, such as a Neon branch | The production database            |
+| `ANTHROPIC_API_KEY`                        | Your key                                                         | A key of its own                             | A key of its own                   |
+| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Unset: `pnpm inngest` runs the workflows                         | From Inngest's Vercel integration            | From Inngest's Vercel integration  |
+| `GITHUB_TOKEN`, `GITHUB_REPO`              | Optional: a token for one repository, with Issues read and write | Unset                                        | Unset until `/admin` has a sign-in |
+| `ALERT_DAILY_DOLLARS`                      | Optional, 5 by default                                           | Optional                                     | Optional                           |
 
 `.env.example` lists every variable and says what each one is for. Keys stay on the server: never put one in a `NEXT_PUBLIC_` variable.
 
 - **Database:** Postgres with the pgvector extension, such as Neon. The app creates its tables when it first connects.
 - **Workflows:** Inngest Cloud runs the functions in `src/inngest/`. Its Vercel integration sets the two Inngest keys and syncs the functions on each deploy. When Vercel's Deployment Protection blocks that sync, register them by hand: `curl -X PUT https://<production domain>/api/inngest`.
 - **Knowledge base:** run `pnpm knowledge:index` with that environment's `DATABASE_URL` after editing `content/knowledge/`.
+
+- **Tickets:** with `GITHUB_TOKEN` and `GITHUB_REPO` set, WorkBot copies that repository's issues every 15 minutes to `/admin/tickets`, and `pnpm chat` can find, file and comment on them. [Integrations](docs/integrations.md) says how, and compares the 3 routes to a customer's system.
 
 To release:
 
