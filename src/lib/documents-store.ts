@@ -118,6 +118,14 @@ export async function listDocuments(
   return rows.map((row) => StoredDocumentSchema.parse(row));
 }
 
+/** Every document, oldest first. */
+export async function allDocuments(): Promise<StoredDocument[]> {
+  const rows = await query(
+    `select ${COLUMNS} from documents order by created_at, id`,
+  );
+  return rows.map((row) => StoredDocumentSchema.parse(row));
+}
+
 /**
  * Files a document as a work request: names its kind, reads it with that
  * kind's schema, creates the request and keeps the record with it. Nothing is
