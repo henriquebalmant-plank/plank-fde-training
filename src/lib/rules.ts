@@ -107,7 +107,12 @@ export function ruleFiles(customerId: string): [string, string] {
 export function loadRules(customerId: string, content = CONTENT): Rule[] {
   const [product, own] = ruleFiles(customerId);
   const read = (file: string) => {
-    const text = readFileSync(path.join(content, file), "utf8");
+    const text = readFileSync(
+      // next.config.ts lists the files. Traced from here, every function
+      // would carry the whole project.
+      path.join(/* turbopackIgnore: true */ content, file),
+      "utf8",
+    );
     try {
       return parseRules(text);
     } catch (error) {
@@ -119,7 +124,9 @@ export function loadRules(customerId: string, content = CONTENT): Rule[] {
   // A customer without a file has no rules of its own.
   const table = [
     ...read(product),
-    ...(existsSync(path.join(content, own)) ? read(own) : []),
+    ...(existsSync(path.join(/* turbopackIgnore: true */ content, own))
+      ? read(own)
+      : []),
   ];
   const { data, error } = RulesSchema.safeParse(table);
   if (data) return data;
