@@ -1,0 +1,17 @@
+{
+  "name": "vendor",
+  "plural": "vendors",
+  "label": "Vendor",
+  "access": "employee",
+  "fields": [
+    { "name": "name", "type": "text", "required": true, "max": 120 },
+    { "name": "email", "type": "email" },
+    {
+      "name": "category",
+      "type": "choice",
+      "options": ["Goods", "Services", "Software"],
+      "default": "Goods"
+    },
+    { "name": "notes", "type": "text", "multiline": true, "max": 2000 }
+  ]
+}

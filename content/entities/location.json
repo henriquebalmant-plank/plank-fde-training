@@ -1,0 +1,17 @@
+{
+  "name": "location",
+  "plural": "locations",
+  "label": "Location",
+  "access": "employee",
+  "fields": [
+    { "name": "name", "type": "text", "required": true, "max": 120 },
+    {
+      "name": "kind",
+      "type": "choice",
+      "required": true,
+      "options": ["Warehouse", "Office", "Shop"]
+    },
+    { "name": "dockDoors", "type": "number", "max": 200 },
+    { "name": "address", "type": "text", "multiline": true, "max": 500 }
+  ]
+}
