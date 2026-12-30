@@ -16,6 +16,14 @@ export const INBOX_STATUSES = [
 
 export type InboxStatus = (typeof INBOX_STATUSES)[number];
 
+/** Its run has ended, so nothing reads the file again. */
+export const FINISHED_STATUSES = [
+  "stored",
+  "rejected",
+  "expired",
+  "failed",
+] as const satisfies readonly InboxStatus[];
+
 export const INBOX_STATUS_LABELS: Record<InboxStatus, string> = {
   received: "Received",
   extracted: "Reading",

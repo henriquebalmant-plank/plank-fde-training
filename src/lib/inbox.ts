@@ -86,13 +86,17 @@ export async function discard(ids: string[]): Promise<void> {
   );
 }
 
-/** The uploaded file, ready for the model. */
+/**
+ * The uploaded file, ready for the model. Undefined too for one that retention
+ * has deleted (src/lib/retention.ts): the document's record stays without it.
+ */
 export async function fileOf(
   id: string,
 ): Promise<Extract<Source, { kind: "file" }> | undefined> {
   if (!isId(id)) return undefined;
   const [row] = await query(
-    `select bytes, media_type as "mediaType" from inbox where id = $1`,
+    `select bytes, media_type as "mediaType" from inbox
+     where id = $1 and bytes is not null`,
     [id],
   );
   if (!row) return undefined;

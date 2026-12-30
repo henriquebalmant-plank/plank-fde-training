@@ -13,6 +13,7 @@ import { z } from "zod";
 import defaultSettings from "../../content/defaults.json";
 import { SECTIONS, type Section } from "./sections";
 import {
+  longerWindows,
   OverridesSchema,
   resolve,
   SettingsSchema,
@@ -45,6 +46,8 @@ export type Customer = {
   /** What this customer changes in content/defaults.json. */
   settings?: Overrides;
 };
+
+const defaults = SettingsSchema.parse(defaultSettings);
 
 const text = z.string().trim().min(1);
 
@@ -80,7 +83,7 @@ export const CustomerSchema: z.ZodType<Customer> = z
     customerSections: z.array(z.enum(SECTIONS)).min(1),
     settings: OverridesSchema.optional(),
   })
-  .superRefine(({ teams, filing, escalation }, context) => {
+  .superRefine(({ teams, filing, escalation, settings }, context) => {
     const ids = teams.map(({ id }) => id);
     ids.forEach((id, i) => {
       if (ids.indexOf(id) !== i) {
@@ -101,6 +104,13 @@ export const CustomerSchema: z.ZodType<Customer> = z
           });
         }
       }
+    }
+    for (const { field, max } of longerWindows(defaults, settings)) {
+      context.addIssue({
+        code: "custom",
+        path: ["settings", "retention", field],
+        message: `A customer may only shorten this: use ${max} or fewer.`,
+      });
     }
   });
 
@@ -133,8 +143,6 @@ export function loadCustomer(id: string): Customer & { id: string } {
 // next.config.ts writes the build's CUSTOMER here, so a build serves one
 // customer, whatever the environment it starts in.
 export const customer = loadCustomer(process.env.CUSTOMER || DEFAULT_CUSTOMER);
-
-const defaults = SettingsSchema.parse(defaultSettings);
 
 /** The customer's settings over the defaults, under the routes from ROUTES. */
 export function settingsWith(routes: FirstRoutes = {}): Settings {

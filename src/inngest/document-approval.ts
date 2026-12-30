@@ -30,7 +30,7 @@ const INBOX = "/admin/inbox";
 /** The uploaded file. A retry can't bring back one that isn't there. */
 async function read(id: string) {
   const file = await fileOf(id);
-  if (!file) throw new NonRetriableError(`Document ${id} isn't in the inbox.`);
+  if (!file) throw new NonRetriableError(`Document ${id} has no file.`);
   return file;
 }
 

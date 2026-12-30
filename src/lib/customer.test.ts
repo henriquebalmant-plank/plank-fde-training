@@ -48,6 +48,21 @@ describe("CustomerSchema", () => {
     );
   });
 
+  test("may shorten a retention window, never lengthen it", () => {
+    const refusedWith = (retention: object) =>
+      refused({ ...file, settings: { retention } });
+    expect(refusedWith({ tracesDays: 90, documentsDays: 1 })).toEqual([]);
+    expect(refusedWith({ tracesDays: 91, documentsDays: 31 })).toEqual([
+      "settings.retention.tracesDays: A customer may only shorten this: use 90 or fewer.",
+      "settings.retention.documentsDays: A customer may only shorten this: use 30 or fewer.",
+    ]);
+    for (const tracesDays of [0, -1, 1.5]) {
+      expect(refusedWith({ tracesDays })[0]).toMatch(
+        /^settings\.retention\.tracesDays: /,
+      );
+    }
+  });
+
   test("refuses a team named twice", () => {
     const teams = [...file.teams, { ...file.teams[0], label: "Builders" }];
     expect(refused({ ...file, teams })).toEqual([
