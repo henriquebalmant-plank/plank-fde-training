@@ -152,6 +152,11 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-149 | Sync tickets into Postgres and show them at /admin/tickets   | M    | 27  | Done    |
 | WB-150 | Find, file and comment on tickets with 3 product-level tools | L    | 27  | Done    |
 | WB-151 | Compare the 3 integration routes and record the choice       | S    | 27  | Done    |
+| WB-152 | Map tickets and contacts to one shape                        | L    | 28  | Done    |
+| WB-153 | Clean tickets, contacts and invoices with a rule table       | M    | 28  | Done    |
+| WB-154 | Sync tickets by pull, webhook and nightly reconciliation     | L    | 28  | Done    |
+| WB-155 | Cache web pages with a stated age                            | M    | 28  | Done    |
+| WB-156 | Write up the data layer and record the decision              | S    | 28  | Done    |
 | WB-21  | Require sign-in for the admin console                        | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for               | S    | 30  | Backlog |
 
@@ -1015,6 +1020,30 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 - Every entry in the comparison is measured, from documentation, or unknown.
 - A reader with a token can repeat the measured column. D18 has the choice.
 
+### WB-152: Map tickets and contacts to one shape
+
+- An issue from the pull and one from the webhook give the same ticket, and each row keeps the source's record.
+- An older version never replaces a newer row, and Day 27's rows move to the new ids.
+
+### WB-153: Clean tickets, contacts and invoices with a rule table
+
+- The terminal chat's tool finds a contact by a phone typed differently from its document.
+- A ticket's row has its team and the rule that set it. An invoice over 5,000 waits for a person.
+
+### WB-154: Sync tickets by pull, webhook and nightly reconciliation
+
+- `/admin/tickets` shows the median lag by webhook and by pull, and what reconciliation found.
+- A forged delivery gets 401 and changes nothing.
+
+### WB-155: Cache web pages with a stated age
+
+- A page read twice is a miss, then a hit, and the answer starts with the time it was fetched.
+- One tenant never gets another's page.
+
+### WB-156: Write up the data layer and record the decision
+
+- `docs/data-layer.md` names the run behind each number, and says what isn't built. D19 has the decision.
+
 ### WB-21: Require sign-in for the admin console
 
 - Visiting any `/admin` page without signing in redirects to a sign-in page.
@@ -1055,4 +1084,4 @@ Found while documenting WorkBot (WB-116). The reasons are in [architecture.md](a
 - **Transcripts:** store conversations on the server, with an owner and a retention period. Needs WB-21.
 - **Corrections in review:** let a reviewer correct a document's fields in the inbox.
 - **Delivery of notices:** send the outbox by email or chat.
-- **Retention:** delete old files in `inbox` and old rows in `traces`.
+- **Retention:** delete old files in `inbox` and old rows in `traces`, `cache`, `cache_reads` and `sync_log`.
