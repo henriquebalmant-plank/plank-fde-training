@@ -4,8 +4,10 @@
 // --temperature <n>, --max-tokens <n>. Type /help in the chat for commands.
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
-// so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY, BRAVE_SEARCH_KEY and
-// VOYAGE_API_KEY itself, and DATABASE_URL through cli/db.ts.
+// so it reads ANTHROPIC_API_KEY, OPENAI_API_KEY, BRAVE_SEARCH_KEY,
+// VOYAGE_API_KEY, GITHUB_TOKEN and GITHUB_REPO itself, and DATABASE_URL through
+// cli/db.ts. With both GITHUB_ variables set, the chat can find, file and
+// comment on tickets.
 import { createInterface } from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 
@@ -107,6 +109,10 @@ function parseFlags(): Session {
     tools: employeeTools({
       ...knowledge,
       braveKey: process.env.BRAVE_SEARCH_KEY,
+      github: {
+        token: process.env.GITHUB_TOKEN,
+        repo: process.env.GITHUB_REPO,
+      },
     }),
     db: query,
   });

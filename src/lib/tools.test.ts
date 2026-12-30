@@ -32,13 +32,30 @@ describe("employeeTools", () => {
     ]);
   });
 
+  test("registers the ticket tools only with a token and a repository", () => {
+    const github = { token: "t", repo: "acme/desk" };
+    expect(names(employeeTools({ db, github })).slice(-3)).toEqual([
+      "find_ticket",
+      "file_ticket",
+      "comment_on_ticket",
+    ]);
+    const without = names(employeeTools({ db }));
+    for (const partial of [{ token: "t" }, { repo: "acme/desk" }, {}]) {
+      expect(names(employeeTools({ db, github: partial }))).toEqual(without);
+    }
+  });
+
   test("sees every section", async () => {
     const { result } = await runTool(employeeTools({ db }), "ls", {});
     expect(result.split("\n")).toEqual(SECTIONS.map((name) => `${name}/`));
   });
 
   test("gives every tool a unique snake_case name and a description", () => {
-    const tools = employeeTools({ db, braveKey: "key" });
+    const tools = employeeTools({
+      db,
+      braveKey: "key",
+      github: { token: "t", repo: "acme/desk" },
+    });
     expect(new Set(names(tools)).size).toBe(tools.length);
     for (const t of tools) {
       expect(t.name).toMatch(/^[a-z][a-z0-9_]*$/);
@@ -48,8 +65,10 @@ describe("employeeTools", () => {
 });
 
 describe("customerTools", () => {
-  test("has no notes and no web search", () => {
-    expect(names(customerTools({ db }))).toEqual([
+  test("has no notes, no web search and no tickets, whatever it is given", () => {
+    const github = { token: "t", repo: "acme/desk" };
+    const options = { db, braveKey: "key", github };
+    expect(names(customerTools(options))).toEqual([
       "calculator",
       "find",
       "ls",
