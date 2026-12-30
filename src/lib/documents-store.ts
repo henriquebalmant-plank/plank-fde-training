@@ -10,6 +10,7 @@ import {
   schemas,
   storedSchemas,
   type Document,
+  type DocumentType,
 } from "@/lib/document-model";
 import { classify, toRequest } from "@/lib/documents";
 import {
@@ -21,6 +22,7 @@ import {
 } from "@/lib/extract";
 import type { WorkRequest } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
+import { applyRules } from "@/lib/rules";
 
 // Documents filed as requests. WorkBot keeps the record it read, not the
 // file. Documents are personal, so never log what one says.
@@ -64,12 +66,30 @@ export type StoredDocument = Document & {
 const COLUMNS = `id::text as id, request_id as "requestId", type, name, data,
   confidence, review, created_at as "createdAt"`;
 
-/** Keeps what WorkBot read in a document with its request. */
+/** The fields to check: the model's doubts, then what a rule flags. */
+export function toReview(
+  type: DocumentType,
+  record: Record<string, unknown>,
+  review: string[],
+): string[] {
+  if (type !== "invoice") return review;
+  return [...new Set([...review, ...applyRules("invoice", record).flags])];
+}
+
+/**
+ * Keeps what WorkBot read in a document with its request. The invoice rules
+ * add to `review`, unless the document is `checked`: then the rules have run,
+ * and a person has approved what they flagged.
+ */
 export async function saveDocument(
   requestId: string,
   document: Document & Pick<StoredDocument, "name" | "confidence" | "review">,
+  { checked = false } = {},
 ): Promise<StoredDocument> {
-  const { type, name, data, confidence, review } = document;
+  const { type, name, data, confidence } = document;
+  const review = checked
+    ? document.review
+    : toReview(type, data, document.review);
   // The values themselves: both drivers serialize a value bound to a jsonb
   // column, so a JSON string would be encoded twice.
   const [row] = await query(

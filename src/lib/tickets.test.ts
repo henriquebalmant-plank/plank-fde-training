@@ -258,11 +258,18 @@ describe("findTickets", () => {
         body: "Near the light switch.",
         state: "open",
         assignee: null,
-        team: null,
+        team: "operations",
         labels: ["facilities"],
         link: "https://github.com/acme/desk/issues/2",
         updatedAt: "2026-12-01T09:02:00.000Z",
-        applied: [],
+        applied: [
+          {
+            rule: "ticket-operations",
+            field: "team",
+            from: null,
+            to: "operations",
+          },
+        ],
       },
     ]);
   });

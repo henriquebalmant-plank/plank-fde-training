@@ -229,6 +229,23 @@ describe("upsertTicket", () => {
     expect(title).toBe("Light out in bay 4");
   });
 
+  test("the row carries its team and the rule that set it", async () => {
+    const titled = (title: string) => issue({ ...listed, title });
+    const row = async () =>
+      (await query("select team, applied from tickets"))[0];
+
+    await upsertTicket(query, titled("Invoice 4471 is wrong"));
+    expect(await row()).toEqual({
+      team: "finance",
+      applied: [
+        { rule: "ticket-finance", field: "team", from: null, to: "finance" },
+      ],
+    });
+
+    await upsertTicket(query, titled("Something else"));
+    expect(await row()).toEqual({ team: null, applied: [] });
+  });
+
   test("says which of several were stored", async () => {
     await upsertTicket(query, issue(listed));
     const older = { ...listed, updated_at: "2026-11-30T09:00:00Z" };
@@ -263,9 +280,24 @@ describe("upsertContact", () => {
         id: "document#dana@acme.example",
         name: "Dana Whitlock",
         email: "dana@acme.example",
-        phone: "555 010 4477",
-        company: "Acme Supplies Co.",
-        applied: [],
+        phone: "+15550104477",
+        // From the first sighting's email address, so the vendor's own name
+        // for itself comes too late.
+        company: "Acme",
+        applied: [
+          {
+            rule: "contact-company",
+            field: "company",
+            from: null,
+            to: "Acme",
+          },
+          {
+            rule: "contact-phone",
+            field: "phone",
+            from: "555 010 4477",
+            to: "+15550104477",
+          },
+        ],
       },
     ]);
   });
