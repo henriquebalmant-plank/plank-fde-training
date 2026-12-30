@@ -6,5 +6,6 @@
 - [Brief A](design/brief-a.md): the design, feature proposal and pitch of a support platform for an e-commerce company.
 - [Framework comparison](frameworks.md): the research agent on 3 agent frameworks, and why the product uses none.
 - [The fleet run](fleet.md): 50 tasks by agents in one afternoon, with the numbers, the failures and what to change.
+- [Integrations](integrations.md): how WorkBot reaches a ticketing system, and the 3 routes to one.
 - [Retrieval comparison](retrieval-comparison.md): top-5 retrieval against the agent on 10 questions.
 - [Routing](routing.md): which model answers each task, with the measurements.
