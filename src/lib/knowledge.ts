@@ -256,7 +256,7 @@ async function buildIndex(
      select path, section, heading, title, position, text, embedding::vector
      from incoming
      order by path, position
-     on conflict (path, heading) do update set
+     on conflict (tenant, path, heading) do update set
        section = excluded.section,
        title = excluded.title,
        position = excluded.position,

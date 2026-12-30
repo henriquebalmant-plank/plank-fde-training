@@ -138,7 +138,7 @@ export async function upsertTickets(
        key text, title text, body text, state text, assignee text, team text,
        labels jsonb, link text, "updatedAt" timestamptz, raw jsonb,
        applied jsonb)
-     on conflict (id) do update set
+     on conflict (tenant, id) do update set
        title = excluded.title, body = excluded.body, state = excluded.state,
        assignee = excluded.assignee, team = excluded.team,
        labels = excluded.labels, link = excluded.link,
@@ -248,7 +248,7 @@ export async function upsertContact(
   await db(
     `insert into contacts (id, source, name, email, phone, company, raw, applied)
      values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb)
-     on conflict (id) do update set
+     on conflict (tenant, id) do update set
        name = coalesce(contacts.name, excluded.name),
        email = coalesce(contacts.email, excluded.email),
        phone = coalesce(contacts.phone, excluded.phone),

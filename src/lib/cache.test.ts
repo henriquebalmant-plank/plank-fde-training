@@ -7,9 +7,9 @@ const HOUR = 60 * 60_000;
 
 /** What cached() handed over to run in the background. */
 let tasks: (() => Promise<void>)[] = [];
-const options = (tenant = "a"): CacheOptions => ({
+const options = (caller = "a"): CacheOptions => ({
   db: query,
-  tenant,
+  caller,
   background: (task) => tasks.push(task),
 });
 async function runTasks() {
@@ -18,7 +18,7 @@ async function runTasks() {
 
 const reads = () =>
   query(
-    `select tenant, outcome, age_seconds as age from cache_reads order by id`,
+    `select caller, outcome, age_seconds as age from cache_reads order by id`,
   );
 
 beforeEach(async () => {
@@ -77,10 +77,10 @@ describe("cached", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
 
     expect(await reads()).toEqual([
-      { tenant: "a", outcome: "miss", age: 0 },
-      { tenant: "a", outcome: "hit", age: 600 },
-      { tenant: "a", outcome: "stale", age: 3600 },
-      { tenant: "a", outcome: "hit", age: 60 },
+      { caller: "a", outcome: "miss", age: 0 },
+      { caller: "a", outcome: "hit", age: 600 },
+      { caller: "a", outcome: "stale", age: 3600 },
+      { caller: "a", outcome: "hit", age: 60 },
     ]);
     // 2 hits of 4 reads. The ages served are 60, 600 and 3600 seconds.
     expect(await cacheSummary(query)).toEqual({
@@ -92,16 +92,16 @@ describe("cached", () => {
 
   test("starts the replacement itself without a background function", async () => {
     const fetch = vi.fn(async () => "page");
-    const read = () => cached({ db: query, tenant: "a" }, "page", HOUR, fetch);
+    const read = () => cached({ db: query, caller: "a" }, "page", HOUR, fetch);
     await read();
     later(HOUR);
     expect((await read()).outcome).toBe("stale");
     await vi.waitFor(async () => expect((await read()).outcome).toBe("hit"));
   });
 
-  test("two tenants never share a value", async () => {
-    const read = (tenant: string) =>
-      cached(options(tenant), "page", HOUR, async () => `for ${tenant}`);
+  test("two callers never share a value", async () => {
+    const read = (caller: string) =>
+      cached(options(caller), "page", HOUR, async () => `for ${caller}`);
     expect(await read("a")).toMatchObject({ value: "for a", outcome: "miss" });
     expect(await read("b")).toMatchObject({ value: "for b", outcome: "miss" });
     expect(await read("a")).toMatchObject({ value: "for a", outcome: "hit" });
@@ -142,7 +142,7 @@ describe("cached", () => {
       throw new Error("connection refused");
     };
     const result = await cached(
-      { db, tenant: "a" },
+      { db, caller: "a" },
       "page",
       HOUR,
       async () => "page",

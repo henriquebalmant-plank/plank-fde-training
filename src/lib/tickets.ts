@@ -122,7 +122,7 @@ export async function pullTickets(
       : await pullChanges(db, mcp, repo);
   await db(
     `insert into syncs (source, count) values ('github', $1)
-     on conflict (source) do update
+     on conflict (tenant, source) do update
      set pulled_at = now(), count = excluded.count`,
     [pulled.count],
   );

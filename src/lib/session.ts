@@ -138,7 +138,7 @@ export class Session {
     if (!this.db) return;
     const { model, usage, price } = turn;
     const stored = recordTrace(this.db, {
-      tenant: "terminal",
+      caller: "terminal",
       name: "chat",
       model,
       input: usage.inputTokens,

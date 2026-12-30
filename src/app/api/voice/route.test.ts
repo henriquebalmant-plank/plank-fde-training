@@ -86,13 +86,13 @@ describe("POST /api/voice", () => {
       "0b8f6f0e-6f3b-4a0e-9a53-0d1c0f6f2a11",
     ],
     ["anonymous without a cookie", undefined, "anonymous"],
-  ])("records its model calls under %s", async (_who, visitor, tenant) => {
+  ])("records its model calls under %s", async (_who, visitor, caller) => {
     request.visitor = visitor;
     script({ say: "Is anyone blocked?", done: false });
     await takeTraces();
     await post({ turns: [REPORT] });
     expect(await takeTraces()).toEqual([
-      { tenant, name: "voice", prompt: null },
+      { caller, name: "voice", prompt: null },
     ]);
   });
 

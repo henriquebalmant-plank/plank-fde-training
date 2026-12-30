@@ -3,6 +3,7 @@ import { inspect } from "node:util";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
+import { asOwner } from "@/lib/fixtures/database";
 import { addVersion, seedPrompt, SYSTEM, versions } from "@/lib/prompts";
 
 import { createVersion, saveSplit } from "./actions";
@@ -170,11 +171,11 @@ describe("createVersion", () => {
 
   /** Runs `run` while every query on the prompts table fails. */
   async function withoutPrompts<T>(run: () => Promise<T>): Promise<T> {
-    await query("alter table prompts rename to prompts_away");
+    await asOwner(query, "alter table prompts rename to prompts_away");
     try {
       return await run();
     } finally {
-      await query("alter table prompts_away rename to prompts");
+      await asOwner(query, "alter table prompts_away rename to prompts");
     }
   }
 
@@ -197,13 +198,17 @@ describe("createVersion", () => {
     const text = "Never quote the salary bands.";
     // Only the insert of version 3 fails, so the database's error is about a
     // query that holds the text. A renamed table fails before the text is sent.
-    await query(
+    await asOwner(
+      query,
       "alter table prompts add constraint no_new_versions check (version < 3)",
     );
     try {
       await createVersion({}, form({ note: "Adds a rule.", text }));
     } finally {
-      await query("alter table prompts drop constraint no_new_versions");
+      await asOwner(
+        query,
+        "alter table prompts drop constraint no_new_versions",
+      );
     }
 
     expect(error).toHaveBeenCalledOnce();

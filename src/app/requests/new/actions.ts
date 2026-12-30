@@ -69,9 +69,9 @@ export async function submitDocument(formData: FormData): Promise<void> {
   // The page checks the size and offers only these types, so leave it as is.
   if ("refused" in upload) return;
 
-  const tenant = (await visitorId()) ?? "anonymous";
+  const caller = (await visitorId()) ?? "anonymous";
   const { request, document } = await withTrace(
-    { tenant, name: "documents" },
+    { caller, name: "documents" },
     () => ingest(upload.source, upload.name, modelFor("extract")),
   );
   await track("request_submitted", {

@@ -15,7 +15,7 @@
     "//#format:check": {},
     "//#typecheck": { "inputs": ["$TURBO_DEFAULT$", "!site/**"] },
     "//#test": {
-      "env": ["CUSTOMER", "DATABASE_URL"]
+      "env": ["CUSTOMER", "DATABASE_URL", "DATABASE_URL_UNPOOLED"]
     },
     "//#build": {
       "dependsOn": ["//#typecheck"],
@@ -26,6 +26,7 @@
         "BRAVE_SEARCH_KEY",
         "CUSTOMER",
         "DATABASE_URL",
+        "DATABASE_URL_UNPOOLED",
         "GITHUB_REPO",
         "GITHUB_TOKEN",
         "GITHUB_WEBHOOK_SECRET",

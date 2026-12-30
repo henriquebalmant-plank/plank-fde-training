@@ -159,7 +159,7 @@ test.each([
   ["anonymous without a cookie", undefined, "anonymous"],
 ])(
   "records an upload's model calls under %s",
-  async (_who, visitor, tenant) => {
+  async (_who, visitor, caller) => {
     request.visitor = visitor;
     vi.mocked(ingest).mockImplementation(async () => {
       await modelCall();
@@ -173,7 +173,7 @@ test.each([
 
     await expect(submitDocument(data)).rejects.toThrow("enough");
     expect(await takeTraces()).toEqual([
-      { tenant, name: "documents", prompt: null },
+      { caller, name: "documents", prompt: null },
     ]);
   },
 );

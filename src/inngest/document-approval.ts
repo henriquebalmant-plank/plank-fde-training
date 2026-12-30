@@ -66,7 +66,7 @@ export const documentApproval = inngest.createFunction(
     const kind = await step.run("classify", async () => {
       const file = await read(id);
       const type = await withTrace(
-        { tenant: "workflow", name: "classify" },
+        { caller: "workflow", name: "classify" },
         () => classify(file, modelFor("extract")),
       );
       await updateItem(id, { kind: type });
@@ -76,7 +76,7 @@ export const documentApproval = inngest.createFunction(
     const extracted = await step.run("extract", async () => {
       const file = await read(id);
       const { data, confidence, review } = await withTrace(
-        { tenant: "workflow", name: "extract" },
+        { caller: "workflow", name: "extract" },
         () => extract(file, schemas[kind], modelFor("extract")),
       );
       const record: Record<string, unknown> = data;

@@ -157,11 +157,11 @@ describe("read_url with a cache", () => {
       html("<p>Theirs</p>"),
     );
     const tasks: (() => Promise<void>)[] = [];
-    const toolOf = (tenant: string) =>
+    const toolOf = (caller: string) =>
       readUrlTool({
         fetch,
         resolve: publicDns,
-        cache: { db: query, tenant, background: (task) => tasks.push(task) },
+        cache: { db: query, caller, background: (task) => tasks.push(task) },
       });
     const readUrl = toolOf("web-a");
     expect(readUrl.description).toMatch(/say that time in your answer/);
@@ -187,14 +187,14 @@ describe("read_url with a cache", () => {
 
   test("refuses a private address, and stores nothing", async () => {
     const { fetch, calls } = fakeFetch();
-    const cache = { db: query, tenant: "web-private" };
+    const cache = { db: query, caller: "web-private" };
     const readUrl = readUrlTool({ fetch, cache });
     await expect(
       readUrl.run({ url: "http://169.254.169.254/" }),
     ).rejects.toThrow("Refused");
     expect(calls).toHaveLength(0);
     expect(
-      await query("select * from cache where tenant = $1", [cache.tenant]),
+      await query("select * from cache where caller = $1", [cache.caller]),
     ).toEqual([]);
   });
 });

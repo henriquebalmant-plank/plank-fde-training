@@ -234,8 +234,8 @@ describe("document-approval", () => {
     expect(modelFor).toHaveBeenCalledWith("extract");
     expect(model.doGenerateCalls).toHaveLength(2);
     expect(await takeTraces()).toEqual([
-      { tenant: "workflow", name: "classify", prompt: null },
-      { tenant: "workflow", name: "extract", prompt: null },
+      { caller: "workflow", name: "classify", prompt: null },
+      { caller: "workflow", name: "extract", prompt: null },
     ]);
     for (const { prompt } of model.doGenerateCalls) {
       expect(prompt[1].content).toMatchObject([

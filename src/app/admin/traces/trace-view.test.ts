@@ -5,7 +5,7 @@ import type { TraceSummary } from "@/lib/tracing";
 import {
   formatLatency,
   formatSpend,
-  shortTenant,
+  shortCaller,
   tracesView,
 } from "./trace-view";
 
@@ -14,7 +14,7 @@ const VISITOR = "3f9a21c7-5b1e-4c7d-9a43-0c2f6d8e1b75";
 const call: TraceSummary["latest"][number] = {
   id: "7",
   at: new Date("2026-12-23T10:42:07Z"),
-  tenant: VISITOR,
+  caller: VISITOR,
   name: "chat",
   prompt: "workbot/system@2",
   model: "claude-haiku-5-5",
@@ -34,9 +34,9 @@ const summary: TraceSummary = {
   cached: 61_300,
   p50: 1200,
   p95: 4800,
-  tenants: [
-    { tenant: "terminal", calls: 22, dollars: 0.0041 },
-    { tenant: VISITOR, calls: 19, dollars: 0.0027 },
+  callers: [
+    { caller: "terminal", calls: 22, dollars: 0.0041 },
+    { caller: VISITOR, calls: 19, dollars: 0.0027 },
   ],
   prompts: [
     {
@@ -52,7 +52,7 @@ const summary: TraceSummary = {
     {
       ...call,
       id: "6",
-      tenant: "admin",
+      caller: "admin",
       name: "investigate",
       input: 0,
       output: 0,
@@ -75,10 +75,10 @@ describe("tracesView", () => {
     expect(view).not.toContain("3f9a21c7-");
   });
 
-  test("names a visitor in the tenants and leaves the others whole", () => {
-    expect(tracesView(summary)?.tenants).toEqual([
-      { tenant: "terminal", calls: "22", spend: "$0.0041" },
-      { tenant: "Visitor 3f9a21c7", calls: "19", spend: "$0.0027" },
+  test("names a visitor in the callers and leaves the others whole", () => {
+    expect(tracesView(summary)?.callers).toEqual([
+      { caller: "terminal", calls: "22", spend: "$0.0041" },
+      { caller: "Visitor 3f9a21c7", calls: "19", spend: "$0.0027" },
     ]);
   });
 
@@ -113,7 +113,7 @@ describe("tracesView", () => {
       at: "2026-12-23T10:42:07.000Z",
       time: "10:42:07 UTC",
       failure: null,
-      tenant: "3f9a21c7",
+      caller: "3f9a21c7",
       input: "2,140",
       cached: "1,480",
       output: "118",
@@ -125,7 +125,7 @@ describe("tracesView", () => {
   test("shows why a call failed", () => {
     expect(tracesView(summary)?.latest[1]).toMatchObject({
       failure: "AI_APICallError 529",
-      tenant: "admin",
+      caller: "admin",
       spend: "$0",
       latency: "n/a",
     });
@@ -140,7 +140,7 @@ describe("tracesView", () => {
         cached: 0,
         p50: null,
         p95: null,
-        tenants: [],
+        callers: [],
         prompts: [],
         latest: [],
       }),
@@ -148,9 +148,9 @@ describe("tracesView", () => {
   });
 });
 
-test("shortTenant shortens only a visitor id", () => {
-  expect(shortTenant(VISITOR)).toBe("3f9a21c7");
-  expect(shortTenant("anonymous")).toBe("anonymous");
+test("shortCaller shortens only a visitor id", () => {
+  expect(shortCaller(VISITOR)).toBe("3f9a21c7");
+  expect(shortCaller("anonymous")).toBe("anonymous");
 });
 
 test.each([

@@ -18,7 +18,7 @@ import {
 } from "../report-table";
 import { tracesView, type TracesView } from "./trace-view";
 
-/** The totals, spend by tenant and by prompt version, and the latest calls. */
+/** The totals, spend by caller and by prompt version, and the latest calls. */
 export function TracesReport({ summary }: { summary: TraceSummary }) {
   const view = tracesView(summary);
   if (!view) {
@@ -39,20 +39,20 @@ export function TracesReport({ summary }: { summary: TraceSummary }) {
         ))}
       </dl>
 
-      <Section id="tenants" title="Spend by tenant">
-        <Table aria-labelledby="tenants" className={`${TABLE} min-w-[420px]`}>
+      <Section id="callers" title="Spend by caller">
+        <Table aria-labelledby="callers" className={`${TABLE} min-w-[420px]`}>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <Head className="w-1/2">Tenant</Head>
+              <Head className="w-1/2">Caller</Head>
               <Head className={`${NUMBER} w-1/4`}>Calls</Head>
               <Head className={`${NUMBER} w-1/4`}>Spend</Head>
             </TableRow>
           </TableHeader>
           <TableBody>
             {/* By index: two visitors can share their first 8 characters. */}
-            {view.tenants.map(({ tenant, calls, spend }, index) => (
+            {view.callers.map(({ caller, calls, spend }, index) => (
               <TableRow key={index} className="hover:bg-transparent">
-                <RowHead>{tenant}</RowHead>
+                <RowHead>{caller}</RowHead>
                 <NumberCell>{calls}</NumberCell>
                 <NumberCell>{spend}</NumberCell>
               </TableRow>
@@ -97,7 +97,7 @@ export function TracesReport({ summary }: { summary: TraceSummary }) {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <Head className="w-[28%]">Call</Head>
-              <Head className="w-[17%]">Tenant</Head>
+              <Head className="w-[17%]">Caller</Head>
               <Head className={`${NUMBER} w-[11%]`}>Input</Head>
               <Head className={`${NUMBER} w-[11%]`}>Cached</Head>
               <Head className={`${NUMBER} w-[11%]`}>Output</Head>
@@ -132,7 +132,7 @@ function CallRow({ call }: { call: TracesView["latest"][number] }) {
           </div>
         )}
       </RowHead>
-      <TableCell className={`${CELL} wrap-anywhere`}>{call.tenant}</TableCell>
+      <TableCell className={`${CELL} wrap-anywhere`}>{call.caller}</TableCell>
       <NumberCell>{call.input}</NumberCell>
       <NumberCell>{call.cached}</NumberCell>
       <NumberCell>{call.output}</NumberCell>

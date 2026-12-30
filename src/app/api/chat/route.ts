@@ -93,12 +93,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const tenant = visitor ?? "anonymous";
+  const caller = visitor ?? "anonymous";
   const tools = chatTools(
     customerTools({
       db: query,
       embedder: voyage(config.voyageApiKey),
-      cache: { tenant, background: after },
+      cache: { caller, background: after },
     }),
   );
   const validated = await safeValidateUIMessages({
@@ -111,9 +111,9 @@ export async function POST(request: Request) {
 
   // Without the cookie there is nobody to remember: read and keep no memories.
   const [prompt, memories, { messages, summary }] = await Promise.all([
-    readPrompt(tenant),
+    readPrompt(caller),
     visitor ? readMemories(visitor) : [],
-    withTrace({ tenant, name: "compact" }, () =>
+    withTrace({ caller, name: "compact" }, () =>
       compact(modelFor("summarize"), validated.data),
     ),
   ]);
@@ -141,7 +141,7 @@ export async function POST(request: Request) {
     tools,
     ignoreIncompleteToolCalls: true,
   });
-  const context = { tenant, name: "chat", prompt: prompt.label };
+  const context = { caller, name: "chat", prompt: prompt.label };
   const result = withTrace(context, () =>
     streamText({
       model: modelFor("chat"),
@@ -176,7 +176,7 @@ export async function POST(request: Request) {
         // After the response is sent, so the reply never waits for it.
         // It has a context of its own: the request's may be gone by then.
         after(() =>
-          withTrace({ tenant, name: "memory", prompt: undefined }, () =>
+          withTrace({ caller, name: "memory", prompt: undefined }, () =>
             keepMemories(visitor, { user, assistant }, memories),
           ),
         );
@@ -197,14 +197,14 @@ Earlier in this conversation: ${summary}`;
 }
 
 /**
- * The version of the system prompt this tenant gets. When it can't be read,
+ * The version of the system prompt this caller gets. When it can't be read,
  * the prompt in the code, without a label: the chat goes on.
  */
 async function readPrompt(
-  tenant: string,
+  caller: string,
 ): Promise<Pick<LivePrompt, "text"> & Partial<LivePrompt>> {
   try {
-    return await promptOf(query, SYSTEM, tenant, SYSTEM_PROMPT);
+    return await promptOf(query, SYSTEM, caller, SYSTEM_PROMPT);
   } catch (error) {
     logFailure("Reading the prompt", error);
     return { text: SYSTEM_PROMPT };

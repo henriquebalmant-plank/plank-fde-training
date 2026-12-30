@@ -18,7 +18,7 @@ export type PromptVersion = {
   createdAt: Date;
 };
 
-/** The version one tenant gets. label names it in traces: workbot/system@2. */
+/** The version one caller gets. label names it in traces: workbot/system@2. */
 export type LivePrompt = { version: number; text: string; label: string };
 
 /** How often addVersion tries again when another call took its number. */
@@ -37,7 +37,7 @@ export async function seedPrompt(
   await db(
     `insert into prompts (name, version, text, note, share)
      values ($1, 1, $2, 'The first version, from the code.', 100)
-     on conflict (name, version) do nothing`,
+     on conflict (tenant, name, version) do nothing`,
     [name, text],
   );
 }
@@ -85,7 +85,7 @@ export async function addVersion(
       `insert into prompts (name, version, text, note)
        select $1::text, max(version) + 1, $2::text, $3::text
        from prompts where name = $1::text
-       on conflict (name, version) do nothing
+       on conflict (tenant, name, version) do nothing
        returning ${COLUMNS}`,
       [name, text, note],
     );
@@ -134,13 +134,13 @@ export async function setShares(
 }
 
 /**
- * The version this tenant gets: always the same one until the shares change.
+ * The version this caller gets: always the same one until the shares change.
  * The first call stores `seed` as version 1.
  */
 export async function promptOf(
   db: Query,
   name: string,
-  tenant: string,
+  caller: string,
   seed: string,
 ): Promise<LivePrompt> {
   let live = await withTraffic(db, name);
@@ -148,7 +148,7 @@ export async function promptOf(
     await seedPrompt(db, name, seed);
     live = await withTraffic(db, name);
   }
-  const bucket = bucketOf(tenant);
+  const bucket = bucketOf(caller);
   let end = 0;
   for (const { version, text, share } of live) {
     end += share;
@@ -167,10 +167,10 @@ function withTraffic(db: Query, name: string): Promise<Live[]> {
   );
 }
 
-/** A number from 0 to 99 that depends only on the tenant (FNV-1a, 32 bits). */
-function bucketOf(tenant: string): number {
+/** A number from 0 to 99 that depends only on the caller (FNV-1a, 32 bits). */
+function bucketOf(caller: string): number {
   let hash = 0x811c9dc5;
-  for (const byte of new TextEncoder().encode(tenant)) {
+  for (const byte of new TextEncoder().encode(caller)) {
     hash = Math.imul(hash ^ byte, 0x01000193);
   }
   return (hash >>> 0) % 100;

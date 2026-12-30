@@ -18,7 +18,7 @@ export default defineConfig({
     ],
     // Tests run against an in-memory database, never your local Postgres.
     // Each test file runs in its own worker, so each gets its own database.
-    env: { DATABASE_URL: "memory://" },
+    env: { DATABASE_URL: "memory://", DATABASE_URL_UNPOOLED: "" },
     alias: {
       "@/": path("./src/"),
       // Next.js resolves `import "server-only"` to its empty build when

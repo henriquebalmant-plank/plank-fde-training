@@ -13,7 +13,7 @@ import type { Query } from "./tools";
 
 export type TraceContext = {
   /** Who the call is for: a visitor's id, or a name such as "workflow". */
-  tenant: string;
+  caller: string;
   /** What the call does, such as "chat". */
   name: string;
   /** The prompt and its version, such as "workbot/system@2". */
@@ -92,7 +92,7 @@ export function traced(model: ConcreteModel, db: Query): ConcreteModel {
         cacheWriteTokens: usage?.inputTokens.cacheWrite ?? 0,
       };
       await recordTrace(db, {
-        tenant: context.tenant ?? "unknown",
+        caller: context.caller ?? "unknown",
         name: context.name ?? "unknown",
         prompt: context.prompt,
         fallbackFrom: context.fallbackFrom,
@@ -210,11 +210,11 @@ export async function recordTrace(db: Query, trace: Trace): Promise<void> {
   try {
     await db(
       `insert into traces
-         (tenant, name, prompt, model, input, output, cached, dollars, ms, ok,
+         (caller, name, prompt, model, input, output, cached, dollars, ms, ok,
           error, fallback_from, fallback_reason)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
-        trace.tenant,
+        trace.caller,
         trace.name,
         trace.prompt ?? null,
         trace.model,
@@ -247,7 +247,7 @@ export type TraceSummary = {
   p50: number | null;
   p95: number | null;
   /** The most spend first. */
-  tenants: { tenant: string; calls: number; dollars: number }[];
+  callers: { caller: string; calls: number; dollars: number }[];
   /** The most calls first. Calls without a prompt aren't here. */
   prompts: {
     prompt: string;
@@ -273,19 +273,19 @@ export async function traceSummary(
   db: Query,
   hours: number,
 ): Promise<TraceSummary> {
-  const [[totals], tenants, prompts, latest] = await Promise.all([
-    db<Omit<TraceSummary, "tenants" | "prompts" | "latest">>(
+  const [[totals], callers, prompts, latest] = await Promise.all([
+    db<Omit<TraceSummary, "callers" | "prompts" | "latest">>(
       `select ${TOTALS}, ${TIMES},
          (count(*) filter (where not ok))::int as errors,
          coalesce(sum(cached), 0)::float8 as cached
        from traces where ${RECENT}`,
       [hours],
     ),
-    db<TraceSummary["tenants"][number]>(
-      `select tenant, ${TOTALS}
+    db<TraceSummary["callers"][number]>(
+      `select caller, ${TOTALS}
        from traces where ${RECENT}
-       group by tenant
-       order by dollars desc, calls desc, tenant`,
+       group by caller
+       order by dollars desc, calls desc, caller`,
       [hours],
     ),
     db<TraceSummary["prompts"][number]>(
@@ -296,7 +296,7 @@ export async function traceSummary(
       [hours],
     ),
     db<TraceSummary["latest"][number]>(
-      `select id::text as id, at, tenant, name, prompt, model, input, output,
+      `select id::text as id, at, caller, name, prompt, model, input, output,
          cached, dollars, ms, ok, error
        from traces where ${RECENT}
        order by at desc, traces.id desc
@@ -306,7 +306,7 @@ export async function traceSummary(
   ]);
   return {
     ...totals,
-    tenants,
+    callers,
     prompts,
     latest: latest.map((row) => ({ ...row, prompt: row.prompt ?? undefined })),
   };
@@ -338,7 +338,7 @@ export async function failovers(db: Query, hours: number): Promise<Failover[]> {
 }
 
 /**
- * What the calls with exactly this tenant, name and prompt cost since a
+ * What the calls with exactly this caller, name and prompt cost since a
  * moment, and their p95 in milliseconds: null when none was timed. Without a
  * prompt, it reads the calls that name none.
  */
@@ -355,9 +355,9 @@ export async function spend(
     `select ${TOTALS},
        percentile_cont(0.95) within group (order by ms) as p95
      from traces
-     where tenant = $1 and name = $2 and prompt is not distinct from $3
+     where caller = $1 and name = $2 and prompt is not distinct from $3
        and at >= $4`,
-    [context.tenant, context.name, context.prompt ?? null, since],
+    [context.caller, context.name, context.prompt ?? null, since],
   );
   return row;
 }

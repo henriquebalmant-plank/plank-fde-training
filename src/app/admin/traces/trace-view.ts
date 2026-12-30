@@ -8,7 +8,7 @@ import { isVisitorId } from "@/lib/visitor";
  */
 export type TracesView = {
   totals: { label: string; value: string }[];
-  tenants: { tenant: string; calls: string; spend: string }[];
+  callers: { caller: string; calls: string; spend: string }[];
   prompts: {
     prompt: string;
     calls: string;
@@ -25,7 +25,7 @@ export type TracesView = {
     time: string;
     /** "AI_APICallError 529", or null for a call that worked. */
     failure: string | null;
-    tenant: string;
+    caller: string;
     input: string;
     cached: string;
     output: string;
@@ -45,9 +45,9 @@ const clock = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** The first 8 characters of a visitor id; any other tenant whole. */
-export function shortTenant(tenant: string): string {
-  return isVisitorId(tenant) ? tenant.slice(0, 8) : tenant;
+/** The first 8 characters of a visitor id; any other caller whole. */
+export function shortCaller(caller: string): string {
+  return isVisitorId(caller) ? caller.slice(0, 8) : caller;
 }
 
 /**
@@ -85,8 +85,8 @@ export function tracesView(summary: TraceSummary): TracesView | null {
       { label: "Typical latency (p50)", value: formatLatency(summary.p50) },
       { label: "Slowest 5% (p95)", value: formatLatency(summary.p95) },
     ],
-    tenants: summary.tenants.map(({ tenant, calls, dollars }) => ({
-      tenant: isVisitorId(tenant) ? `Visitor ${shortTenant(tenant)}` : tenant,
+    callers: summary.callers.map(({ caller, calls, dollars }) => ({
+      caller: isVisitorId(caller) ? `Visitor ${shortCaller(caller)}` : caller,
       calls: count.format(calls),
       spend: formatSpend(dollars, 4),
     })),
@@ -104,7 +104,7 @@ export function tracesView(summary: TraceSummary): TracesView | null {
       at: call.at.toISOString(),
       time: `${clock.format(call.at)} UTC`,
       failure: call.ok ? null : (call.error ?? "Unknown error"),
-      tenant: shortTenant(call.tenant),
+      caller: shortCaller(call.caller),
       input: count.format(call.input),
       cached: count.format(call.cached),
       output: count.format(call.output),

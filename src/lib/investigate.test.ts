@@ -225,15 +225,15 @@ test("tries again when the browser fails midway, and bills both attempts", async
   expect(result.log.at(-1)).toMatchObject({ steps: 2, dollars: dollars(4) });
 });
 
-test("reads a page that its tenant has in the cache", async () => {
+test("reads a page that its caller has in the cache", async () => {
   await query(
-    `insert into cache (tenant, key, value, fetched_at)
+    `insert into cache (caller, key, value, fetched_at)
      values ('admin', 'read_url:https://example.com/', $1, now())`,
     [{ value: "Kept text" }],
   );
   const { result } = await run(
     [call("read_url", { url: "https://example.com/" }), write],
-    { cache: { tenant: "admin" } },
+    { cache: { caller: "admin" } },
   );
   expect(result.log[0]).toMatchObject({
     failed: false,

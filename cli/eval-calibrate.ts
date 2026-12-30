@@ -9,7 +9,7 @@
 //
 // The judge gets the reply and the criteria, never the person's score or note.
 // The checks that code makes, forbidden phrases and required tools, are left
-// out: they need no calibration. Its calls are in the traces under tenant "eval".
+// out: they need no calibration. Its calls are in the traces under caller "eval".
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
 // so it reads VOYAGE_API_KEY itself, the models' keys and ROUTES through
@@ -249,7 +249,7 @@ async function main() {
   const options = { file, cases, model, print: console.log };
 
   const summary = await withTrace(
-    { tenant: "eval", prompt: undefined },
+    { caller: "eval", prompt: undefined },
     async () => {
       if (flags.collect === undefined) {
         console.log(`Judged by ${model.modelId}\n`);
@@ -268,7 +268,7 @@ async function main() {
 
   const [spent] = await query<{ calls: number; dollars: number }>(
     `select count(*)::int as calls, coalesce(sum(dollars), 0)::float8 as dollars
-     from traces where tenant = 'eval' and at >= $1`,
+     from traces where caller = 'eval' and at >= $1`,
     [start],
   );
   console.log(`\n${spent.calls} model calls, $${spent.dollars.toFixed(4)}`);

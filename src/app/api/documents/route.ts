@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   if (input instanceof Response) return input;
 
   const { request: created, document } = await withTrace(
-    { tenant: "api", name: "documents" },
+    { caller: "api", name: "documents" },
     () => ingest(input.source, input.name, modelFor("extract")),
   );
   await track("request_submitted", {

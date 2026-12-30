@@ -1,9 +1,7 @@
-import { PGlite } from "@electric-sql/pglite";
-import { vector } from "@electric-sql/pglite-pgvector";
 import { beforeAll, expect, test } from "vitest";
 
+import { memoryDatabase } from "../fixtures/database";
 import type { Document } from "../document-model";
-import { SCHEMA } from "../schema";
 import type { Query } from "../tools";
 import { fromDocument, fromLogin, upsertContact } from "../unified";
 import { findContactTool } from "./contacts";
@@ -44,14 +42,7 @@ let query: Query;
 const find = (who: string) => findContactTool(query).run({ who });
 
 beforeAll(async () => {
-  const pg = new PGlite("memory://", { extensions: { vector } });
-  for (const statement of SCHEMA) {
-    await pg.query(statement);
-  }
-  query = async <T extends Record<string, unknown>>(
-    text: string,
-    params: unknown[] = [],
-  ) => (await pg.query<T>(text, params)).rows;
+  query = await memoryDatabase();
 
   const contacts = [
     fromDocument(invoice)!,

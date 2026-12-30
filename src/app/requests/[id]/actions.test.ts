@@ -50,7 +50,7 @@ const video = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/video", () => video);
 const { config } = vi.hoisted(() => ({
-  config: { environment: "local", databaseUrl: "memory://" },
+  config: { environment: "local", databaseUrl: "memory://", customer: "acme" },
 }));
 vi.mock("@/lib/config", () => ({ config }));
 
@@ -134,7 +134,7 @@ describe("investigateRequest", () => {
     // Only what a customer may read, and browse_site's own public browser.
     expect(options.knowledge.sections).toEqual(["faq", "policies"]);
     expect(options).not.toHaveProperty("browser");
-    expect(options.cache).toEqual({ tenant: "admin", background: after });
+    expect(options.cache).toEqual({ caller: "admin", background: after });
     expect(await latestReport(id)).toMatchObject({
       report: "Replace it.",
       findings,
@@ -310,7 +310,7 @@ describe("askAboutRecording", () => {
 });
 
 describe("model calls are recorded under admin", () => {
-  const admin = (name: string) => ({ tenant: "admin", name, prompt: null });
+  const admin = (name: string) => ({ caller: "admin", name, prompt: null });
 
   test("an investigation's", async () => {
     investigate.mockImplementation(async () => {

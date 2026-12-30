@@ -91,7 +91,7 @@ describe("POST /api/documents", () => {
     });
     await postJson({ text: "Our order arrived damaged." });
     expect(await takeTraces()).toEqual([
-      { tenant: "api", name: "documents", prompt: null },
+      { caller: "api", name: "documents", prompt: null },
     ]);
   });
 
