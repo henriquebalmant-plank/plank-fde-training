@@ -26,20 +26,23 @@ function refused(input: unknown): string[] {
 }
 
 describe("the table", () => {
-  test("has 6 rules with unique ids and real teams", () => {
-    expect(rules).toHaveLength(6);
-    expect(new Set(rules.map(({ id }) => id)).size).toBe(6);
+  test("has unique ids and real teams", () => {
+    expect(new Set(rules.map(({ id }) => id)).size).toBe(rules.length);
     const teams = customer.teams.map(({ id }) => id);
     const routed = rules.flatMap(({ then }) =>
-      "set" in then ? [then.set.team] : [],
+      "set" in then && "team" in then.set ? [then.set.team] : [],
     );
-    expect(routed).toEqual(["finance", "engineering", "operations"]);
+    expect(routed.slice(0, 3)).toEqual([
+      "finance",
+      "engineering",
+      "operations",
+    ]);
     for (const team of routed) expect(teams).toContain(team);
   });
 
   test("is refused with a duplicate id", () => {
     expect(refused([...rules, rules[0]])).toEqual([
-      '6.id: There is already a rule "contact-phone".',
+      `${rules.length}.id: There is already a rule "contact-phone".`,
     ]);
   });
 

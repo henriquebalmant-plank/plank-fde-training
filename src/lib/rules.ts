@@ -93,6 +93,17 @@ export const RulesSchema = z
 
 export type Rule = z.infer<typeof RulesSchema>[number];
 
+/** The table, once the schema accepts it. Throws the rules it refuses. */
+export function checkRules(table: readonly Rule[]): Rule[] {
+  const { data, error } = RulesSchema.safeParse(table);
+  if (data) return data;
+  const problems = error.issues.map(({ path: [index, ...field], message }) => {
+    const id = table[Number(index)]?.id;
+    return `rule ${id}, ${field.join(".")}: ${message}`;
+  });
+  throw new Error(`The rules are refused. ${problems.join(" ")}`);
+}
+
 const CONTENT = path.join(process.cwd(), "content");
 
 /** The product's file, then the customer's, inside the folder of content. */
@@ -128,13 +139,7 @@ export function loadRules(customerId: string, content = CONTENT): Rule[] {
       ? read(own)
       : []),
   ];
-  const { data, error } = RulesSchema.safeParse(table);
-  if (data) return data;
-  const problems = error.issues.map(({ path: [index, ...field], message }) => {
-    const id = table[Number(index)]?.id;
-    return `rule ${id}, ${field.join(".")}: ${message}`;
-  });
-  throw new Error(`The rules are refused. ${problems.join(" ")}`);
+  return checkRules(table);
 }
 
 export const rules: readonly Rule[] = loadRules(customer.id);

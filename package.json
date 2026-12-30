@@ -21,6 +21,7 @@
     "eval:calibrate": "node --env-file-if-exists=.env.local --import tsx cli/eval-calibrate.ts",
     "routes": "node --env-file-if-exists=.env.local --import tsx cli/routes.ts",
     "frameworks": "node --env-file-if-exists=.env.local --import tsx cli/frameworks.ts",
+    "rule": "node --env-file-if-exists=.env.local --import tsx cli/rule.ts",
     "lint": "eslint --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
