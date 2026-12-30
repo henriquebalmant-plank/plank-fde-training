@@ -49,6 +49,8 @@ export function fakeGithub(repo = "acme/desk") {
      * but loses the answer.
      */
     failNextWrite: undefined as "before" | "after" | undefined,
+    /** Answers with a bare list of comments, as the server does to some clients. */
+    bareComments: false,
     /** The clock's time, to set for a test about age. */
     setClock(iso: string) {
       clock = Date.parse(iso);
@@ -239,13 +241,11 @@ export function fakeGithub(repo = "acme/desk") {
         const issue = find(issue_number);
         if (method === "get") return issue;
         const size = Math.min(perPage, PAGE_SIZE);
-        return {
-          comments: comments
-            .filter((c) => c.issue === issue_number)
-            .slice((page - 1) * size, page * size)
-            .map((c) => ({ id: c.id, body: c.body, html_url: commentUrl(c) })),
-          method,
-        };
+        const found = comments
+          .filter((c) => c.issue === issue_number)
+          .slice((page - 1) * size, page * size)
+          .map((c) => ({ id: c.id, body: c.body, html_url: commentUrl(c) }));
+        return github.bareComments ? found : { comments: found, method };
       },
     );
 

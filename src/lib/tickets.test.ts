@@ -1,12 +1,14 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "./db";
 import { fakeGithub } from "./fixtures/github";
 import { withMcp } from "./mcp";
 import {
+  findTickets,
   issuePages,
   lastSync,
   listTickets,
+  once,
   pullTickets,
   type Ticket,
 } from "./tickets";
@@ -204,5 +206,157 @@ describe("pullTickets", () => {
     expect(await listTickets(query, "github:acme/shop")).toHaveLength(1);
     expect((await lastSync(query, SOURCE))?.count).toBe(3);
     expect(await lastSync(query, "github:acme/none")).toBeUndefined();
+  });
+});
+
+describe("findTickets", () => {
+  beforeEach(async () => {
+    await query("delete from tickets");
+    await store(1, "Light out in bay 4", "It flickers.", "closed");
+    await store(2, "Printer jam", "Near the light switch.");
+    await store(3, "Discount shows 100%", "The field is unit_price.");
+    await store(4, "Bay 4 light is out", "Since Monday.");
+  });
+
+  const SOURCE = "github:acme/desk";
+
+  async function store(
+    number: number,
+    title: string,
+    body: string,
+    state = "open",
+    repo = "acme/desk",
+  ) {
+    await query(
+      `insert into tickets (id, source, number, title, body, state, labels, link, updated_at)
+       values ($1, $8, $2, $3, $4, $5, '["facilities"]', $6, $7)`,
+      [
+        `${repo}#${number}`,
+        number,
+        title,
+        body,
+        state,
+        `https://github.com/${repo}/issues/${number}`,
+        `2026-12-01T09:0${number}:00Z`,
+        `github:${repo}`,
+      ],
+    );
+  }
+
+  const numbers = async (words: string) =>
+    (await findTickets(query, SOURCE, words)).map((ticket) => ticket.number);
+
+  test("looks in titles and bodies: most words first, then open ones", async () => {
+    expect(await numbers("LIGHT, bay")).toEqual([4, 1, 2]);
+  });
+
+  test("gives the ticket in its one shape", async () => {
+    expect(await findTickets(query, SOURCE, "jam")).toEqual([
+      {
+        id: "acme/desk#2",
+        source: "github:acme/desk",
+        number: 2,
+        title: "Printer jam",
+        body: "Near the light switch.",
+        state: "open",
+        assignee: null,
+        labels: ["facilities"],
+        link: "https://github.com/acme/desk/issues/2",
+        updatedAt: "2026-12-01T09:02:00.000Z",
+      },
+    ]);
+  });
+
+  test("searches only the source it is given", async () => {
+    await store(1, "Light out in the shop", "Bay 4.", "open", "acme/shop");
+
+    expect(await numbers("light bay 4")).toEqual([4, 1, 2]);
+    const shop = await findTickets(query, "github:acme/shop", "light");
+    expect(shop.map((ticket) => ticket.id)).toEqual(["acme/shop#1"]);
+    expect(await findTickets(query, "github:acme/none", "light")).toEqual([]);
+  });
+
+  test("takes %, _ and \\ as plain characters", async () => {
+    expect(await numbers("100%")).toEqual([3]);
+    expect(await numbers("%")).toEqual([3]);
+    expect(await numbers("unit_price")).toEqual([3]);
+    for (const words of ["p_inter", "\\", "l%t"]) {
+      expect(await numbers(words)).toEqual([]);
+    }
+  });
+
+  test("finds nothing for no match, and for no words", async () => {
+    expect(await numbers("elevator")).toEqual([]);
+    expect(await numbers(" ?! ")).toEqual([]);
+  });
+});
+
+describe("once", () => {
+  const filing = { number: 7, link: "https://github.com/acme/desk/issues/7" };
+  const write = vi.fn(async () => filing);
+  const find = vi.fn(async (): Promise<typeof filing | undefined> => undefined);
+  const run = () => once(query, "issue", "REQ-1", write, find);
+  const rows = () => query("select number, link from filings");
+
+  beforeEach(async () => {
+    await query("delete from filings");
+    write.mockReset().mockResolvedValue(filing);
+    find.mockReset().mockResolvedValue(undefined);
+  });
+
+  const age = (minutes: number) =>
+    query(
+      `update filings set claimed_at = claimed_at - interval '${minutes} minutes'`,
+    );
+
+  test("two calls that take over a stale claim together write once", async () => {
+    await query("insert into filings (kind, key) values ('issue', 'REQ-1')");
+    await age(6);
+
+    const outcomes = await Promise.all([run(), run()]);
+
+    expect(outcomes.map((o) => o.status).sort()).toEqual(["in flight", "made"]);
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  test("a second takeover still looks back to the first claim", async () => {
+    await query(
+      "insert into filings (kind, key, created_at) values ('issue', 'REQ-1', '2026-12-01T09:00:00Z')",
+    );
+    await age(6);
+    write.mockRejectedValue(new Error("lost"));
+    find
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("down"));
+    await expect(run()).rejects.toThrow("lost");
+    await age(6);
+    find.mockResolvedValue(filing);
+
+    expect(await run()).toEqual({ status: "repeat", ...filing });
+    expect(find).toHaveBeenLastCalledWith(new Date("2026-12-01T09:00:00Z"));
+  });
+
+  test("keeps the claim when the write threw and the look failed too", async () => {
+    write.mockRejectedValueOnce(new Error("lost"));
+    find.mockRejectedValueOnce(new Error("down"));
+
+    await expect(run()).rejects.toThrow(/^lost\. .*same key in 5 minutes/);
+    expect(await run()).toEqual({ status: "in flight" });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  test("keeps the claim when the write was made but not recorded", async () => {
+    const db = (async (text: string, params?: unknown[]) => {
+      if (text.startsWith("update filings set number")) {
+        throw new Error("database gone");
+      }
+      return query(text, params);
+    }) as typeof query;
+
+    await expect(once(db, "issue", "REQ-1", write, find)).rejects.toThrow(
+      "database gone",
+    );
+    expect(await rows()).toEqual([{ number: null, link: null }]);
   });
 });
