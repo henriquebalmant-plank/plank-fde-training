@@ -4,7 +4,6 @@ import { z } from "zod";
 
 import cases from "../../content/eval/golden.json";
 import messages from "../../content/eval/intake.json";
-import { chatTools } from "./ai-tools";
 import { query } from "./db";
 import {
   answer,
@@ -16,7 +15,7 @@ import {
   triageScore,
   type Reply,
 } from "./eval";
-import { customerTools } from "./tools";
+import { toolsFor } from "./tools";
 
 type Generated = Awaited<ReturnType<MockLanguageModelV4["doGenerate"]>>;
 
@@ -98,7 +97,7 @@ describe("content/eval/golden.json", () => {
   });
 
   test("requires only tools the chat has", () => {
-    const names = Object.keys(chatTools(customerTools({ db: query })));
+    const names = toolsFor("public", { db: query }).map(({ name }) => name);
     for (const { id, mustCall } of parsed) {
       expect(names, id).toEqual(expect.arrayContaining(mustCall));
     }

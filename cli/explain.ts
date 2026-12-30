@@ -11,6 +11,7 @@ import { styleText } from "node:util";
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
+import { asOperator } from "../src/lib/actor";
 import { explain, type TraceStep } from "../src/lib/explainer";
 import { query as db } from "./db";
 
@@ -50,7 +51,7 @@ async function main() {
   console.log(dim(`${status}. ${turns} turns, $${cost.toFixed(4)}.`));
 }
 
-main()
+asOperator(main)
   .catch((error: unknown) => {
     console.error(
       `Error: ${error instanceof Error ? error.message : String(error)}`,

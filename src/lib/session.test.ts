@@ -162,6 +162,7 @@ describe("Session", () => {
   test("passes its tools, forwards calls and keeps only text in the history", async () => {
     const echo = tool({
       name: "echo",
+      access: "public",
       description: "Echoes text.",
       input: z.object({ text: z.string() }),
       async run({ text }) {

@@ -25,6 +25,7 @@ export async function saveNote(query: Query, text: string): Promise<Note> {
 export function saveNoteTool(query: Query) {
   return tool({
     name: "save_note",
+    access: "agent",
     description:
       `Save a note for later. Call it when the user asks ${customer.assistant} to remember ` +
       "or note something, e.g. 'Remember that the Q3 offsite is in Lisbon' " +

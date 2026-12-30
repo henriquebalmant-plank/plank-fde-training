@@ -8,6 +8,7 @@ import { query } from "@/lib/db";
 
 import { githubConnect, githubEnabled, githubTools, repoArgs } from "./github";
 import { withMcp, type Mcp } from "./mcp";
+import { actingAs } from "./fixtures/acting";
 import { runTool } from "./tools";
 
 const github = {
@@ -21,7 +22,7 @@ test.skipIf(!githubEnabled(github))(
     if (!githubEnabled(github)) return;
     const { repo } = github;
     const connect = githubConnect(github);
-    const tools = githubTools({ connect, repo, db: query });
+    const tools = actingAs("agent", githubTools({ connect, repo, db: query }));
     const run = async (name: string, input: Record<string, unknown>) => {
       const answer = await runTool(tools, name, input);
       console.log(`${name}: ${answer.result}`);

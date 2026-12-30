@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 import { SECTIONS, find, getDocument } from "../knowledge";
-import type { KnowledgeOptions } from "../knowledge-tools";
+import { accessTo, type KnowledgeOptions } from "../knowledge-tools";
 import { tool, type Tool } from "../tool";
 import { readUrlTool, webSearchTool } from "../tools/web";
 
@@ -42,6 +42,7 @@ export function researchTools(
     readTool(knowledge, fetch),
     tool({
       name: "save_finding",
+      access: "public",
       description:
         "Save one fact to the notebook, with its source. Call it once per fact, after you read the source with read_url. " +
         'Example: {"fact": "Standard delivery is free for orders of $150 or more.", "source": "Delivery options and costs"}.',
@@ -64,6 +65,7 @@ export function researchTools(
     }),
     tool({
       name: "write_report",
+      access: "public",
       description:
         "Write the final report. Call it once, last, when the saved findings answer the question. " +
         'Example: {"report": "Standard delivery costs $12 (Delivery options and costs)."}. ' +
@@ -87,10 +89,11 @@ export function researchTools(
 function knowledgeSearchTool({
   db,
   embedder,
-  sections,
+  sections = SECTIONS,
 }: KnowledgeOptions): Tool {
   return tool({
     name: "web_search",
+    access: accessTo(sections),
     description:
       "Search the company's documents. Call it first for any question, and again with other words if the results miss. " +
       'Example: {"query": "refund approval limit"}. Returns the best sections, best first, each with its document\'s title, ' +
@@ -131,6 +134,7 @@ function readTool(
   const web = readUrlTool({ fetch });
   return tool({
     name: "read_url",
+    access: accessTo(sections),
     description:
       "Read a document or a public web page. Call it on an address that web_search returned, before you rely on it. " +
       `Examples: {"url": "${SCHEME}policies/refunds"}, {"url": "https://nextjs.org/blog"}. ` +

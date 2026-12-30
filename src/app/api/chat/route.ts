@@ -1,9 +1,10 @@
-// Public by design until sign-in exists (WB-21): anyone can chat, which spends
-// on the provider's key. The body, output and step limits bound what one
-// request can cost, the rate limit slows down one browser (rate-limit.ts says
-// what it doesn't stop), and customerTools reads only what a customer may see.
-// Facts about a person are kept under the visitor cookie, so only the same
-// browser reads them back.
+// Public by design: anyone can chat, which spends on the provider's key. The
+// body, output and step limits bound what one request can cost, and the rate
+// limit slows down one person or browser (rate-limit.ts says what it doesn't
+// stop). The role comes from the session or the key in the headers, never from
+// the body, and decides which tools the model is offered; each tool checks it
+// again. Facts about a person are kept under their user, or under the visitor
+// cookie when nobody is signed in.
 
 import {
   convertToModelMessages,
@@ -22,6 +23,7 @@ import { z } from "zod";
 
 import { modelDown } from "@/components/chat/failure";
 import { chatTools } from "@/lib/ai-tools";
+import { userOf, type User } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { compact } from "@/lib/context";
 import { customer } from "@/lib/customer";
@@ -39,10 +41,11 @@ import { MAX_ROUNDS } from "@/lib/providers";
 import { promptOf, SYSTEM, type LivePrompt } from "@/lib/prompts";
 import { allow } from "@/lib/rate-limit";
 import { readBody } from "@/lib/read-body";
+import type { Actor } from "@/lib/roles";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
-import { customerTools } from "@/lib/tools";
+import { toolsFor } from "@/lib/tools";
 import { withTrace } from "@/lib/tracing";
-import { visitorId } from "@/lib/visitor";
+import { ownerOf, visitorId } from "@/lib/visitor";
 
 import { PostRequestSchema, type ErrorResponse } from "./types";
 
@@ -58,12 +61,13 @@ const MAX_BODY_BYTES = 1024 * 1024;
 /** Output limit for each step, the terminal chat's default. */
 const MAX_OUTPUT_TOKENS = 1024;
 
-/** Messages one browser may send: 20 at once, then one every 15 seconds. */
+/** One person or browser may send 20 messages at once, then 1 per 15 seconds. */
 const RATE = { limit: 20, per: 5 * 60_000 };
 
 export async function POST(request: Request) {
-  const visitor = await visitorId();
-  if (!allow(rateKey(request, visitor), RATE)) return tooMany();
+  const user = await readUser(request.headers);
+  const owner = ownerOf(user, await visitorId());
+  if (!allow(rateKey(request, owner), RATE)) return tooMany();
 
   // Reject an oversized body before reading it. The header can be missing
   // or wrong (chunked uploads), so the read itself also stops at the limit.
@@ -93,13 +97,19 @@ export async function POST(request: Request) {
     );
   }
 
-  const caller = visitor ?? "anonymous";
+  const caller = owner ?? "anonymous";
+  const actor: Actor = user
+    ? { role: user.role, user: user.id }
+    : { role: "public" };
   const tools = chatTools(
-    customerTools({
+    toolsFor(actor.role, {
       db: query,
       embedder: voyage(config.voyageApiKey),
+      braveKey: config.braveSearchKey,
+      github: config.github,
       cache: { caller, background: after },
     }),
+    actor,
   );
   const validated = await safeValidateUIMessages({
     messages: dropUnfinished(envelope.data.messages, tools),
@@ -109,10 +119,11 @@ export async function POST(request: Request) {
   const refused = refuse(validated.data);
   if (refused) return badRequest(refused);
 
-  // Without the cookie there is nobody to remember: read and keep no memories.
+  // Without a user or the cookie there is nobody to remember: read and keep
+  // no memories.
   const [prompt, memories, { messages, summary }] = await Promise.all([
     readPrompt(caller),
-    visitor ? readMemories(visitor) : [],
+    owner ? readMemories(owner) : [],
     withTrace({ caller, name: "compact" }, () =>
       compact(modelFor("summarize"), validated.data),
     ),
@@ -168,7 +179,7 @@ export async function POST(request: Request) {
       onEnd: ({ outcome, finishReason, responseMessage }) => {
         // A reply that was stopped, failed or cut off by a lost connection
         // is not a finished exchange.
-        if (!visitor || outcome.status !== "completed") return;
+        if (!owner || outcome.status !== "completed") return;
         if (finishReason === "error" || finishReason === "interrupted") return;
         const user = textOf(validated.data.at(-1));
         const assistant = textOf(responseMessage);
@@ -177,7 +188,7 @@ export async function POST(request: Request) {
         // It has a context of its own: the request's may be gone by then.
         after(() =>
           withTrace({ caller, name: "memory", prompt: undefined }, () =>
-            keepMemories(visitor, { user, assistant }, memories),
+            keepMemories(owner, { user, assistant }, memories),
           ),
         );
       },
@@ -211,10 +222,23 @@ async function readPrompt(
   }
 }
 
-/** The visitor's memories, or none when they can't be read: the chat goes on. */
-async function readMemories(visitor: string): Promise<Memory[]> {
+/**
+ * Who is signed in. When that can't be read, nobody: the chat goes on with
+ * what the public may use.
+ */
+async function readUser(headers: Headers): Promise<User | undefined> {
   try {
-    return await listMemories(visitor);
+    return await userOf(query, headers);
+  } catch (error) {
+    logFailure("Reading the user", error);
+    return undefined;
+  }
+}
+
+/** The owner's memories, or none when they can't be read: the chat goes on. */
+async function readMemories(owner: string): Promise<Memory[]> {
+  try {
+    return await listMemories(owner);
   } catch (error) {
     logFailure("Reading memories", error);
     return [];
@@ -223,13 +247,13 @@ async function readMemories(visitor: string): Promise<Memory[]> {
 
 /** Stores the new facts in the exchange. Never throws: the reply is out. */
 async function keepMemories(
-  visitor: string,
+  owner: string,
   exchange: { user: string; assistant: string },
   known: Memory[],
 ): Promise<void> {
   try {
     const found = await extractMemories(modelFor("extract"), exchange, known);
-    await remember(visitor, found);
+    await remember(owner, found);
   } catch (error) {
     logFailure("Keeping memories", error);
   }
@@ -334,12 +358,12 @@ function badRequest(error: string, fieldErrors?: ErrorResponse["fieldErrors"]) {
 }
 
 /**
- * Whose bucket a request takes from: the visitor's, or without a cookie the
- * IP address's. Vercel sets x-forwarded-for to the client's address and
- * overwrites what the client sent.
+ * Whose bucket a request takes from: the user's or the visitor's, or without
+ * either the IP address's. Vercel sets x-forwarded-for to the client's address
+ * and overwrites what the client sent.
  */
-function rateKey(request: Request, visitor: string | undefined): string {
-  if (visitor) return `chat:visitor:${visitor}`;
+function rateKey(request: Request, owner: string | undefined): string {
+  if (owner) return `chat:owner:${owner}`;
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim();
   return `chat:ip:${ip || "unknown"}`;
 }

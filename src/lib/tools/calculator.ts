@@ -179,6 +179,7 @@ export function evaluate(expression: string): number {
 
 export const calculator = tool({
   name: "calculator",
+  access: "public",
   description:
     "Evaluates an arithmetic expression with floating-point arithmetic (0.1 + 0.2 gives 0.30000000000000004). Call it for any calculation, however simple, instead of working it out yourself. " +
     "Supports + - * / % (remainder), ^ (power, right-associative, binds tighter than unary minus) and parentheses. " +

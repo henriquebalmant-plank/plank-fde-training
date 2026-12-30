@@ -3,10 +3,18 @@ import { fakeModel } from "@langchain/core/testing";
 import { MemorySaver } from "@langchain/langgraph";
 import { expect, test, vi } from "vitest";
 
+import { withActor } from "../actor";
 import { query as db } from "../db";
 import { costOf } from "../providers";
-import { researchGraph, runLangGraph } from "./langgraph";
+import {
+  researchGraph,
+  runLangGraph as runLangGraphUnwrapped,
+} from "./langgraph";
 import { MAX_STEPS, MODEL } from "./researcher";
+
+/** As someone who may use every tool of the run. */
+const runLangGraph = (...args: Parameters<typeof runLangGraphUnwrapped>) =>
+  withActor({ role: "viewer" }, () => runLangGraphUnwrapped(...args));
 
 const QUESTION = "Who approves a refund of $1,500?";
 const FIRST = { fact: "Up to $200 needs no approval.", source: "Refunds" };

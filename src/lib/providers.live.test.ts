@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { anthropic, type ToolCall } from "./providers";
-import { employeeTools } from "./tools";
+import { toolsFor } from "./tools";
 
 // Calls the real Anthropic API with claude-haiku-5-5: well under $0.01 a run.
 function provider() {
@@ -38,7 +38,7 @@ test("claude-haiku-5-5 answers a one-word question", async () => {
 
 test("claude-haiku-5-5 multiplies through the calculator", async () => {
   // The database is never called here: the model only needs the calculator.
-  const tools = employeeTools({
+  const tools = toolsFor("public", {
     db: async () => {
       throw new Error("No database in this test");
     },

@@ -60,6 +60,7 @@ export function browseSiteTool({
 }: BrowseSiteOptions): Tool {
   return tool({
     name: "browse_site",
+    access: "agent",
     description:
       "Do a task on a public web page in a real browser: click, type, scroll and read the screen. " +
       "Call it when the answer needs interaction or JavaScript, such as a search form or a tab; " +

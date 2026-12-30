@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from "vitest";
 
 import { memoryDatabase } from "../fixtures/database";
 import type { Document } from "../document-model";
+import { actingAs } from "../fixtures/acting";
 import type { Query } from "../tools";
 import { fromDocument, fromLogin, upsertContact } from "../unified";
 import { findContactTool } from "./contacts";
@@ -39,7 +40,8 @@ const letter = (from: string): Document => ({
 
 // An in-memory database running the real schema.
 let query: Query;
-const find = (who: string) => findContactTool(query).run({ who });
+const find = (who: string) =>
+  actingAs("viewer", [findContactTool(query)])[0].run({ who });
 
 beforeAll(async () => {
   query = await memoryDatabase();

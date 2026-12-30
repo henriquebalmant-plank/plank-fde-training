@@ -8,9 +8,10 @@ import {
   knowledgeTools,
 } from "./knowledge-tools";
 import { query as db } from "./db";
+import { actingAs } from "./fixtures/acting";
 import { runTool } from "./tools";
 
-const all = knowledgeTools({ db });
+const all = actingAs("viewer", knowledgeTools({ db }));
 const customer = knowledgeTools({ db, sections: customerSections });
 
 async function run(tools: typeof all, name: string, input: object) {

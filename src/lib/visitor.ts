@@ -23,3 +23,16 @@ export async function visitorId(): Promise<string | undefined> {
   const value = (await cookies()).get(VISITOR_COOKIE)?.value;
   return isVisitorId(value) ? value : undefined;
 }
+
+/**
+ * Whose memories and limits these are: the signed-in user's, or else the
+ * browser's. The prefix keeps the two apart. The browser picks its cookie's
+ * value, so without it a cookie that holds a user's id would open that user's
+ * memories.
+ */
+export function ownerOf(
+  user: { id: string } | undefined,
+  visitor: string | undefined,
+): string | undefined {
+  return user ? `user:${user.id}` : visitor;
+}

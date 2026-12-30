@@ -1,14 +1,19 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { withActor } from "./actor";
 import { query } from "./db";
 import {
-  investigate,
+  investigate as investigateUnwrapped,
   type Entry,
   type InvestigateOptions,
 } from "./investigate";
 import { customerSections } from "./knowledge-tools";
 import type { BrowserFactory } from "./tools/browse-site";
+
+/** As someone who may use every tool of the run. */
+const investigate = (...args: Parameters<typeof investigateUnwrapped>) =>
+  withActor({ role: "agent" }, () => investigateUnwrapped(...args));
 
 // No test goes online: example.com's text is made up. Any other address goes
 // to the real reader, which refuses a private one before it connects.

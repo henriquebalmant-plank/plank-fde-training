@@ -1,11 +1,16 @@
 import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { expect, test } from "vitest";
 
+import { withActor } from "../actor";
 import topics from "../../../content/eval/topics.json";
 import { query as db } from "../db";
 import type { Run } from "../explainer";
-import { runClaude } from "./claude";
+import { runClaude as runClaudeUnwrapped } from "./claude";
 import { MODEL } from "./researcher";
+
+/** As someone who may use every tool of the run. */
+const runClaude = (...args: Parameters<typeof runClaudeUnwrapped>) =>
+  withActor({ role: "viewer" }, () => runClaudeUnwrapped(...args));
 
 // One run on one topic, billed to ANTHROPIC_API_KEY: under a cent.
 test("the Claude Agent SDK writes a sourced report on refunds", async () => {

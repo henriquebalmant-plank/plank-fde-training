@@ -11,6 +11,7 @@
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
 // so it reads VOYAGE_API_KEY itself, the model's keys and ROUTES through
 // cli/models.ts, and DATABASE_URL through cli/db.ts.
+import { asOperator } from "../src/lib/actor";
 import { voyage } from "../src/lib/embeddings";
 import { investigate } from "../src/lib/investigate";
 import { indexKnowledge } from "../src/lib/knowledge";
@@ -127,7 +128,7 @@ async function main() {
   }
 }
 
-main()
+asOperator(main)
   .catch((error: unknown) => {
     console.error(
       `Error: ${error instanceof Error ? error.message : String(error)}`,

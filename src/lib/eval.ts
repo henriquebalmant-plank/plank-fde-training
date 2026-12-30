@@ -12,7 +12,7 @@ import { customer } from "./customer";
 import type { KnowledgeOptions } from "./knowledge-tools";
 import { PRIORITIES } from "./request-model";
 import { TEAMS } from "./teams";
-import { customerTools } from "./tools";
+import { toolsFor } from "./tools";
 import { withTrace } from "./tracing";
 import type { Triage } from "./triage";
 
@@ -116,7 +116,8 @@ export async function answer(
         },
       },
       prompt: golden.question,
-      tools: chatTools(customerTools(options)),
+      // As anyone who opens the chat, without a role.
+      tools: chatTools(toolsFor("public", options), { role: "public" }),
       stopWhen: isStepCount(MAX_STEPS),
       maxOutputTokens: MAX_ANSWER_TOKENS,
     }),

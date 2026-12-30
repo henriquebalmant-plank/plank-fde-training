@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 
 import { memoryDatabase } from "../fixtures/database";
+import { actingAs } from "../fixtures/acting";
 import type { Query } from "../tools";
 import { MAX_NOTE_LENGTH, saveNote, saveNoteTool } from "./notes";
 
@@ -47,7 +48,7 @@ describe("save_note tool", () => {
   });
 
   test("saves the note and confirms with its id", async () => {
-    const tool = saveNoteTool(query);
+    const [tool] = actingAs("agent", [saveNoteTool(query)]);
     const result = await tool.run({ text: "Dana prefers email" });
 
     const id = /^Saved note ([0-9a-f-]{36})\.$/.exec(result)?.[1];

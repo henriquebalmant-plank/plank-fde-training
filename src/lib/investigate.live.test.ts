@@ -1,9 +1,14 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { expect, test } from "vitest";
 
+import { withActor } from "./actor";
 import { query } from "./db";
-import { investigate } from "./investigate";
+import { investigate as investigateUnwrapped } from "./investigate";
 import { customerSections } from "./knowledge-tools";
+
+/** As someone who may use every tool of the run. */
+const investigate = (...args: Parameters<typeof investigateUnwrapped>) =>
+  withActor({ role: "agent" }, () => investigateUnwrapped(...args));
 
 // One run on the real Anthropic API, on claude-haiku-5-5. It should cost about
 // a cent; the limit stops it before $0.30.

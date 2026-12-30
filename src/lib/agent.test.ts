@@ -52,6 +52,7 @@ const dollars = (n: number) => expect.closeTo(n * REPLY, 10) as number;
 
 const double = tool({
   name: "double",
+  access: "public",
   description: "Doubles a number, e.g. 21 gives 42.",
   input: z.object({ n: z.number() }),
   async run({ n }) {
@@ -61,6 +62,7 @@ const double = tool({
 
 const broken = tool({
   name: "broken",
+  access: "public",
   description: "Always fails.",
   input: z.object({}),
   async run() {
@@ -70,6 +72,7 @@ const broken = tool({
 
 const finish = tool({
   name: "finish",
+  access: "public",
   description: "Ends the task with a report.",
   input: z.object({ report: z.string().min(1) }),
   async run({ report }) {
@@ -393,6 +396,7 @@ describe("the time limit", () => {
   /** Works for 5 seconds, then fails: too late for anyone to catch it. */
   const slow = tool({
     name: "slow",
+    access: "public",
     description: "Takes 5 seconds, then fails.",
     input: z.object({}),
     async run() {

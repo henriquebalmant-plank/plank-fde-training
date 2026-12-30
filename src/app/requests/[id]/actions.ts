@@ -8,6 +8,7 @@ import { refresh } from "next/cache";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 
+import { withActor } from "@/lib/actor";
 import { track } from "@/lib/analytics";
 import { config } from "@/lib/config";
 import { requireUser } from "@/lib/current-user";
@@ -69,17 +70,20 @@ export async function investigateRequest(id: string): Promise<void> {
   const investigation = await withTrace(
     { caller: user.id, name: "investigate" },
     () =>
-      investigate(
-        `${request.title}\n\n${request.details}`,
-        modelFor("research"),
-        {
-          knowledge: {
-            db: query,
-            embedder: voyage(config.voyageApiKey),
-            sections: customerSections,
+      // Every tool checks the role of the person who asked.
+      withActor({ role: user.role, user: user.id }, () =>
+        investigate(
+          `${request.title}\n\n${request.details}`,
+          modelFor("research"),
+          {
+            knowledge: {
+              db: query,
+              embedder: voyage(config.voyageApiKey),
+              sections: customerSections,
+            },
+            cache: { caller: user.id, background: after },
           },
-          cache: { caller: user.id, background: after },
-        },
+        ),
       ),
   );
   const { dollars } = await saveReport(request.id, investigation);

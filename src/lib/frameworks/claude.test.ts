@@ -3,11 +3,16 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, test, vi } from "vitest";
 
+import { withActor } from "../actor";
 import { query as db } from "../db";
 import type { Run } from "../explainer";
 import { costOf } from "../providers";
-import { runClaude } from "./claude";
+import { runClaude as runClaudeUnwrapped } from "./claude";
 import { INSTRUCTIONS, MAX_STEPS, MODEL } from "./researcher";
+
+/** As someone who may use every tool of the run. */
+const runClaude = (...args: Parameters<typeof runClaudeUnwrapped>) =>
+  withActor({ role: "viewer" }, () => runClaudeUnwrapped(...args));
 
 const question = "How long does a refund take?";
 const finding = { fact: "Up to $200 needs no approval", source: "Refunds" };
