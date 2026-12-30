@@ -75,8 +75,8 @@ export function toolsFor(role: Role, options: ToolOptions): Tool[] {
 
 /**
  * Runs the named tool on the model's input. Never throws: an unknown tool,
- * a role below the tool's, input its schema rejects, or a throw from the tool comes back as a failed
- * result whose text tells the model what went wrong.
+ * a role below the tool's, input its schema rejects, or a throw from the tool
+ * comes back as a failed result whose text tells the model what went wrong.
  */
 export async function runTool(
   tools: Tool[],

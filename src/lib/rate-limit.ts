@@ -4,9 +4,9 @@
 // This slows down one browser. It doesn't stop someone who means harm:
 // - Buckets live in this process's memory. Vercel can run several processes,
 //   each with its own buckets, and a restart or a deploy fills them again.
-// - The chat keys them by visitor id, which nobody signs: a caller can send a
-//   new made-up id with each request and always find a full bucket.
-// The chat is public, so sign-in (WB-166) leaves the second gap open.
+// - The chat keys them by user, or by visitor id when nobody is signed in.
+//   Nobody signs that id: a caller can send a new made-up one with each request
+//   and always find a full bucket.
 
 /** fullAt: when the bucket is full again, and so no longer worth keeping. */
 type Bucket = { tokens: number; at: number; fullAt: number };

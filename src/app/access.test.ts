@@ -25,7 +25,7 @@ const PAGES: Record<string, Access> = {
   "chat/page.tsx": "public",
   "policies/page.tsx": "public",
   "policies/[slug]/page.tsx": "public",
-  // Each visitor's own memories, by the visitor cookie.
+  // A person's own memories, by the signed-in user or the visitor cookie.
   "settings/page.tsx": "public",
   "sign-in/page.tsx": "public",
   "dashboards/page.tsx": "viewer",
@@ -71,7 +71,7 @@ const ACTIONS: Record<string, Record<string, Access>> = {
     submitDocument: "agent",
     submitRequest: "agent",
   },
-  // Each visitor's own memories, by the visitor cookie.
+  // A person's own memories, by the signed-in user or the visitor cookie.
   "settings/actions.ts": {
     forgetEverything: "public",
     forgetMemory: "public",

@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
 import { asOwner } from "@/lib/fixtures/database";
+import { signInAs, signOut } from "@/lib/fixtures/signed-in";
 import { listMemories, remember } from "@/lib/memory";
+import { ownerOf } from "@/lib/visitor";
 
 import { forgetEverything, forgetMemory } from "./actions";
 
@@ -15,7 +17,8 @@ vi.mock("next/cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/cache")>()),
   refresh,
 }));
-vi.mock("next/headers", () => ({
+vi.mock("next/headers", async () => ({
+  headers: (await import("@/lib/fixtures/signed-in")).nextHeaders.headers,
   cookies: async () => ({
     get: () => (cookie.value === undefined ? undefined : cookie),
   }),
@@ -35,6 +38,7 @@ async function idOf(visitor: string, text: string): Promise<string> {
 }
 
 beforeEach(async () => {
+  signOut();
   await query("delete from memories");
   await remember(ME, [
     { kind: "preference", text: "Likes short answers." },
@@ -43,6 +47,48 @@ beforeEach(async () => {
   await remember(OTHER, [{ kind: "case", text: "Is changing courier." }]);
   cookie.value = ME;
   refresh.mockClear();
+});
+
+describe("signed in", () => {
+  test("forgets the user's facts, not the browser's", async () => {
+    const mine = ownerOf(await signInAs("viewer"), ME)!;
+    await remember(mine, [{ kind: "entity", text: "Works in Finance." }]);
+
+    // The browser's fact isn't the user's to forget.
+    await forgetMemory(await idOf(ME, "Likes short answers."));
+    expect(await forgetEverything()).toEqual({ failed: false });
+
+    expect(await texts(mine)).toEqual([]);
+    expect(await texts(ME)).toHaveLength(2);
+  });
+
+  test("a cookie that holds a user's id doesn't open that user's facts", async () => {
+    const user = await signInAs("viewer");
+    const mine = ownerOf(user, undefined)!;
+    await remember(mine, [{ kind: "entity", text: "Works in Finance." }]);
+    signOut();
+    cookie.value = user.id;
+
+    await forgetMemory(await idOf(mine, "Works in Finance."));
+    await forgetEverything();
+
+    expect(await texts(mine)).toEqual(["Works in Finance."]);
+  });
+
+  test("forgets nothing when the user can't be read", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await signInAs("viewer");
+    await asOwner(query, "alter table keys rename to keys_away");
+    try {
+      expect(await forgetEverything()).toEqual({ failed: true });
+    } finally {
+      await asOwner(query, "alter table keys_away rename to keys");
+    }
+
+    expect(await texts(ME)).toHaveLength(2);
+    expect(refresh).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
 });
 
 describe("forgetMemory", () => {

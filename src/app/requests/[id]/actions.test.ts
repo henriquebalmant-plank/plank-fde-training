@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { after } from "next/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { currentActor } from "@/lib/actor";
 import { signInAs } from "@/lib/fixtures/signed-in";
 import type { User } from "@/lib/auth";
 import { modelCall, takeTraces } from "@/lib/fixtures/traces";
@@ -155,6 +156,20 @@ describe("investigateRequest", () => {
       dollars: 0.03,
     });
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  test("runs the tools as the person who asked", async () => {
+    const id = await storedRequestId();
+    investigate.mockImplementation(async () => {
+      // After a wait too, as every tool call is.
+      await Promise.resolve();
+      const { role, user } = currentActor();
+      return { report: `${role} ${user}`, findings, total: 0 };
+    });
+
+    await investigateRequest(id);
+
+    expect((await latestReport(id))?.report).toBe(`agent ${user.id}`);
   });
 
   test("files nothing when the investigation fails", async () => {

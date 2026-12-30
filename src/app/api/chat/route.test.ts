@@ -2,6 +2,7 @@ import { APICallError, simulateReadableStream, type UIMessageChunk } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import * as auth from "@/lib/auth";
 import { query } from "@/lib/db";
 import { chain, outage } from "@/lib/fallback";
 import { takeTraces } from "@/lib/fixtures/traces";
@@ -18,6 +19,15 @@ vi.mock("@/lib/models", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/models")>()),
   modelFor: vi.fn(),
 }));
+
+// A ticketing system, so an agent's tools include the ticket ones. No test
+// lets one through to it.
+vi.mock("@/lib/config", async (importOriginal) => {
+  const { config } = await importOriginal<typeof import("@/lib/config")>();
+  return {
+    config: { ...config, github: { token: "test", repo: "acme/desk" } },
+  };
+});
 
 // The visitor cookie, and what after() was given to run: outside Next.js there
 // is no request to read cookies from or to wait for.
@@ -832,6 +842,120 @@ describe("POST /api/chat fits a long conversation", () => {
   });
 });
 
+/** A new user with this role, and the headers that sign them in. */
+async function signIn(role: auth.User["role"]) {
+  const { id } = await auth.createUser(query, { name: "Dana", role });
+  const { key } = await auth.issueKey(query, id);
+  return { id, init: { headers: { authorization: `Bearer ${key}` } } };
+}
+
+describe("POST /api/chat checks the role", () => {
+  const PUBLIC = ["calculator", "find", "ls", "cat", "grep", "read_url"];
+  const READS = [...PUBLIC, "find_contact", "find_ticket"];
+  const ask = {
+    id: "c1",
+    messages: [user("File a ticket: the light in bay 4 is out.")],
+  };
+  const ticket = { title: "Light out", body: "Bay 4 is dark.", key: "REQ-88" };
+  const offered = (model: MockLanguageModelV4) =>
+    model.doStreamCalls[0].tools?.map((tool) => tool.name);
+
+  test.each([
+    ["viewer", READS],
+    [
+      "agent",
+      [
+        ...PUBLIC,
+        "save_note",
+        "find_contact",
+        "find_ticket",
+        "file_ticket",
+        "comment_on_ticket",
+      ],
+    ],
+  ] as const)("offers the %s role its tools", async (role, tools) => {
+    const { init } = await signIn(role);
+    const model = reply(says("Hello"));
+    await chunks(await post(ask, init));
+    expect(offered(model)).toEqual(tools);
+  });
+
+  test("a viewer who asks for a ticket gets an answer, not a ticket", async () => {
+    const { init } = await signIn("viewer");
+    await query("delete from filings");
+    // It asks for the tool all the same, as a model that was tricked would.
+    const model = reply(calls("file_ticket", ticket), says("Ask an agent."));
+    const parts = await chunks(await post(ask, init));
+
+    expect(offered(model)).not.toContain("file_ticket");
+    expect(offered(model)).not.toContain("comment_on_ticket");
+    expect(parts.map((part) => part.type)).not.toContain(
+      "tool-output-available",
+    );
+    expect(parts).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "Ask an agent." }),
+    );
+    expect(await query("select 1 from filings")).toEqual([]);
+  });
+
+  test("a tool in a later step runs as the user too", async () => {
+    const { init } = await signIn("agent");
+    await query("delete from notes");
+    reply(
+      calls("calculator", { expression: "1 + 1" }),
+      calls("save_note", { text: "Bay 4 is dark" }),
+      says("Saved"),
+    );
+    await chunks(await post(ask, init));
+    expect(await query("select text from notes")).toEqual([
+      { text: "Bay 4 is dark" },
+    ]);
+  });
+
+  test("a role in the body changes nothing", async () => {
+    const model = reply(says("Hello"));
+    const message = { ...ask.messages[0], metadata: { role: "admin" } };
+    await chunks(
+      await post({ ...ask, messages: [message], role: "admin", user: "u1" }),
+    );
+    expect(offered(model)).toEqual(PUBLIC);
+  });
+
+  test("a user that can't be read is the public, and still gets an answer", async () => {
+    const { init } = await signIn("admin");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(auth, "userOf").mockRejectedValue(new Error("db down"));
+    const model = reply(says("Hello"));
+    await chunks(await post(ask, init));
+    expect(offered(model)).toEqual(PUBLIC);
+    expect(log).toHaveBeenCalledWith("Reading the user failed:", "db down");
+  });
+
+  test("a user's memories are theirs in any browser, and not the browser's", async () => {
+    const { id, init } = await signIn("viewer");
+    const fact = { kind: "preference", text: "The person likes tea." } as const;
+    await query("delete from memories");
+    await memory.remember(`user:${id}`, [fact]);
+
+    request.visitor = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
+    const signedIn = reply(says("Hi"));
+    await chunks(await post(ask, init));
+    expect(JSON.stringify(signedIn.doStreamCalls[0].prompt)).toContain(
+      fact.text,
+    );
+
+    // Signed out, even with a cookie that holds the user's id.
+    for (const cookie of [request.visitor, id]) {
+      request.visitor = cookie;
+      const signedOut = reply(says("Hi"));
+      await chunks(await post(ask));
+      expect(JSON.stringify(signedOut.doStreamCalls[0].prompt)).not.toContain(
+        fact.text,
+      );
+    }
+  });
+});
+
 describe("POST /api/chat limits the rate", () => {
   const VISITOR = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
   const hello = { id: "c1", messages: [user("Hi")] };
@@ -870,6 +994,15 @@ describe("POST /api/chat limits the rate", () => {
     const { statuses } = await burst(from("203.0.113.7"));
     expect(statuses).toEqual(twentyThen429);
     expect((await post(hello, from("203.0.113.8"))).status).toBe(200);
+  });
+
+  test("by user when signed in, whatever the visitor cookie", async () => {
+    const { init } = await signIn("viewer");
+    const { statuses } = await burst(init);
+    expect(statuses).toEqual(twentyThen429);
+    request.visitor = VISITOR;
+    expect((await post(hello, init)).status).toBe(429);
+    expect((await post(hello)).status).toBe(200);
   });
 
   test("before reading the body, so bad requests count too", async () => {
