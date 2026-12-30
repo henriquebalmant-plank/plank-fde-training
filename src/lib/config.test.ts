@@ -151,3 +151,30 @@ describe("config.alertDailyDollars", () => {
     },
   );
 });
+
+describe("config.github", () => {
+  test("is empty when nothing is set", async () => {
+    const config = await loadConfig({ GITHUB_TOKEN: "", GITHUB_REPO: "" });
+    expect(config.github).toEqual({ token: undefined, repo: undefined });
+  });
+
+  test("takes a token and a repository", async () => {
+    const config = await loadConfig({
+      GITHUB_TOKEN: "github_pat_x",
+      GITHUB_REPO: "acme/desk.v2",
+    });
+    expect(config.github).toEqual({
+      token: "github_pat_x",
+      repo: "acme/desk.v2",
+    });
+  });
+
+  test.each(["desk", "acme/", "https://github.com/acme/desk"])(
+    "refuses the repository %s",
+    async (value) => {
+      await expect(loadConfig({ GITHUB_REPO: value })).rejects.toThrow(
+        `Invalid GITHUB_REPO "${value}"`,
+      );
+    },
+  );
+});
