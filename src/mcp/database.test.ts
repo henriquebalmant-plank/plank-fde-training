@@ -196,6 +196,7 @@ describe("database MCP server", () => {
     expect(JSON.parse(content.text)).toEqual([
       "chunks",
       "documents",
+      "filings",
       "inbox",
       "memories",
       "notes",
@@ -204,6 +205,8 @@ describe("database MCP server", () => {
       "recordings",
       "reports",
       "requests",
+      "syncs",
+      "tickets",
       "traces",
     ]);
   });

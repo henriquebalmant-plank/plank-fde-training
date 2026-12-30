@@ -57,17 +57,31 @@ describe("AdminNav", () => {
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
 
-  test("links to the traces after the inbox and marks only them", () => {
-    pathname.current = "/admin/traces";
+  test("links to the tickets after the inbox and marks only them", () => {
+    pathname.current = "/admin/tickets";
     const html = renderToStaticMarkup(<AdminNav />);
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
     expect(links.map(([, href]) => href).slice(1, 3)).toEqual([
       "/admin/inbox",
-      "/admin/traces",
+      "/admin/tickets",
     ]);
     expect(links[2][0]).toContain('aria-current="page"');
+    expect(html.match(/aria-current/g)).toHaveLength(1);
+  });
+
+  test("links to the traces after the tickets and marks only them", () => {
+    pathname.current = "/admin/traces";
+    const html = renderToStaticMarkup(<AdminNav />);
+
+    const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
+
+    expect(links.map(([, href]) => href).slice(2, 4)).toEqual([
+      "/admin/tickets",
+      "/admin/traces",
+    ]);
+    expect(links[3][0]).toContain('aria-current="page"');
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
 
@@ -77,11 +91,11 @@ describe("AdminNav", () => {
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
-    expect(links.map(([, href]) => href).slice(2, 4)).toEqual([
+    expect(links.map(([, href]) => href).slice(3, 5)).toEqual([
       "/admin/traces",
       "/admin/evals",
     ]);
-    expect(links[3][0]).toContain('aria-current="page"');
+    expect(links[4][0]).toContain('aria-current="page"');
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
 
@@ -91,11 +105,11 @@ describe("AdminNav", () => {
 
     const links = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>/g)];
 
-    expect(links.map(([, href]) => href).slice(3, 5)).toEqual([
+    expect(links.map(([, href]) => href).slice(4, 6)).toEqual([
       "/admin/evals",
       "/admin/prompts",
     ]);
-    expect(links[4][0]).toContain('aria-current="page"');
+    expect(links[5][0]).toContain('aria-current="page"');
     expect(html.match(/aria-current/g)).toHaveLength(1);
   });
 

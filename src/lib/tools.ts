@@ -3,6 +3,12 @@
 // `@/lib/config`, because the terminal chat (cli/chat.ts) loads it outside
 // Next.js; its dependencies come in through the two tool sets' options.
 import {
+  githubConnect,
+  githubEnabled,
+  githubTools,
+  type GitHub,
+} from "./github";
+import {
   customerSections,
   knowledgeTools,
   type KnowledgeOptions,
@@ -20,20 +26,23 @@ export type Query = <
   params?: unknown[],
 ) => Promise<T[]>;
 
-/** `db` is for the knowledge base's index and for save_note. */
+/** `db` is for the knowledge base's index, save_note and the ticket tools. */
 export type EmployeeOptions = Omit<KnowledgeOptions, "sections"> & {
   /** web_search is registered only when this is set. */
   braveKey?: string;
+  /** The ticket tools are registered only when both values are set. */
+  github?: Partial<GitHub>;
   /** For tests. */
   fetch?: typeof fetch;
 };
 
 /**
  * For staff (the terminal): the whole knowledge base, calculator, read_url,
- * save_note, and web_search when braveKey is set.
+ * save_note, web_search when braveKey is set, and the ticket tools when github
+ * is.
  */
 export function employeeTools(options: EmployeeOptions): Tool[] {
-  const { braveKey, fetch, db, embedder } = options;
+  const { braveKey, github = {}, fetch, db, embedder } = options;
   return [
     // First: listed after the knowledge tools, Haiku often skips it.
     calculator,
@@ -43,12 +52,15 @@ export function employeeTools(options: EmployeeOptions): Tool[] {
     readUrlTool(),
     saveNoteTool(db),
     ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
+    ...(githubEnabled(github)
+      ? githubTools({ connect: githubConnect(github), repo: github.repo, db })
+      : []),
   ];
 }
 
 /**
  * For the web chat, which anyone can open: only the sections a customer may
- * read, calculator and read_url. No notes and no web search.
+ * read, calculator and read_url. No notes, no web search and no tickets.
  */
 export function customerTools(
   options: Omit<KnowledgeOptions, "sections">,

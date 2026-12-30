@@ -1,0 +1,81 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { query } from "@/lib/db";
+import { fakeGithub } from "@/lib/fixtures/github";
+import { lastSync, listTickets } from "@/lib/tickets";
+
+import { syncNow } from "./actions";
+
+const { config, connect, refresh } = vi.hoisted(() => ({
+  config: {
+    databaseUrl: "memory://",
+    github: {} as { token?: string; repo?: string },
+  },
+  connect: vi.fn(),
+  refresh: vi.fn(),
+}));
+vi.mock("@/lib/config", () => ({ config }));
+vi.mock("@/lib/github", async (original) => ({
+  ...(await original<typeof import("@/lib/github")>()),
+  githubConnect: () => connect,
+}));
+// refresh only works inside a real Server Action.
+vi.mock("next/cache", async (original) => ({
+  ...(await original<typeof import("next/cache")>()),
+  refresh,
+}));
+
+const SOURCE = "github:acme/desk";
+
+beforeEach(async () => {
+  await query("delete from tickets");
+  await query("delete from syncs");
+  config.github = { token: "a-token", repo: "acme/desk" };
+  connect.mockReset();
+  refresh.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("pulls the tickets and refreshes the page", async () => {
+  const github = fakeGithub();
+  github.add({ title: "Printer jam" });
+  connect.mockImplementation(github.connect);
+
+  expect(await syncNow()).toBe("pulled");
+
+  expect(await listTickets(query)).toHaveLength(1);
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+test("a pull that fails keeps the copy and its time, and says so", async () => {
+  const github = fakeGithub();
+  github.add({ title: "Printer jam" });
+  connect.mockImplementation(github.connect);
+  await syncNow();
+  const before = await lastSync(query, SOURCE);
+  refresh.mockReset();
+  connect.mockRejectedValue(new Error("token authentication failed"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  expect(await syncNow()).toBe("failed");
+
+  expect(await listTickets(query)).toHaveLength(1);
+  expect(await lastSync(query, SOURCE)).toEqual(before);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(log).toHaveBeenCalledWith(
+    "Pulling the tickets failed:",
+    "token authentication failed",
+  );
+});
+
+test("does nothing without a ticketing system", async () => {
+  config.github = { repo: "acme/desk" };
+
+  expect(await syncNow()).toBe("idle");
+
+  expect(connect).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+});

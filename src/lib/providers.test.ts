@@ -740,11 +740,16 @@ describe("openai tool loop", () => {
 describe("openaiTool", () => {
   test("every tool whose fields are all required is strict, with no extra properties", async () => {
     const { employeeTools } = await import("./tools");
-    const tools = employeeTools({ db: async () => [], braveKey: "k" });
-    // ls and grep have a default, so their path is optional.
+    const tools = employeeTools({
+      db: async () => [],
+      braveKey: "k",
+      github: { token: "t", repo: "acme/desk" },
+    });
+    // These have a default: the path of ls and grep, the others' dry_run.
+    const loose = ["ls", "grep", "file_ticket", "comment_on_ticket"];
     for (const t of tools) {
       const param = openaiTool(t);
-      if (t.name === "ls" || t.name === "grep") {
+      if (loose.includes(t.name)) {
         expect(param.strict).toBe(false);
         continue;
       }

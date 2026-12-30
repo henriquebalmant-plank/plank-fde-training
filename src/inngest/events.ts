@@ -24,3 +24,6 @@ export const remindersRequested = eventType("reminders/requested");
 
 /** Someone asked for the hourly check on failures and spend now. */
 export const watchRequested = eventType("watch/requested");
+
+/** Someone asked for the tickets to be pulled now. */
+export const ticketsSyncRequested = eventType("tickets/sync-requested");

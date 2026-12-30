@@ -139,3 +139,11 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 - **Cost:** One agent now reads web pages and documents in the same context, so it may open only `faq` and `policies`, as in D7. It can't answer from `manuals`, `it` and `people`. The customer file reaches the browser, so nothing private may go in it.
 - **Kept:** the public site as a second deployable, for 8 setup files, and the explainer's 3 subagents, for 4 prompts. The explainer is the next delegation to measure.
 - **To reverse:** Restoring [investigate.ts](../../src/lib/investigate.ts) and its callers from the commit before `7d538bd`, and the research row in [routing.ts](../../src/lib/routing.ts). Medium. Do it if a full run here puts the specialists ahead by more than noise. The customer file is cheap to keep, and has no reason to go back.
+
+## D18: The vendor's MCP server for tickets, with our own copy
+
+- **Date:** 2026-12-30 (Day 27)
+- **Decided:** WorkBot reaches a customer's system through the vendor's own MCP server where one exists, and through an integration platform for the long tail. Tickets are GitHub issues. WorkBot copies them into Postgres every 15 minutes, and the terminal chat gets 3 tools: find, file and comment. Every write takes a key and can be a dry run.
+- **Why:** GitHub's server needed only a token, and the vendor maintains it. The copy answers when the token or GitHub fails. A model that sees 3 tools instead of 11 can't close or reassign a ticket. A key makes a repeated call safe. [The comparison](../../docs/integrations.md) says what was measured and what comes from documentation.
+- **Cost:** We own the sync and its gaps: a deleted issue stays in the copy, and nothing raises an alert when the token expires. Every write carries the name of the token's owner. The tool descriptions have no eval score, because the API had no credit. Composio and Nango were never run, so their columns are their own claims.
+- **To reverse:** Unsetting `GITHUB_TOKEN` turns it off. Cheap. Removing it means reverting the code, and dropping `tickets`, `syncs` and `filings`.

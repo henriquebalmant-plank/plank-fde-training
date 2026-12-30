@@ -1,10 +1,10 @@
 # WorkBot architecture
 
-WorkBot answers employees' questions, turns messages and documents into work requests, and researches those requests. This describes the code after Day 26, for an engineer who will change it. It does not say what production runs. Where this file and the code differ, the code wins.
+WorkBot answers employees' questions, turns messages and documents into work requests, and researches those requests. This describes the code after Day 27, for an engineer who will change it. It does not say what production runs. Where this file and the code differ, the code wins.
 
 ## What runs
 
-One Next.js app serves the pages, the API and the workflow steps. Inngest decides when a step runs and calls the app back at `/api/inngest`. The scripts in `cli/` use the same `src/lib` modules outside Next.js. `site/`, the public site, is a second Next.js app that only links to the first. The coding CLIs reach the database, PostHog, Linear, GitHub and Figma through MCP servers, which the product never calls.
+One Next.js app serves the pages, the API and the workflow steps. Inngest decides when a step runs and calls the app back at `/api/inngest`. The scripts in `cli/` use the same `src/lib` modules outside Next.js. `site/`, the public site, is a second Next.js app that only links to the first. The coding CLIs reach the database, PostHog, Linear, GitHub and Figma through MCP servers. The product calls one of them, GitHub's, for the tickets.
 
 ```mermaid
 flowchart LR
@@ -17,7 +17,7 @@ flowchart LR
   subgraph App["Next.js app"]
     Routes["Routes and Server Actions"]
     Lib["src/lib: agents, tools, extraction, tracing"]
-    Steps["src/inngest: document approval, reminders, watch"]
+    Steps["src/inngest: document approval, reminders, watch, ticket sync"]
   end
   Engine["Inngest: events, retries, waits, schedules"]
   DB[("Postgres with pgvector")]
@@ -30,7 +30,7 @@ flowchart LR
   Models["Models: Anthropic, or OpenAI through ROUTES"]
   Out["Outside: web pages, Voyage AI, Brave Search, PostHog"]
   Coders["Coding CLIs: Claude Code, Codex, OpenCode"]
-  subgraph MCP["MCP servers, for the coding CLIs only"]
+  subgraph MCP["MCP servers"]
     Own["Ours, in mcp/: database (read only), posthog"]
     Hosted["Hosted: Linear, GitHub, Figma"]
   end
@@ -48,6 +48,7 @@ flowchart LR
   Prompts --- DB
   Lib --> Models
   Lib --> Out
+  Lib -- tickets --> Hosted
   Coders --> Own
   Coders --> Hosted
   Own --> DB
@@ -59,19 +60,21 @@ flowchart LR
 | Part                                                    | Pattern                                      | Model                                                        | Tools                                                                                                                                                       | What ends a run                                                 |
 | ------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Web chat, `/api/chat`                                   | One agent with tools                         | Task chat: small                                             | `calculator`, `find`, `ls`, `cat`, `grep` (FAQ and policies only), `read_url`                                                                               | An answer, 8 model calls, or 60 s. 1,024 output tokens per call |
-| Terminal chat, `pnpm chat`                              | One agent with tools                         | Haiku, or the one `/model` names                             | The same over every section, plus `save_note`, and `web_search` with a Brave key                                                                            | An answer or 8 model calls                                      |
+| Terminal chat, `pnpm chat`                              | One agent with tools                         | Haiku, or the one `/model` names                             | The same over every section, plus `save_note`, `web_search` with a Brave key, and `find_ticket`, `file_ticket` and `comment_on_ticket` with a GitHub token  | An answer or 8 model calls                                      |
 | Research analyst, Investigate button and `/investigate` | One agent with tools                         | Button: task research (small). Terminal: the session's model | `find`, `ls`, `cat`, `grep` (FAQ and policies only), `read_url`, `browse_site`, `save_finding`, `write_report`, and `web_search` in the terminal with a key | A report, 15 steps, $0.50 or 300 s                              |
 | Policy explainer, `pnpm explain`                        | Orchestrator with researcher, writer, editor | Haiku for all, on the Claude Code sign-in                    | Researcher only: `find`, `ls`, `cat`, `grep`                                                                                                                | The editor approves, 2 revisions, 24 turns or $0.50             |
 | `/research` in the terminal                             | Fixed chain: plan, collect, extract, write   | Haiku plans, Sonnet extracts and writes                      | None; code reads the sources                                                                                                                                | The last step, or a plan that is invalid twice                  |
 | Voice, `/api/voice`                                     | Fixed steps: ask, then file                  | Task triage: small                                           | None                                                                                                                                                        | A request is filed, after 2 questions at most                   |
 | Document approval                                       | Event-driven workflow                        | Task extract: small                                          | None                                                                                                                                                        | Stored, rejected, expired or failed                             |
 | Reminders (daily, 09:00 UTC) and watch (hourly)         | Scheduled workflow                           | None                                                         | None                                                                                                                                                        | Every notice is written                                         |
+| Ticket sync (every 15 minutes, or on request)           | Scheduled workflow                           | None                                                         | None                                                                                                                                                        | The changed tickets are stored, or no token is set              |
 
 WorkBot is a hybrid: each part uses the pattern with the fewest moving parts that fits its task. A chat question needs an unknown number of lookups in one conversation, so one agent with a step limit is enough. Research is one agent too, with a dollar limit. It reads untrusted web pages, so it may open only the documents a customer may read: a hostile page can't make it leak the others (D17). A document always takes the same steps and may wait days for a person, so code fixes the order and Inngest holds the wait. Voice and `/research` have known steps, so code orders them too.
 
 ## Data
 
-- **Postgres** holds everything shared (`src/lib/schema.ts`): `requests` and their `reports`, `recordings` and `documents`; `inbox` and `notifications`; `memories`, `notes`, `prompts`, `traces` and `chunks`. Without `DATABASE_URL`, an embedded Postgres in `.data/pg` stands in.
+- **Postgres** holds everything shared (`src/lib/schema.ts`): `requests` and their `reports`, `recordings` and `documents`; `inbox` and `notifications`; `memories`, `notes`, `prompts`, `traces` and `chunks`; `tickets`, `syncs` and `filings`. Without `DATABASE_URL`, an embedded Postgres in `.data/pg` stands in.
+- **`tickets`** is a copy of the issues in one GitHub repository, pulled every 15 minutes through GitHub's MCP server. `filings` has one row per write to GitHub, so a repeated call can't write twice. [Integrations](integrations.md) has the flow.
 - **`inbox.bytes`** keeps each uploaded file, so a retried step can read it again. The other upload paths keep only the extracted record.
 - **`content/knowledge/`** is the source of the policies and guides, versioned in git. `chunks` is its search index, rebuilt with `pnpm knowledge:index`.
 - **`content/eval/`** holds the eval cases and `scoreboard.jsonl`, the recorded runs that `/admin/evals` shows.
@@ -154,6 +157,7 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 | **Inngest**                                       | An inbox upload fails and its files are discarded. Waiting runs and schedules stop. The other two upload paths still work                                                                                                                                                                           | **None**                                                 |
 | Voyage AI                                         | Without a key, or without embeddings on every chunk, `find` matches words. In an outage it warns and matches words too. If the first index is built during one, `find` stays on words until `pnpm knowledge:index` runs                                                                             | Yes                                                      |
 | Browser for `browse_site`                         | One more try in a new browser, then the page's plain text                                                                                                                                                                                                                                           | Yes                                                      |
+| GitHub's MCP server                               | `find_ticket` and `/admin/tickets` answer from the last copy, and the page shows its age. A write fails, and the same key can be tried again                                                                                                                                                        | The copy, for reading                                    |
 | PostHog, which counts steps of the request funnel | The event is dropped after 2 s at most. Nothing the user does fails                                                                                                                                                                                                                                 | Not needed                                               |
 | Brave Search, a web page                          | The tool returns an error and the model goes on                                                                                                                                                                                                                                                     | The model adapts                                         |
 

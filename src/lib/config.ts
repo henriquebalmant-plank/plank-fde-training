@@ -10,7 +10,7 @@ import { parseRoutes } from "@/lib/routing";
 // Vercel sets VERCEL_ENV and VERCEL_GIT_COMMIT_SHA on every build and
 // deployment; DATABASE_URL comes from the Neon integration there and from
 // .env.local on your machine. Unset values fall back as described below.
-// The PostHog, model and Inngest variables are optional everywhere: CI builds
+// The PostHog, model, Inngest and GitHub variables are optional everywhere: CI builds
 // without any key, and a model call without its provider's key fails when it
 // is sent.
 
@@ -129,6 +129,15 @@ function dailyDollars(value: string | undefined): number {
   return dollars;
 }
 
+/** The repository whose issues are the tickets, as "owner/name". */
+function githubRepo(value: string | undefined): string | undefined {
+  if (value === undefined || value === "") return undefined;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(value)) {
+    throw new Error(`Invalid GITHUB_REPO "${value}": expected "owner/name".`);
+  }
+  return value;
+}
+
 const environment = parseEnvironment(process.env.VERCEL_ENV);
 
 export const config = {
@@ -158,6 +167,11 @@ export const config = {
   inngest: {
     eventKey: optional(process.env.INNGEST_EVENT_KEY),
     signingKey: optional(process.env.INNGEST_SIGNING_KEY),
+  },
+  /** The ticketing system (src/lib/github.ts); off unless both are set. */
+  github: {
+    token: optional(process.env.GITHUB_TOKEN),
+    repo: githubRepo(process.env.GITHUB_REPO),
   },
   /** A day's model spend above this many dollars alerts ops (src/inngest/watch.ts). */
   alertDailyDollars: dailyDollars(process.env.ALERT_DAILY_DOLLARS),
