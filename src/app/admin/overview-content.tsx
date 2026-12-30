@@ -4,12 +4,8 @@ import { countByStatus } from "@/app/admin/count-by-status";
 import { STATUS_BADGE } from "@/app/requests/request-badges";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  STATUSES,
-  STATUS_LABELS,
-  TEAM_LABELS,
-  type WorkRequest,
-} from "@/lib/request-model";
+import { STATUSES, STATUS_LABELS, type WorkRequest } from "@/lib/request-model";
+import { TEAM_LABELS } from "@/lib/teams";
 
 const LATEST_COUNT = 5;
 

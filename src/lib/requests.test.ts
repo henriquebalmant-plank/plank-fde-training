@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { query } from "@/lib/db";
-import { WorkRequestSchema, type WorkRequest } from "@/lib/request-model";
+import { type WorkRequest } from "@/lib/request-model";
 import {
   createRequest,
   getRequest,
@@ -11,6 +11,7 @@ import {
   requestSummary,
   updateRequestStatus,
 } from "@/lib/requests";
+import { WorkRequestSchema } from "@/lib/teams";
 
 const valid = {
   title: "New laptop",

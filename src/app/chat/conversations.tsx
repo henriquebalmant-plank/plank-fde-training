@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 const NEW_TITLE = "New conversation";
 
 /** The conversation list beside the open chat. Opens on a new conversation. */
-export function Conversations() {
+export function Conversations({ assistant }: { assistant: string }) {
   // Stops the prerender here. Without it, the build would bake one random id
   // into the page and every visitor would share it.
   use(io());
@@ -104,6 +104,7 @@ export function Conversations() {
           <Chat
             key={activeId}
             id={activeId}
+            assistant={assistant}
             initialMessages={active?.messages}
             onMessages={save}
           />

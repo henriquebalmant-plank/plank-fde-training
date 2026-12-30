@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { OverviewContent } from "@/app/admin/overview-content";
+import { customer } from "@/lib/customer";
 import { listRequests } from "@/lib/requests";
 
 export const metadata: Metadata = {
   title: "Admin overview",
-  description: "An overview of the requests in WorkBot.",
+  description: `An overview of the requests in ${customer.assistant}.`,
 };
 
 // The heading is in the static shell. The counts and latest requests are read

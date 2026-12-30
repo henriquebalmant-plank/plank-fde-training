@@ -14,6 +14,9 @@ describe("AssistantPage", () => {
 
     expect(html).toContain("Assistant</h1>");
     expect(chat).toHaveBeenCalledOnce();
-    expect(chat.mock.calls[0][0]).toEqual({ id: "admin-assistant" });
+    expect(chat.mock.calls[0][0]).toEqual({
+      id: "admin-assistant",
+      assistant: "WorkBot",
+    });
   });
 });

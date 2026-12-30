@@ -90,7 +90,12 @@ describe("TicketsTable", () => {
 describe("SyncPanelView", () => {
   const view = (props: Partial<Parameters<typeof SyncPanelView>[0]>) =>
     renderToStaticMarkup(
-      <SyncPanelView state="idle" action={vi.fn()} {...props}>
+      <SyncPanelView
+        assistant="WorkBot"
+        state="idle"
+        action={vi.fn()}
+        {...props}
+      >
         <h1>Tickets</h1>
       </SyncPanelView>,
     );

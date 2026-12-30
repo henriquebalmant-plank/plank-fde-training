@@ -20,10 +20,11 @@ import {
 import { after } from "next/server";
 import { z } from "zod";
 
-import { MODEL_DOWN } from "@/components/chat/failure";
+import { modelDown } from "@/components/chat/failure";
 import { chatTools } from "@/lib/ai-tools";
 import { config } from "@/lib/config";
 import { compact } from "@/lib/context";
+import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import { voyage } from "@/lib/embeddings";
 import {
@@ -162,7 +163,7 @@ export async function POST(request: Request) {
     stream: toUIMessageStream({
       stream: result.stream,
       tools,
-      onError: () => MODEL_DOWN,
+      onError: () => modelDown(customer.assistant),
       redactToolErrors: false,
       onEnd: ({ outcome, finishReason, responseMessage }) => {
         // A reply that was stopped, failed or cut off by a lost connection

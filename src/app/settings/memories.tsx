@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cn } from "cn";
 
 import { buttonVariants } from "@/components/ui/button";
+import { customer } from "@/lib/customer";
 import { MEMORY_KINDS, type Memory, type MemoryKind } from "@/lib/memory";
 
 import { ForgetAll } from "./forget-all";
@@ -20,11 +21,11 @@ export function MemoriesHeader({ children }: { children?: ReactNode }) {
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="max-w-[560px]">
         <h2 className="text-[28px] leading-[1.15] font-semibold tracking-tight">
-          What WorkBot remembers
+          What {customer.assistant} remembers
         </h2>
         <p className="mt-2 text-[#595959]">
-          Facts WorkBot picked up from your chats in this browser. New
-          conversations use them.
+          Facts {customer.assistant} picked up from your chats in this browser.
+          New conversations use them.
         </p>
       </div>
       {children}
@@ -42,7 +43,7 @@ function MemoryCount({ count }: { count: number }) {
     count === 0 ? "nothing" : `${count} ${count === 1 ? "fact" : "facts"}`;
   return (
     <p role="status" className="sr-only">
-      WorkBot remembers {facts}.
+      {customer.assistant} remembers {facts}.
     </p>
   );
 }
@@ -57,8 +58,8 @@ export function Memories({ memories }: { memories: Memory[] }) {
         <div className="border-t border-[#a3a3a3] pt-6">
           <p className="text-lg font-semibold">Nothing yet</p>
           <p className="mt-1.5 mb-4 max-w-[560px] text-[#595959]">
-            Tell WorkBot your team or how you like your answers, and it will
-            show up here.
+            Tell {customer.assistant} your team or how you like your answers,
+            and it will show up here.
           </p>
           <Link
             href="/chat"

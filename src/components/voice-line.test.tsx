@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { WorkRequest } from "@/lib/request-model";
+import { TEAM_LABELS } from "@/lib/teams";
 
 import {
   type Call,
@@ -30,6 +31,8 @@ const REQUEST: WorkRequest = {
 
 const heard = (text: string, final = true) =>
   ({ type: "heard", text, final }) as const;
+
+const CALLER = { assistant: "WorkBot", teamLabels: TEAM_LABELS };
 
 /** A call where WorkBot has just asked its question. */
 const ASKED = [
@@ -204,7 +207,7 @@ describe("webSpeechSpeaker", () => {
 
 describe("VoiceLine", () => {
   test("offers to start a call", () => {
-    const html = renderToStaticMarkup(<VoiceLine />);
+    const html = renderToStaticMarkup(<VoiceLine {...CALLER} />);
 
     expect(html).toContain("Start the call</button>");
     expect(html).toContain("Ready");
@@ -215,6 +218,7 @@ describe("VoiceLine", () => {
   function view(call: Call, typing = false) {
     return renderToStaticMarkup(
       <CallView
+        {...CALLER}
         call={call}
         typing={typing}
         asking={false}

@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { customer } from "@/lib/customer";
+
 import { RequestForm } from "./request-form";
 
 // Static rendering never submits a form, so the test sets the state itself.
@@ -25,7 +27,7 @@ describe("RequestForm", () => {
       false,
     ]);
 
-    const html = renderToStaticMarkup(<RequestForm />);
+    const html = renderToStaticMarkup(<RequestForm teams={customer.teams} />);
 
     expect(html.match(/role="alert"/g)).toHaveLength(1);
     expect(html).toMatch(/role="alert"[^>]*>2 fields need fixing</);
@@ -38,7 +40,7 @@ describe("RequestForm", () => {
       false,
     ]);
 
-    const html = renderToStaticMarkup(<RequestForm />);
+    const html = renderToStaticMarkup(<RequestForm teams={customer.teams} />);
 
     expect(html).toMatch(/role="alert"[^>]*>1 field needs fixing</);
   });
@@ -50,7 +52,7 @@ describe("RequestForm", () => {
       true,
     ]);
 
-    const html = renderToStaticMarkup(<RequestForm />);
+    const html = renderToStaticMarkup(<RequestForm teams={customer.teams} />);
 
     expect(html).not.toContain('role="alert"');
   });
@@ -62,14 +64,14 @@ describe("RequestForm", () => {
       false,
     ]);
 
-    const html = renderToStaticMarkup(<RequestForm />);
+    const html = renderToStaticMarkup(<RequestForm teams={customer.teams} />);
 
     expect(html).toContain('aria-describedby="title-error"');
     expect(html).toContain('id="title-error"');
   });
 
   test("marks title, details and team as required", () => {
-    const html = renderToStaticMarkup(<RequestForm />);
+    const html = renderToStaticMarkup(<RequestForm teams={customer.teams} />);
 
     expect(html.match(/aria-required="true"/g)).toHaveLength(3);
     // The browser's own check would hide the server's messages.
@@ -91,14 +93,14 @@ describe("RequestForm", () => {
       false,
     ]);
 
-    const html = renderToStaticMarkup(<RequestForm />);
+    const html = renderToStaticMarkup(<RequestForm teams={customer.teams} />);
 
     expect(html).toContain('value="New laptop"');
     expect(html).toContain("Mine no longer charges.</textarea>");
   });
 
   test("renders the four fields with their labels and defaults", () => {
-    const html = renderToStaticMarkup(<RequestForm />);
+    const html = renderToStaticMarkup(<RequestForm teams={customer.teams} />);
 
     for (const label of ["Title", "Details", "Team", "Priority"]) {
       expect(html).toContain(`>${label}</label>`);

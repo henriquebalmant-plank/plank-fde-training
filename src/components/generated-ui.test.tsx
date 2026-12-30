@@ -8,7 +8,8 @@ import {
   syncState,
   withoutWatchedRequests,
 } from "@/components/generated-ui";
-import { catalog } from "@/lib/catalog";
+import { catalogFor } from "@/lib/catalog";
+import { TEAM_LABELS, TEAMS } from "@/lib/teams";
 
 type Elements = Record<string, Partial<Spec["elements"][string]>>;
 
@@ -26,7 +27,9 @@ function render(elements: Elements, state?: Spec["state"]) {
     },
     state,
   } as Spec;
-  return renderToStaticMarkup(<GeneratedUI spec={spec} streaming />);
+  return renderToStaticMarkup(
+    <GeneratedUI teamLabels={TEAM_LABELS} spec={spec} streaming />,
+  );
 }
 
 const data = [
@@ -148,7 +151,7 @@ afterEach(() => {
 describe("GeneratedUI", () => {
   test("has a case for every component in the catalog", () => {
     expect(Object.keys(CASES).sort()).toEqual(
-      [...catalog.componentNames].sort(),
+      [...catalogFor(TEAMS).componentNames].sort(),
     );
   });
 
@@ -202,7 +205,12 @@ describe("GeneratedUI", () => {
 
   test("renders nothing until the root arrives", () => {
     expect(
-      renderToStaticMarkup(<GeneratedUI spec={{ root: "", elements: {} }} />),
+      renderToStaticMarkup(
+        <GeneratedUI
+          teamLabels={TEAM_LABELS}
+          spec={{ root: "", elements: {} }}
+        />,
+      ),
     ).toBe("");
   });
 

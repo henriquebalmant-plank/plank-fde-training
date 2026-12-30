@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { FileUpload } from "@/components/file-upload";
+import { customer } from "@/lib/customer";
 import { MAX_DOCUMENT_BYTES } from "@/lib/document-model";
 import { listInbox } from "@/lib/inbox";
 import { MAX_BATCH_FILES } from "@/lib/inbox-model";
@@ -16,7 +17,7 @@ import { stillMoving } from "./still-moving";
 
 export const metadata: Metadata = {
   title: "Inbox",
-  description: "The documents WorkBot is reading, and those that need a check.",
+  description: `The documents ${customer.assistant} is reading, and those that need a check.`,
 };
 
 // The headings and buttons are in the static shell. The rows are read per

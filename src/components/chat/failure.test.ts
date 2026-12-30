@@ -24,25 +24,27 @@ test("the route's message when the chat's rate limit refuses", async () => {
   const error = await errorFrom(
     Response.json({ error: "Too many messages, wait." }, { status: 429 }),
   );
-  expect(failureText(error)).toBe("Too many messages, wait.");
+  expect(failureText(error, "WorkBot")).toBe("Too many messages, wait.");
 });
 
 test("a readable message for a 429 that isn't the route's", async () => {
   const error = await errorFrom(new Response("<html>", { status: 429 }));
-  expect(failureText(error)).toMatch(/^Too many messages/);
+  expect(failureText(error, "WorkBot")).toMatch(/^Too many messages/);
 });
 
 test("the route's sentence when no model can be reached", () => {
   const sentence =
     "WorkBot cannot reach its model right now. Try again in a minute.";
-  expect(failureText(new Error(sentence))).toBe(sentence);
+  expect(failureText(new Error(sentence), "WorkBot")).toBe(sentence);
 });
 
 test("the usual message for any other failure", async () => {
   const error = await errorFrom(
     Response.json({ error: "Invalid id" }, { status: 400 }),
   );
-  expect(failureText(error)).toBe("The reply didn’t finish.");
-  expect(failureText(new Error("network"))).toBe("The reply didn’t finish.");
-  expect(failureText(undefined)).toBe("The reply didn’t finish.");
+  expect(failureText(error, "WorkBot")).toBe("The reply didn’t finish.");
+  expect(failureText(new Error("network"), "WorkBot")).toBe(
+    "The reply didn’t finish.",
+  );
+  expect(failureText(undefined, "WorkBot")).toBe("The reply didn’t finish.");
 });

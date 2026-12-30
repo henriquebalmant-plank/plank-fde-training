@@ -14,9 +14,9 @@ import {
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
-  TEAM_LABELS,
   type WorkRequest,
 } from "@/lib/request-model";
+import { TEAM_LABELS } from "@/lib/teams";
 
 import { PRIORITY_BADGE, STATUS_BADGE } from "./request-badges";
 

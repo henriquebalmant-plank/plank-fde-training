@@ -5,11 +5,8 @@ import { z } from "zod";
 
 import { query } from "@/lib/db";
 import {
-  NewRequestSchema,
   PRIORITIES,
   STATUSES,
-  TEAMS,
-  WorkRequestSchema,
   type NewRequestInput,
   type Priority,
   type RequestFilter,
@@ -17,6 +14,14 @@ import {
   type Team,
   type WorkRequest,
 } from "@/lib/request-model";
+import {
+  NewRequestSchema,
+  TEAM_LABELS,
+  TEAMS,
+  WorkRequestSchema,
+} from "@/lib/teams";
+
+export { NewRequestSchema, TEAMS, TEAM_LABELS, WorkRequestSchema };
 
 // Requests live in Postgres (see src/lib/db.ts). Every row read back goes
 // through WorkRequestSchema, so the rest of the app gets the same shape it
