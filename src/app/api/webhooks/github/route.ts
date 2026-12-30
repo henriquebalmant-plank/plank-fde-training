@@ -4,10 +4,17 @@
 import { z } from "zod";
 
 import { config } from "@/lib/config";
+import { query } from "@/lib/db";
 import { readBytes } from "@/lib/read-body";
+import { dropTicket, receiveTicket } from "@/lib/tickets";
+import { fromIssue } from "@/lib/unified";
 import { isSigned } from "@/lib/webhook-signature";
 
-import { IssueEventSchema, type ErrorResponse } from "./types";
+import {
+  IssueEventSchema,
+  type ErrorResponse,
+  type ReceivedResponse,
+} from "./types";
 
 /**
  * Largest POST body accepted, in bytes. An issue's text has up to 65,536
@@ -43,13 +50,23 @@ export async function POST(request: Request) {
   }
 
   // GitHub's names ignore case.
-  const { repository } = parsed.data;
+  const { action, repository, issue } = parsed.data;
   if (repository.full_name.toLowerCase() !== repo?.toLowerCase()) {
     return ignored();
   }
 
-  // Storing the issue needs the shared ticket shape (WB-152).
-  throw new Error("Not built yet: storing an issue from a webhook");
+  const ticket = fromIssue(repo, issue);
+  let outcome: ReceivedResponse["outcome"];
+  if (action === "deleted") {
+    // An older delivery that arrives after this one brings the row back, until
+    // the nightly reconciliation drops it.
+    await dropTicket(query, ticket.id);
+    outcome = "deleted";
+  } else {
+    outcome = (await receiveTicket(query, ticket)) ? "stored" : "stale";
+  }
+  const body: ReceivedResponse = { id: ticket.id, outcome };
+  return Response.json(body);
 }
 
 const ignored = () => new Response(null, { status: 204 });

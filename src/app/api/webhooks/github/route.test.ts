@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { query } from "@/lib/db";
+import { listTickets } from "@/lib/tickets";
 import { sign } from "@/lib/webhook-signature";
 
 import { POST } from "./route";
-import { ErrorResponseSchema } from "./types";
+import { ErrorResponseSchema, ReceivedResponseSchema } from "./types";
 
 const SECRET = "a-secret";
 const { github } = vi.hoisted(() => ({
@@ -55,8 +57,112 @@ function deliver(body: unknown, headers: Record<string, string> = {}) {
 const errorOf = async (response: Response) =>
   ErrorResponseSchema.parse(await response.json());
 
-beforeEach(() => {
+const receivedOf = async (response: Response) => {
+  expect(response.status).toBe(200);
+  return ReceivedResponseSchema.parse(await response.json());
+};
+
+const lags = () =>
+  query("select kind, ticket_id as id, lag_seconds as lag from sync_log");
+
+beforeEach(async () => {
   github.current = { repo: "acme/desk", webhookSecret: SECRET };
+  await query("delete from tickets");
+  await query("delete from sync_log");
+});
+
+describe("a signed delivery", () => {
+  /** The event with other values in its issue. */
+  const withIssue = (changes: object, action = "edited") => ({
+    ...event,
+    action,
+    issue: { ...event.issue, ...changes },
+  });
+
+  test("replaces the issue's row and logs its lag", async () => {
+    await deliver(event);
+    await query("delete from sync_log");
+    const updated_at = new Date(Date.now() - 2000).toISOString();
+
+    const response = await deliver(
+      withIssue({ state: "closed", updated_at }, "closed"),
+    );
+
+    expect(await receivedOf(response)).toEqual({
+      id: "github#1",
+      outcome: "stored",
+    });
+    expect(await listTickets(query)).toEqual([
+      expect.objectContaining({
+        id: "github#1",
+        title: "Light out in bay 4",
+        state: "closed",
+        assignee: "sam",
+        labels: ["facilities"],
+        updatedAt: updated_at,
+      }),
+    ]);
+    const [{ lag, ...row }, ...rest] = await lags();
+    expect(row).toEqual({ kind: "webhook", id: "github#1" });
+    expect(lag).toBeGreaterThanOrEqual(2);
+    expect(lag).toBeLessThan(10);
+    expect(rest).toEqual([]);
+  });
+
+  test("takes labels as names too, and the repository in other letters", async () => {
+    const response = await deliver({
+      ...withIssue({ labels: ["facilities", "urgent"] }),
+      repository: { full_name: "Acme/Desk" },
+    });
+
+    expect((await receivedOf(response)).outcome).toBe("stored");
+    const [ticket] = await listTickets(query);
+    expect(ticket.labels).toEqual(["facilities", "urgent"]);
+  });
+
+  test("that comes twice changes nothing and logs one lag", async () => {
+    await deliver(event);
+    const response = await deliver(event);
+
+    expect((await receivedOf(response)).outcome).toBe("stored");
+    expect(await listTickets(query)).toHaveLength(1);
+    expect(await lags()).toHaveLength(1);
+  });
+
+  test("that is older than the row is dropped", async () => {
+    await deliver(event);
+    const response = await deliver(
+      withIssue({ title: "Old", updated_at: "2026-12-01T09:00:00Z" }),
+    );
+
+    expect((await receivedOf(response)).outcome).toBe("stale");
+    const [ticket] = await listTickets(query);
+    expect(ticket.title).toBe("Light out in bay 4");
+    expect(await lags()).toHaveLength(1);
+  });
+
+  test("of a deletion drops the row, and only that one", async () => {
+    await deliver(event);
+    await deliver(withIssue({ number: 2 }));
+
+    const response = await deliver(withIssue({}, "deleted"));
+
+    expect(await receivedOf(response)).toEqual({
+      id: "github#1",
+      outcome: "deleted",
+    });
+    const tickets = await listTickets(query);
+    expect(tickets.map(({ id }) => id)).toEqual(["github#2"]);
+  });
+});
+
+test("a refused or ignored delivery stores nothing", async () => {
+  await deliver(event, { "X-Hub-Signature-256": "" });
+  await deliver(event, { "X-GitHub-Event": "issue_comment" });
+  await deliver({ ...event, repository: { full_name: "acme/other" } });
+
+  expect(await listTickets(query)).toEqual([]);
+  expect(await lags()).toEqual([]);
 });
 
 describe("answers 401", () => {
