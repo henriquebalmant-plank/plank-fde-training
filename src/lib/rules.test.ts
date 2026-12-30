@@ -42,7 +42,7 @@ describe("the table", () => {
 
   test("is refused with a duplicate id", () => {
     expect(refused([...rules, rules[0]])).toEqual([
-      '6.id: There is already a rule "contact-phone".',
+      `${rules.length}.id: There is already a rule "contact-phone".`,
     ]);
   });
 
