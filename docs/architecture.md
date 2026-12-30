@@ -145,6 +145,7 @@ Example, by arithmetic: a chat reply that uses 6,000 input and 400 output tokens
 - Model calls are retried: 2 times by the AI SDK, 3 in the terminal chat. Workflow steps are retried 3 times; a document whose step still fails is marked `failed` with the error.
 - A call that fails with an outage, an overload or a rate limit goes to the task's next model at once, in the web app, the workflows and the scripts that name a task. The retries wrap the whole chain. A stream that has started is never moved.
 - `read_url` refuses private addresses, reads 512 KB at most and stops after 10 s. Web text is marked as untrusted.
+- In the web chat, the investigation and the terminal, `read_url` keeps a page for an hour per tenant ([cache.ts](../src/lib/cache.ts)) and starts its answer with the time it was fetched. An older page still answers, whatever its age, while a new one is fetched, and it stays if that fetch fails. The evals read without a cache.
 - The hourly watch writes a notice to ops when over 10% of at least 10 calls failed in an hour, or a day's spend passes $5 (`ALERT_DAILY_DOLLARS`).
 - `/admin/prompts` can't change anything on production.
 

@@ -32,7 +32,7 @@ import { policySource } from "../src/lib/policy-files";
 import { research } from "../src/lib/research";
 import { Session, type Cost } from "../src/lib/session";
 import { SYSTEM_PROMPT } from "../src/lib/system-prompt";
-import { employeeTools } from "../src/lib/tools";
+import { employeeTools, type PageCache } from "../src/lib/tools";
 import { query } from "./db";
 
 const EFFORTS: Effort[] = ["low", "medium", "high"];
@@ -63,6 +63,18 @@ const providers: Record<Provider["name"], Provider> = {
 const knowledge: KnowledgeOptions = {
   db: query,
   embedder: voyage(process.env.VOYAGE_API_KEY),
+};
+
+/** Web pages being fetched again; the exit waits for them. */
+const refreshing = new Set<Promise<void>>();
+
+/** For read_url. The tenant is the terminal's own, as in its traces. */
+const cache: PageCache = {
+  tenant: "terminal",
+  background(task) {
+    const done = task().finally(() => refreshing.delete(done));
+    refreshing.add(done);
+  },
 };
 
 function isProviderName(name: string): name is Provider["name"] {
@@ -108,6 +120,7 @@ function parseFlags(): Session {
     effort,
     tools: employeeTools({
       ...knowledge,
+      cache,
       braveKey: process.env.BRAVE_SEARCH_KEY,
       github: {
         token: process.env.GITHUB_TOKEN,
@@ -230,6 +243,7 @@ async function runInvestigation(
   if (!question) throw new Error("Usage: /investigate <question>");
   const { report, total } = await investigate(question, agentModel(session), {
     knowledge: { ...knowledge, sections: customerSections },
+    cache,
     braveKey: process.env.BRAVE_SEARCH_KEY,
     on: {
       log: (entry) => out.line(formatEntry(entry)),
@@ -375,6 +389,7 @@ async function main() {
   }
   rl.close();
   await session.traced();
+  await Promise.all(refreshing);
   // Every turn now opens the connection, and an open one delays the exit.
   await query.close();
 }

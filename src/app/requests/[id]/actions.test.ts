@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
+import { after } from "next/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { modelCall, takeTraces } from "@/lib/fixtures/traces";
@@ -133,6 +134,7 @@ describe("investigateRequest", () => {
     // Only what a customer may read, and browse_site's own public browser.
     expect(options.knowledge.sections).toEqual(["faq", "policies"]);
     expect(options).not.toHaveProperty("browser");
+    expect(options.cache).toEqual({ tenant: "admin", background: after });
     expect(await latestReport(id)).toMatchObject({
       report: "Replace it.",
       findings,

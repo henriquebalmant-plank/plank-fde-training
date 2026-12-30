@@ -236,4 +236,22 @@ export const SCHEMA: readonly string[] = [
     applied jsonb not null default '[]',
     created_at timestamptz not null default now()
   )`,
+  // What outside sources answered, and when (src/lib/cache.ts). value holds the
+  // answer under "value".
+  `create table if not exists cache (
+    tenant text not null,
+    key text not null,
+    value jsonb not null,
+    fetched_at timestamptz not null,
+    primary key (tenant, key)
+  )`,
+  // One row per read of the cache: hit, stale or miss, and how old the value
+  // was, 0 for a miss.
+  `create table if not exists cache_reads (
+    id bigint generated always as identity primary key,
+    at timestamptz not null default now(),
+    tenant text not null,
+    outcome text not null,
+    age_seconds int not null
+  )`,
 ];

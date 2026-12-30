@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { refresh } from "next/cache";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 
 import { track } from "@/lib/analytics";
 import { config } from "@/lib/config";
@@ -32,7 +33,7 @@ import {
 // provider's key. The agent's step, dollar and time limits bound what one
 // investigation can cost, and MAX_QUESTION bounds a question.
 
-/** Who these actions' model calls are for, until sign-in says (WB-21). */
+/** Who these actions' model calls and stored web pages are for, until sign-in says (WB-21). */
 const TENANT = "admin";
 
 /** Sets a request's status, then reruns the page so it shows the new one. */
@@ -76,6 +77,7 @@ export async function investigateRequest(id: string): Promise<void> {
             embedder: voyage(config.voyageApiKey),
             sections: customerSections,
           },
+          cache: { tenant: TENANT, background: after },
         },
       ),
   );

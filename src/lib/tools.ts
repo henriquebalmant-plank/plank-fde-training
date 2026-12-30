@@ -2,6 +2,7 @@
 // schema beside the code that runs it. It imports neither `server-only` nor
 // `@/lib/config`, because the terminal chat (cli/chat.ts) loads it outside
 // Next.js; its dependencies come in through the two tool sets' options.
+import type { CacheOptions } from "./cache";
 import {
   githubConnect,
   githubEnabled,
@@ -26,12 +27,16 @@ export type Query = <
   params?: unknown[],
 ) => Promise<T[]>;
 
+/** Whose pages read_url keeps. Without it, read_url fetches every time. */
+export type PageCache = Omit<CacheOptions, "db">;
+
 /** `db` is for the knowledge base's index, save_note and the ticket tools. */
 export type EmployeeOptions = Omit<KnowledgeOptions, "sections"> & {
   /** web_search is registered only when this is set. */
   braveKey?: string;
   /** The ticket tools are registered only when both values are set. */
   github?: Partial<GitHub>;
+  cache?: PageCache;
   /** For tests. */
   fetch?: typeof fetch;
 };
@@ -42,14 +47,14 @@ export type EmployeeOptions = Omit<KnowledgeOptions, "sections"> & {
  * is.
  */
 export function employeeTools(options: EmployeeOptions): Tool[] {
-  const { braveKey, github = {}, fetch, db, embedder } = options;
+  const { braveKey, github = {}, fetch, db, embedder, cache } = options;
   return [
     // First: listed after the knowledge tools, Haiku often skips it.
     calculator,
     ...knowledgeTools({ db, embedder }),
     // read_url always uses its own guarded connection, never options.fetch:
     // a plain fetch would skip the DNS-rebinding check.
-    readUrlTool(),
+    readUrlTool({ cache: cache && { ...cache, db } }),
     saveNoteTool(db),
     ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
     ...(githubEnabled(github)
@@ -63,13 +68,13 @@ export function employeeTools(options: EmployeeOptions): Tool[] {
  * read, calculator and read_url. No notes, no web search and no tickets.
  */
 export function customerTools(
-  options: Omit<KnowledgeOptions, "sections">,
+  options: Omit<KnowledgeOptions, "sections"> & { cache?: PageCache },
 ): Tool[] {
-  const { db, embedder } = options;
+  const { db, embedder, cache } = options;
   return [
     calculator,
     ...knowledgeTools({ db, embedder, sections: customerSections }),
-    readUrlTool(),
+    readUrlTool({ cache: cache && { ...cache, db } }),
   ];
 }
 
