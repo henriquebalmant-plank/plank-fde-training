@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: 1
+      TURBO_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v7
 
@@ -52,4 +53,15 @@ jobs:
           done
           exit 1
 
-      - run: pnpm run check
+      # Tasks whose files and variables are unchanged are restored from the last
+      # run. Each commit saves its own copy, because a saved cache is never updated.
+      - name: Restore finished tasks
+        uses: actions/cache@v6
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      # One task at a time: beside the builds, on the runner's few cores, database
+      # tests pass their 5 second limit.
+      - run: pnpm run check --concurrency=1
