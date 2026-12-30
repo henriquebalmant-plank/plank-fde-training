@@ -10,6 +10,7 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
+import { customer } from "../src/lib/customer";
 import { printRules } from "../src/lib/rule-language";
 import {
   approve,
@@ -50,7 +51,7 @@ async function main() {
   );
   for (const effect of effects) console.log(describe(effect));
 
-  const file = path.join("content", ruleFiles("fieldstone-supply")[1]);
+  const file = path.join("content", ruleFiles(customer.id)[1]);
   if (!values.approve) {
     console.log(
       `\nNothing is written. To keep the rule, add its line to ${file}, or run this again with --approve, which asks the model again.`,
