@@ -1,12 +1,25 @@
-// The customer: content/customer.json, parsed when this file loads, so a bad
-// file fails at startup. Everything that differs between customers is there,
-// and the code reads it from here. Client Components load this file through
-// request-model.ts: put nothing private in the JSON and no disk code here. The
-// terminal scripts (cli/) load it as plain Node, so its imports are relative.
+// The customer: content/customers/<id>.json, read when this file loads, so a
+// bad file fails at startup. CUSTOMER names the file; unset, it is Fieldstone
+// Supply. Everything that differs between customers is there, and the code reads
+// it from here. For the server and the terminal scripts (cli/) only: a Client
+// Component gets what it shows as props. The scripts load it as plain Node, so
+// its imports are relative, and config.ts, which they can't load, takes the id
+// from here.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { z } from "zod";
 
-import file from "../../content/customer.json";
+import defaultSettings from "../../content/defaults.json";
 import { SECTIONS, type Section } from "./sections";
+import {
+  OverridesSchema,
+  resolve,
+  SettingsSchema,
+  type FirstRoutes,
+  type Overrides,
+  type Settings,
+} from "./settings";
 
 export type Customer = {
   /** The description finishes "an employee of", such as "a company that ...". */
@@ -23,8 +36,14 @@ export type Customer = {
   }[];
   /** The team that gets each kind of document. */
   filing: Record<"invoice" | "email" | "letter" | "job", string>;
+  /** The teams that the assistant sends security incidents and HR matters to. */
+  escalation: Record<"security" | "hr", string>;
+  /** The folder in content/ with this customer's knowledge base. */
+  knowledge: string;
   /** The knowledge base's sections that a customer may read. */
   customerSections: Section[];
+  /** What this customer changes in content/defaults.json. */
+  settings?: Overrides;
 };
 
 const text = z.string().trim().min(1);
@@ -50,9 +69,18 @@ export const CustomerSchema: z.ZodType<Customer> = z
       letter: z.string(),
       job: z.string(),
     }),
+    escalation: z.strictObject({ security: z.string(), hr: z.string() }),
+    // One folder name, so it can't lead out of content/.
+    knowledge: z
+      .string()
+      .regex(
+        /^knowledge(?:-[a-z0-9]+)*$/,
+        'Use a folder in content/ named "knowledge" or "knowledge-<name>".',
+      ),
     customerSections: z.array(z.enum(SECTIONS)).min(1),
+    settings: OverridesSchema.optional(),
   })
-  .superRefine(({ teams, filing }, context) => {
+  .superRefine(({ teams, filing, escalation }, context) => {
     const ids = teams.map(({ id }) => id);
     ids.forEach((id, i) => {
       if (ids.indexOf(id) !== i) {
@@ -63,18 +91,55 @@ export const CustomerSchema: z.ZodType<Customer> = z
         });
       }
     });
-    for (const [kind, team] of Object.entries(filing)) {
-      if (!ids.includes(team)) {
-        context.addIssue({
-          code: "custom",
-          path: ["filing", kind],
-          message: `There is no team "${team}".`,
-        });
+    for (const [field, named] of Object.entries({ filing, escalation })) {
+      for (const [kind, team] of Object.entries(named)) {
+        if (!ids.includes(team)) {
+          context.addIssue({
+            code: "custom",
+            path: [field, kind],
+            message: `There is no team "${team}".`,
+          });
+        }
       }
     }
   });
 
-export const customer: Customer = CustomerSchema.parse(file);
+const DEFAULT_CUSTOMER = "fieldstone-supply";
+
+/** The customer with this id. The id is checked before it becomes a path. */
+export function loadCustomer(id: string): Customer & { id: string } {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+    throw new Error(
+      `Invalid CUSTOMER "${id}": expected the name of a file in content/customers, without .json.`,
+    );
+  }
+  const file = path.join(process.cwd(), "content", "customers", `${id}.json`);
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    throw new Error(`Invalid CUSTOMER: no file content/customers/${id}.json.`);
+  }
+  const parsed = CustomerSchema.safeParse(JSON.parse(text));
+  if (!parsed.success) {
+    throw new Error(
+      `content/customers/${id}.json: ${z.prettifyError(parsed.error)}`,
+    );
+  }
+  return { ...parsed.data, id };
+}
+
+// next.config.ts writes the build's CUSTOMER here, so a build serves one
+// customer, whatever the environment it starts in.
+export const customer = loadCustomer(process.env.CUSTOMER || DEFAULT_CUSTOMER);
+
+const defaults = SettingsSchema.parse(defaultSettings);
+
+/** The customer's settings over the defaults, under the routes from ROUTES. */
+export function settingsWith(routes: FirstRoutes = {}): Settings {
+  return resolve(defaults, customer.settings ?? {}, { routes });
+}
 
 /** The teams' ids as a phrase: "engineering, design and people". */
 export function teamList(teams: Customer["teams"]): string {

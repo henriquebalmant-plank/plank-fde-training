@@ -59,11 +59,14 @@ describe(".github/workflows/eval.yml", () => {
         // The prompt, the tools, the models and the evals' code.
         "src/lib/**",
         "cli/**",
-        // The customer, whose names and teams are in the prompts.
-        "content/customer.json",
+        // The customers, and the settings, which pick the models.
+        "content/customers/**",
+        "content/defaults.json",
+        "src/lib/settings.ts",
         // The evals' cases and the knowledge base.
         "content/eval/**",
         "content/knowledge/**",
+        "content/knowledge-*/**",
         // The versions of the SDKs.
         "pnpm-lock.yaml",
       ]),

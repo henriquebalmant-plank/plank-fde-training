@@ -3,7 +3,7 @@
 // DNS resolver come in as options so tests can pass fakes.
 import { z } from "zod";
 import { cached, type CacheOptions } from "../cache";
-import { customer } from "../customer";
+import { customer, settingsWith } from "../customer";
 import { tool } from "../tool";
 import { TIMEOUT_MS, decodeEntities, readPage, type ReadOptions } from "../web";
 
@@ -99,11 +99,11 @@ export function untrusted(source: string, text: string): string {
 }
 
 /** How long a page is fresh. An older one still answers while it is replaced. */
-export const PAGE_MAX_AGE_MS = 60 * 60_000;
+const PAGE_MAX_AGE_MS = settingsWith().pageMaxAgeMinutes * 60_000;
 
 /**
- * read_url. With a cache it keeps each page for an hour, and its answer starts
- * with the time the page was fetched.
+ * read_url. With a cache it keeps each page for `pageMaxAgeMinutes`, and its
+ * answer starts with the time the page was fetched.
  */
 export function readUrlTool({
   cache,

@@ -35,9 +35,9 @@ import {
   modelOf,
   parts,
   type ConcreteModel,
+  type ModelOptions,
   type ProviderName,
   type Route,
-  type Settings,
 } from "../src/lib/routing";
 import type { Query } from "../src/lib/tools";
 import { spend, withTrace } from "../src/lib/tracing";
@@ -61,7 +61,7 @@ type Flags = {
 
 export type Options = Flags & {
   db: Query;
-  keys: Settings["keys"];
+  keys: ModelOptions["keys"];
   /** The route's model alone: a fallback would mix two models in one row. */
   model(route: Route): ConcreteModel;
   judge(): ConcreteModel;
