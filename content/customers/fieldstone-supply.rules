@@ -1,0 +1,6 @@
+# Fieldstone Supply's rules. They run after content/rules.rules, in this
+# order: the first team whose words are in the title gets the ticket.
+
+rule ticket-finance on ticket when team is missing and title matches "\b(invoices?|invoicing|billing|payments?|payable|receivable|expenses?|budgets?|purchases?|purchasing|vendors?|suppliers?|contracts?)\b" then set team to "finance"
+rule ticket-engineering on ticket when team is missing and title matches "\b(software|websites?|web ?pages?|integrations?|log[- ]?ins?|sign[- ]?ins?|passwords?|access|laptops?|vpn|bugs?)\b" then set team to "engineering"
+rule ticket-operations on ticket when team is missing and title matches "\b((?<!\bin )orders?|shipping|shipments?|deliver(y|ies)|stock|refunds?|returns|warehouses?|bays?|docks?|forklifts?|printers?|scanners?|badge readers?)\b" then set team to "operations"

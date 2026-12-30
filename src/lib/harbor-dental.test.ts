@@ -6,12 +6,8 @@ beforeAll(() => {
   vi.resetModules();
   vi.stubEnv("CUSTOMER", "harbor-dental");
   vi.stubEnv("ROUTES", "");
-  // Until WB-159 splits the rules by customer, they name teams that only
-  // Fieldstone Supply has.
-  vi.doMock("../../content/rules.json", () => ({ default: [] }));
 });
 afterAll(() => {
-  vi.doUnmock("../../content/rules.json");
   vi.unstubAllEnvs();
 });
 
@@ -56,4 +52,13 @@ test("reads and searches only its own documents", async () => {
   expect(matches[0]).toMatchObject({ path: "policies/refunds" });
   expect(matches[0].text).toContain("$150");
   for (const { path } of matches) expect(paths).toContain(path);
+});
+
+test("runs the product's rules, and none of Fieldstone Supply's", async () => {
+  const { rules } = await import("./rules");
+  expect(rules.map(({ id }) => id)).toEqual([
+    "contact-phone",
+    "contact-company",
+    "invoice-over-5000",
+  ]);
 });
