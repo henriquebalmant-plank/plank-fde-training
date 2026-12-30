@@ -11,6 +11,8 @@ const invoice = (data: Partial<Data<"invoice">> = {}): Document => ({
   type: "invoice",
   data: {
     vendor: "Acme Supplies Co.",
+    vendorEmail: null,
+    vendorPhone: null,
     number: "INV-4471",
     date: "2026-10-01",
     dueDate: "2026-10-31",

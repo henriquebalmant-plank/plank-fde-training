@@ -13,6 +13,8 @@ import { createRequest, listRequests } from "@/lib/requests";
 
 const invoice = {
   vendor: "Acme Supplies Co.",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-4471",
   date: "2026-12-01",
   dueDate: "2026-12-31",

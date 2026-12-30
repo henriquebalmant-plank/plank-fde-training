@@ -49,6 +49,8 @@ export const Invoice = z.object({
     .describe(
       "The company or person who issued the invoice and is paid, not the customer",
     ),
+  vendorEmail: text("The vendor's email address, as written"),
+  vendorPhone: text("The vendor's phone number, as written"),
   number: text("The invoice or receipt number, exactly as written"),
   date: day("The day the invoice was issued"),
   dueDate: day("The day payment is due"),
@@ -192,6 +194,22 @@ export const schemas = {
 };
 
 export type DocumentType = keyof typeof schemas;
+
+/**
+ * The schemas for records already stored. Invoices read before Day 28 lack the
+ * vendor's email and phone. The model's own schema stays strict, so that it
+ * always answers with both.
+ */
+export const storedSchemas = {
+  ...schemas,
+  invoice: z.preprocess(
+    (record) =>
+      typeof record === "object"
+        ? { vendorEmail: null, vendorPhone: null, ...record }
+        : record,
+    Invoice,
+  ),
+};
 
 export const DOCUMENT_LABELS: Record<DocumentType, string> = {
   invoice: "Invoice",
