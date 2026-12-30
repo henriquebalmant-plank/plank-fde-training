@@ -16,7 +16,7 @@ export type { Run };
 const RunSchema: z.ZodType<Run> = z.strictObject({
   at: z.iso.datetime(),
   commit: z.string().min(1),
-  task: z.enum(["chat", "extract", "triage"]),
+  task: z.enum(["chat", "extract", "triage", "security"]),
   route: z.string().min(1),
   smoke: z.boolean(),
   cases: z.int().positive(),
