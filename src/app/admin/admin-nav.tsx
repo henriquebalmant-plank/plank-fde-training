@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 import { cn } from "cn";
 
 import { buttonVariants } from "@/components/ui/button";
+import { EMPLOYEE_PAGES } from "@/generated/pages";
 
-// One line per admin page.
+// One line per admin page. Entities bring their own (pnpm generate).
 const items = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/inbox", label: "Inbox" },
@@ -15,6 +16,7 @@ const items = [
   { href: "/admin/evals", label: "Evals" },
   { href: "/admin/prompts", label: "Prompts" },
   { href: "/admin/assistant", label: "Assistant" },
+  ...EMPLOYEE_PAGES,
   { href: "/admin/settings", label: "Settings" },
 ];
 

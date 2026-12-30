@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 
 import { AdminNav } from "@/app/admin/admin-nav";
+import { EMPLOYEE_PAGES } from "@/generated/pages";
 
 const pathname = vi.hoisted(() => ({ current: "/admin" }));
 
@@ -111,6 +112,19 @@ describe("AdminNav", () => {
     ]);
     expect(links[5][0]).toContain('aria-current="page"');
     expect(html.match(/aria-current/g)).toHaveLength(1);
+  });
+
+  test("links to every generated page, just before the settings", () => {
+    const html = renderToStaticMarkup(<AdminNav />);
+
+    const hrefs = [...html.matchAll(/ href="([^"]+)"/g)].map(
+      ([, href]) => href,
+    );
+
+    expect(hrefs.slice(-EMPLOYEE_PAGES.length - 1)).toEqual([
+      ...EMPLOYEE_PAGES.map(({ href }) => href),
+      "/admin/settings",
+    ]);
   });
 
   test("marks nothing as current on a page outside the nav", () => {

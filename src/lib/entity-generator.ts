@@ -1,6 +1,7 @@
 // Turns descriptions of entities (src/lib/entity-model.ts) into code, as
 // template strings: a table, a module with the schemas and the queries, a route
-// with its types and its test. cli/generate.ts formats and writes the files.
+// with its types and its test, and a page with its form and its action.
+// cli/generate.ts formats and writes the files.
 //
 // The table statements go in a file that imports nothing. An entity's module
 // imports the database, which imports the schema, so a schema that imported the
@@ -376,15 +377,253 @@ test("refuses one without ${lower(first.name)}, and names the field", async () =
 `;
 }
 
+const kindOf = (field: Field) =>
+  field.type === "text" && field.multiline ? "multiline" : field.type;
+
+/** The field that names a record in the list: a short text if there is one. */
+function titleOf({ fields }: Entity): Field {
+  const required = fields.filter((field) => field.required);
+  return required.find((field) => kindOf(field) === "text") ?? required[0];
+}
+
+function pageOf(entity: Entity): string {
+  const { plural, label, access, fields } = entity;
+  const { type, module, list } = namesOf(entity);
+  const title = titleOf(entity);
+  const others = fields.filter((field) => field !== title);
+  const long = others.filter((field) => kindOf(field) === "multiline");
+  const short = others.filter((field) => kindOf(field) !== "multiline");
+
+  // The columns between the title and the date share 42%, and an email gets
+  // twice the room of another field.
+  const weight = (field: Field) => (field.type === "email" ? 2 : 1);
+  const total = short.reduce((sum, field) => sum + weight(field), 0);
+  const width = (field: Field) => Math.floor((42 * weight(field)) / total);
+  const optional = (field: Field) =>
+    nullable(field)
+      ? `{record.${field.name} ?? <span className="text-muted-foreground">None</span>}`
+      : `{record.${field.name}}`;
+  const note = (field: Field) => {
+    const line = `<div className="line-clamp-3 text-[13px]/5 font-normal text-muted-foreground">{record.${field.name}}</div>`;
+    return nullable(field) ? `{record.${field.name} && (${line})}` : line;
+  };
+  // The admin layout already has the page's <main>.
+  const [open, close] =
+    access === "employee"
+      ? [`<div className="flex flex-col gap-5">`, "</div>"]
+      : [
+          `<main className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-10 sm:px-6">`,
+          "</main>",
+        ];
+  return `import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { CELL, Head, RowHead, TABLE } from "@/app/admin/report-table";
+import { formatChanged } from "@/app/admin/tickets/ticket-format";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
+import { ${list}, type ${type} } from "@/generated/${module}";
+
+import { ${type}Form } from "./form";
+
+export const metadata: Metadata = {
+  title: "${sentence(plural)}",
+  description: "All ${lower(plural)}, newest first.",
+};
+
+export default function ${pascal(plural)}Page() {
+  return (
+    ${open}
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">${sentence(plural)}</h1>
+        <p className="mt-1 text-[15px]/5.5 text-muted-foreground">Newest first.</p>
+      </div>
+      <Suspense
+        fallback={
+          <div aria-busy="true">
+            <p className="sr-only">Loading the ${lower(plural)}…</p>
+            <div className="h-30 animate-pulse rounded-[10px] bg-muted" />
+          </div>
+        }
+      >
+        <List />
+      </Suspense>
+      <section aria-labelledby="new" className="mt-3 flex flex-col gap-4">
+        <h2 id="new" className="text-lg/6.5 font-semibold">New ${label.toLowerCase()}</h2>
+        <${type}Form />
+      </section>
+    ${close}
+  );
+}
+
+async function List() {
+  const records = await ${list}();
+  if (records.length === 0) {
+    return (
+      <p className="rounded-[10px] border border-dashed border-input px-6 py-12 text-center text-[15px]/5.5 text-muted-foreground">
+        No ${lower(plural)} yet. Add the first one below.
+      </p>
+    );
+  }
+  return (
+    <Table aria-label="${sentence(plural)}" className={\`\${TABLE} min-w-[${Math.max(600, 340 + 130 * short.length)}px]\`}>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <Head className="w-[34%]">${sentence(title.name)}</Head>
+          ${short.map((field) => `<Head className="w-[${width(field)}%]">${sentence(field.name)}</Head>`).join("\n")}
+          <Head className="w-[24%]">Added</Head>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {records.map((record) => (
+          <Row key={record.id} record={record} />
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function Row({ record }: { record: ${type} }) {
+  return (
+    <TableRow className="hover:bg-transparent">
+      <RowHead>
+        {record.${title.name}}
+        ${long.map(note).join("\n")}
+      </RowHead>
+      ${short.map((field) => `<TableCell className={\`\${CELL} wrap-anywhere\`}>${optional(field)}</TableCell>`).join("\n")}
+      <TableCell className={\`\${CELL} tabular-nums\`}>
+        <time dateTime={record.createdAt}>{formatChanged(record.createdAt)}</time>
+      </TableCell>
+    </TableRow>
+  );
+}
+`;
+}
+
+function formOf(entity: Entity): string {
+  const { name, label, fields } = entity;
+  const { type } = namesOf(entity);
+  const control = (field: Field) => {
+    const value = defaultOf(field);
+    const props = [
+      `name="${field.name}"`,
+      `label="${sentence(field.name)}"`,
+      `kind="${kindOf(field)}"`,
+      field.required && "required",
+      field.type === "text" && `max={${maxLength(field)}}`,
+      field.type === "choice" && `options={${json(field.options)}}`,
+      value !== undefined && `initial={${json(String(value))}}`,
+      `value={values?.${field.name}}`,
+      `errors={errors?.${field.name}}`,
+    ];
+    return `<EntityField ${props.filter(Boolean).join(" ")} />`;
+  };
+  const long = fields.filter((field) => kindOf(field) === "multiline");
+  const short = fields.filter((field) => kindOf(field) !== "multiline");
+  return `"use client";
+
+import { useActionState } from "react";
+
+import { EntityField } from "@/components/entity-field";
+import { PendingButton } from "@/components/pending-button";
+
+import { add${type}, type ${type}FormState } from "./actions";
+
+const INITIAL: ${type}FormState = {};
+
+/** Adds a ${lower(name)}. It works before JavaScript loads, too. */
+export function ${type}Form() {
+  const [state, action, pending] = useActionState(add${type}, INITIAL);
+  const { errors, values } = state;
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      ${
+        short.length > 0
+          ? `<div className="grid items-start gap-4 sm:grid-cols-2">
+        ${short.map(control).join("\n")}
+      </div>`
+          : ""
+      }
+      ${long.map(control).join("\n")}
+      <div className="flex flex-wrap items-center gap-3">
+        <PendingButton busy="Adding…" className="h-11 rounded-[10px] px-4.5 text-[15px]">
+          Add ${label.toLowerCase()}
+        </PendingButton>
+        {/* Always there, so screen readers announce what appears in it. */}
+        <p role="status" className="text-sm font-medium">
+          {state.added && !pending ? "${label} added." : null}
+        </p>
+      </div>
+    </form>
+  );
+}
+`;
+}
+
+function actionsOf(entity: Entity): string {
+  const { fields } = entity;
+  const { type, module, create } = namesOf(entity);
+  const parsed = (field: Field) =>
+    field.type === "number"
+      ? `values.${field.name} ? Number(values.${field.name}) : undefined`
+      : `values.${field.name} || undefined`;
+  return `"use server";
+
+import { refresh } from "next/cache";
+import { z } from "zod";
+
+import { ${create}, type New${type}Input } from "@/generated/${module}";
+
+// Public by design until sign-in exists (WB-21): a Server Action is a public
+// endpoint, whatever page shows it.
+
+type Field = keyof New${type}Input;
+
+export type ${type}FormState = {
+  /** Each field's error messages. */
+  errors?: Partial<Record<Field, string[]>>;
+  /** What was typed, so the form can show it again. */
+  values?: Record<Field, string>;
+  added?: boolean;
+};
+
+/** Validates and stores what the form sent, then shows the list again. */
+export async function add${type}(
+  _state: ${type}FormState,
+  form: FormData,
+): Promise<${type}FormState> {
+  const text = (name: Field) => {
+    const value = form.get(name);
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const values = {
+    ${fields.map((field) => `${field.name}: text("${field.name}"),`).join("\n    ")}
+  };
+  // An empty field is left out, so its default applies.
+  const result = await ${create}({
+    ${fields.map((field) => `${field.name}: ${parsed(field)},`).join("\n    ")}
+  });
+  if (!result.success) {
+    return { errors: z.flattenError(result.error).fieldErrors, values };
+  }
+  refresh();
+  return { added: true };
+}
+`;
+}
+
 /** An entity's own files. */
 function filesOf(entity: Entity): [path: string, text: string][] {
-  const { module, api } = namesOf(entity);
+  const { module, api, page } = namesOf(entity);
   const route = `src/app${api}`;
+  const screen = `src/app${page}`;
   return [
     [`src/generated/${module}.ts`, moduleOf(entity)],
     [`${route}/route.ts`, routeOf(entity)],
     [`${route}/types.ts`, typesOf(entity)],
     [`${route}/route.test.ts`, testOf(entity)],
+    [`${screen}/page.tsx`, pageOf(entity)],
+    [`${screen}/form.tsx`, formOf(entity)],
+    [`${screen}/actions.ts`, actionsOf(entity)],
   ];
 }
 
