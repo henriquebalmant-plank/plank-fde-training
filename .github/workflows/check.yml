@@ -62,4 +62,6 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      - run: pnpm run check
+      # One task at a time: beside the builds, on the runner's few cores, database
+      # tests pass their 5 second limit.
+      - run: pnpm run check --concurrency=1
