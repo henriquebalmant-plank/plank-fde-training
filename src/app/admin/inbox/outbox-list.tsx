@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import type { Notification, Recipient } from "@/lib/notify";
-import { TEAM_LABELS } from "@/lib/request-model";
+import { TEAM_LABELS } from "@/lib/teams";
 
 import { formatTime } from "./date-format";
 

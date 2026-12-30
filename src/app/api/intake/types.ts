@@ -1,6 +1,5 @@
 import { z } from "zod";
-
-import { WorkRequestSchema } from "@/lib/request-model";
+import { WorkRequestSchema } from "@/lib/teams";
 
 // Client code must import from this file with `import type` only, so Zod
 // stays out of the browser bundle.

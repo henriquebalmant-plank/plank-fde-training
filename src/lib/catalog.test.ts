@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import { catalog } from "@/lib/catalog";
-import { PRIORITIES, TEAMS } from "@/lib/request-model";
+import { catalogFor } from "@/lib/catalog";
+import { PRIORITIES } from "@/lib/request-model";
+import { TEAMS } from "@/lib/teams";
 
 const COMPONENTS = [
   "Page",
@@ -27,6 +28,8 @@ const COMPONENTS = [
   "Checkbox",
   "Button",
 ];
+
+const catalog = catalogFor(TEAMS);
 
 describe("catalog", () => {
   test("has the 22 components, more than the 15 the course asks for", () => {

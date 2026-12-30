@@ -19,7 +19,7 @@ vi.mock("@/lib/conversations", async (importOriginal) => ({
 }));
 
 test("opens on a new conversation and lists the stored ones", () => {
-  const html = renderToStaticMarkup(<Conversations />);
+  const html = renderToStaticMarkup(<Conversations assistant="WorkBot" />);
 
   const id = /data-chat-id="([^"]+)"/.exec(html)?.[1];
   expect(id).toMatch(/^[0-9a-f-]{36}$/);

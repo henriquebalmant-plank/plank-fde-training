@@ -1,12 +1,14 @@
 import { z } from "zod";
-
-import { WorkRequestSchema } from "@/lib/request-model";
+import { WorkRequestSchema } from "@/lib/teams";
 
 // Client code must import from this file with `import type` only, so Zod
 // stays out of the browser bundle.
 
 const TurnSchema = z.object({
-  who: z.enum(["caller", "workbot"], "Each turn is the caller's or WorkBot's."),
+  who: z.enum(
+    ["caller", "workbot"],
+    "Each turn is the caller's or the assistant's.",
+  ),
   text: z
     .string()
     .trim()

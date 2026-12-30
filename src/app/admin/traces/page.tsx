@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { io } from "next/cache";
 import { Suspense } from "react";
 
+import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import { traceSummary } from "@/lib/tracing";
 
@@ -9,7 +10,7 @@ import { TracesReport } from "./traces-report";
 
 export const metadata: Metadata = {
   title: "Traces",
-  description: "What WorkBot's model calls cost and how long they took.",
+  description: `What ${customer.assistant}'s model calls cost and how long they took.`,
 };
 
 // The heading is in the static shell. The numbers are read per request, so the

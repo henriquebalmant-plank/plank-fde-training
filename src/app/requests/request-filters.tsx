@@ -4,10 +4,9 @@ import Link from "next/link";
 import {
   STATUSES,
   STATUS_LABELS,
-  TEAMS,
-  TEAM_LABELS,
   type RequestFilter,
 } from "@/lib/request-model";
+import { TEAMS, TEAM_LABELS } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
 /** The /requests URL for a filter; params left undefined are dropped. */

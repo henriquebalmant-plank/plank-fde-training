@@ -7,7 +7,8 @@ import { z } from "zod";
 import { customer } from "./customer";
 import type { Document, DocumentType } from "./document-model";
 import { extract, type Source } from "./extract";
-import { NewRequestSchema, type NewRequest } from "./request-model";
+import { type NewRequest } from "./request-model";
+import { NewRequestSchema } from "./teams";
 
 /** NewRequestSchema's limits. The full record stays on the document. */
 const TITLE_CHARS = 120;

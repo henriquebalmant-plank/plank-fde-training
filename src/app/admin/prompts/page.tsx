@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { Suspense } from "react";
 
 import { config } from "@/lib/config";
+import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import { seedPrompt, SYSTEM, versions } from "@/lib/prompts";
 import { SYSTEM_PROMPT } from "@/lib/system-prompt";
@@ -11,7 +12,7 @@ import { PromptVersions } from "./prompt-versions";
 
 export const metadata: Metadata = {
   title: "Prompts",
-  description: "The versions of WorkBot's instructions and who gets each one.",
+  description: `The versions of ${customer.assistant}'s instructions and who gets each one.`,
 };
 
 // The heading is in the static shell. The versions are read per request, so
@@ -22,7 +23,7 @@ export default function PromptsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Prompts</h1>
         <p className="mt-1 text-[15px]/5.5 text-muted-foreground">
-          WorkBot&apos;s instructions for the web chat,{" "}
+          {customer.assistant}&apos;s instructions for the web chat,{" "}
           <span className="whitespace-nowrap">{SYSTEM}</span>. A visitor always
           gets the same version.
         </p>

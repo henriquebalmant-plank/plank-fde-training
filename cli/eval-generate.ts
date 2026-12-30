@@ -30,13 +30,9 @@ import { schemas, type DocumentType } from "../src/lib/document-model";
 import { answeredBy } from "../src/lib/fallback";
 import { listDocuments } from "../src/lib/knowledge";
 import { costOf } from "../src/lib/providers";
-import {
-  PRIORITIES,
-  TEAMS,
-  type Priority,
-  type Team,
-} from "../src/lib/request-model";
+import { PRIORITIES, type Priority, type Team } from "../src/lib/request-model";
 import type { ConcreteModel } from "../src/lib/routing";
+import { TEAMS } from "../src/lib/teams";
 import type { Query } from "../src/lib/tools";
 import { TriageSchema } from "../src/lib/triage";
 import { createQuery, type ClosableQuery } from "./db";

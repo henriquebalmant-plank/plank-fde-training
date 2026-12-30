@@ -6,13 +6,14 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 
 import { customer } from "./customer";
-import { PRIORITIES, TEAMS } from "./request-model";
+import { PRIORITIES } from "./request-model";
+import { TEAMS } from "./teams";
 
 /** Output limit: a title and a 2,000-character body fit with room to spare. */
 const MAX_OUTPUT_TOKENS = 2048;
 
 // The routing rules are these descriptions, and what each team owns comes from
-// content/customer.json, so changing who owns something is a one-line edit. The
+// the customer's file, so changing who owns something is a one-line edit. The
 // length limits are only described here: NewRequestSchema enforces them, before
 // anything is stored.
 export const TriageSchema = z.object({

@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
 import { listPolicies } from "@/lib/policies";
-import { TEAM_LABELS } from "@/lib/request-model";
+import { TEAM_LABELS } from "@/lib/teams";
 
 export const metadata: Metadata = {
   title: "Policies",

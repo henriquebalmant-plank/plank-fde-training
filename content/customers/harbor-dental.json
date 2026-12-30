@@ -1,0 +1,60 @@
+{
+  "company": {
+    "name": "Harbor Dental",
+    "description": "a group of dental clinics"
+  },
+  "assistant": "Pearl",
+  "teams": [
+    {
+      "id": "clinical",
+      "label": "Clinical",
+      "asks": "treatment rooms, sterilization and patient safety",
+      "files": [
+        "treatment rooms, dental equipment, sterilization, infection control, lab work, patient safety."
+      ]
+    },
+    {
+      "id": "frontdesk",
+      "label": "Front Desk",
+      "asks": "appointments and patient records",
+      "files": [
+        "appointments, reminders, patient messages, patient records, the phones."
+      ]
+    },
+    {
+      "id": "billing",
+      "label": "Billing",
+      "asks": "insurance claims, invoices and expenses",
+      "files": [
+        "insurance claims, patient bills, refunds, invoices, expenses.",
+        "suppliers and purchases, including contracts and new ones."
+      ]
+    },
+    {
+      "id": "practice",
+      "label": "Practice Management",
+      "asks": "schedules, leave, hiring, computers and security",
+      "files": [
+        "staff schedules, hiring, leave, training, workplace concerns.",
+        "computers, software, accounts and access, information security, buildings."
+      ]
+    }
+  ],
+  "filing": {
+    "invoice": "billing",
+    "email": "frontdesk",
+    "letter": "frontdesk",
+    "job": "practice"
+  },
+  "escalation": {
+    "security": "practice",
+    "hr": "practice"
+  },
+  "knowledge": "knowledge-harbor-dental",
+  "customerSections": ["faq", "policies"],
+  "settings": {
+    "routes": {
+      "chat": ["anthropic/large", "anthropic/small"]
+    }
+  }
+}

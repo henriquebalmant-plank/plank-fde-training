@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { CustomerSchema } from "@/lib/customer";
-import { TEAM_LABELS } from "@/lib/request-model";
 import { SYSTEM_PROMPT, systemPromptFor } from "@/lib/system-prompt";
+import { TEAM_LABELS } from "@/lib/teams";
 
 const words = SYSTEM_PROMPT.split(/\s+/).filter(Boolean);
 const [identity, sources, safety, style] = SYSTEM_PROMPT.split("\n\n");
@@ -89,6 +89,8 @@ test("another customer gets its own assistant and teams", () => {
         letter: "care",
         job: "care",
       },
+      escalation: { security: "lab", hr: "care" },
+      knowledge: "knowledge-harbor-clinic",
       customerSections: ["faq"],
     }),
   );
@@ -97,4 +99,7 @@ test("another customer gets its own assistant and teams", () => {
   // A team that takes no questions, like Lab, isn't named.
   expect(prompt).toContain("Teams: Billing for bills; Care for appointments.");
   expect(prompt).not.toContain("Finance for");
+  expect(prompt).toContain(
+    "security channel and Lab, and HR matters like complaints to Care.",
+  );
 });

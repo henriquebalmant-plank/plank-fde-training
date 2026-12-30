@@ -1,8 +1,10 @@
 import "server-only";
 
+import { customer } from "@/lib/customer";
 import { parseRoutes } from "@/lib/routing";
 
-// The only module that reads process.env (see AGENTS.md). Each variable is
+// The only module that reads process.env (see AGENTS.md), but for CUSTOMER in
+// customer.ts. Each variable is
 // read by its literal name and validated when this module first loads. A bad
 // value throws. Pages prerendered at build time (such as /admin/settings) load
 // this module, so a bad value fails `next build` and the deploy never goes out.
@@ -141,6 +143,8 @@ function githubRepo(value: string | undefined): string | undefined {
 const environment = parseEnvironment(process.env.VERCEL_ENV);
 
 export const config = {
+  /** CUSTOMER: read by customer.ts, which the terminal scripts load too. */
+  customer: customer.id,
   /** Vercel environment the app runs in, or "local" on your machine. */
   environment,
   /** Where requests are stored; undefined means the embedded database. */

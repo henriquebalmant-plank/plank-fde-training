@@ -7,6 +7,8 @@ import { PendingButton } from "@/components/pending-button";
 import { syncNow, type SyncState } from "./actions";
 
 type SyncPanelProps = {
+  /** What the assistant calls itself. */
+  assistant: string;
   /** The page's heading, which the buttons sit beside. */
   children: ReactNode;
   /** How long ago the copy was pulled; undefined before the first pull. */
@@ -19,6 +21,7 @@ const BUTTONS = [
 ];
 
 export function SyncPanelView({
+  assistant,
   children,
   age,
   state,
@@ -58,7 +61,7 @@ export function SyncPanelView({
       ) : (
         age && (
           <p className="text-sm text-muted-foreground">
-            Last pulled {age}. WorkBot pulls every 15 minutes and reconciles
+            Last pulled {age}. {assistant} pulls every 15 minutes and reconciles
             every night.
           </p>
         )

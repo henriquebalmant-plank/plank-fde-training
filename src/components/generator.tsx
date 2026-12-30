@@ -8,6 +8,7 @@ import { GeneratedUI } from "@/components/generated-ui";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { completePage } from "@/lib/page-end";
+import type { TeamLabels } from "@/lib/request-model";
 
 const EXAMPLES = [
   {
@@ -27,6 +28,12 @@ const EXAMPLES = [
   },
 ];
 
+type PageProps = {
+  /** What the assistant calls itself. */
+  assistant: string;
+  teamLabels: TeamLabels;
+};
+
 /** The longest prompt /api/generate accepts. */
 const MAX_PROMPT = 2000;
 
@@ -35,11 +42,12 @@ const MAX_PROMPT = 2000;
  * the session: the hook's clear() leaves a running stream going, and its next
  * patch would bring the old page back, but unmounting aborts the request.
  */
-export function Generator() {
+export function Generator(props: PageProps) {
   const [session, setSession] = useState(0);
   return (
     <GeneratorSession
       key={session}
+      {...props}
       autoFocus={session > 0}
       onNewPage={() => setSession(session + 1)}
     />
@@ -49,7 +57,8 @@ export function Generator() {
 function GeneratorSession({
   autoFocus,
   onNewPage,
-}: {
+  ...props
+}: PageProps & {
   autoFocus: boolean;
   onNewPage: () => void;
 }) {
@@ -80,6 +89,7 @@ function GeneratorSession({
 
   return (
     <GeneratorView
+      {...props}
       spec={isStreaming ? spec : page}
       editing={page !== null}
       streaming={isStreaming}
@@ -106,7 +116,7 @@ export function finishedPage(result: Spec, previous: Spec | null): Spec | null {
   return next;
 }
 
-export type GeneratorViewProps = {
+export type GeneratorViewProps = PageProps & {
   /** The page to show: the one streaming in, or the last that finished. */
   spec: Spec | null;
   /** True once a page has finished, so a description changes it. */
@@ -121,6 +131,8 @@ export type GeneratorViewProps = {
 
 /** What the generator shows in each state. Holds only the draft. */
 export function GeneratorView({
+  assistant,
+  teamLabels,
   spec,
   editing,
   streaming,
@@ -155,7 +167,7 @@ export function GeneratorView({
     <>
       {!started && (
         <p className="mt-2.5 text-[15px] text-muted-foreground">
-          Describe a page and WorkBot builds it from live requests.
+          Describe a page and {assistant} builds it from live requests.
         </p>
       )}
 
@@ -261,7 +273,11 @@ export function GeneratorView({
           )}
         </div>
         {started && spec?.root && (
-          <GeneratedUI spec={spec} streaming={streaming} />
+          <GeneratedUI
+            teamLabels={teamLabels}
+            spec={spec}
+            streaming={streaming}
+          />
         )}
       </section>
     </>

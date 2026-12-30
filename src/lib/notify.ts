@@ -4,7 +4,8 @@ import { io } from "next/cache";
 import { z } from "zod";
 
 import { query } from "@/lib/db";
-import { TEAMS, type Team } from "@/lib/request-model";
+import { type Team } from "@/lib/request-model";
+import { TEAMS } from "@/lib/teams";
 
 // The outbox. WorkBot sends no email or chat message yet: it stores each one
 // here, and the inbox page lists them.

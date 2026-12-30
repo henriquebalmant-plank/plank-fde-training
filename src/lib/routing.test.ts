@@ -1,17 +1,11 @@
 import { generateText } from "ai";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { settingsWith } from "./customer";
 import { priceOf } from "./providers";
-import {
-  allRoutes,
-  modelFor,
-  modelOf,
-  parseRoutes,
-  routes,
-  routesFor,
-  TASKS,
-} from "./routing";
+import { allRoutes, modelFor, modelOf, parseRoutes, TASKS } from "./routing";
 
+const { routes } = settingsWith();
 const keys = { anthropic: "test", openai: "test" };
 
 afterEach(() => {
@@ -44,27 +38,6 @@ describe("modelOf", () => {
   });
 });
 
-describe("routes", () => {
-  test.each(TASKS)("%s has known routes, none of them twice", (task) => {
-    expect(new Set(routes[task]).size).toBe(routes[task].length);
-    for (const route of routes[task]) expect(allRoutes).toContain(route);
-  });
-
-  test("every task but the judge has a fallback", () => {
-    const alone = TASKS.filter((task) => routes[task].length === 1);
-    expect(alone).toEqual(["judge"]);
-  });
-
-  test("only pages and the judge start on the large model", () => {
-    const large = TASKS.filter((task) => routes[task][0].endsWith("/large"));
-    expect(large).toEqual(["generate", "judge"]);
-  });
-
-  test("the judge never runs on the chat's first model", () => {
-    expect(routes.judge).not.toContain(routes.chat[0]);
-  });
-});
-
 describe("parseRoutes", () => {
   test.each([undefined, "", "  "])("%o is no override", (value) => {
     expect(parseRoutes(value)).toEqual({});
@@ -90,31 +63,6 @@ describe("parseRoutes", () => {
     expect(parse).toThrow("Invalid ROUTES pair");
     expect(parse).toThrow(TASKS.join(", "));
     expect(parse).toThrow(allRoutes.join(", "));
-  });
-});
-
-describe("an override", () => {
-  test("goes first and keeps the rest", () => {
-    expect(routesFor("chat", { chat: "openai/small" })).toEqual([
-      "openai/small",
-      "anthropic/small",
-      "anthropic/large",
-    ]);
-  });
-
-  test("repeats no route", () => {
-    expect(routesFor("chat", { chat: "anthropic/large" })).toEqual([
-      "anthropic/large",
-      "anthropic/small",
-    ]);
-  });
-
-  test("changes its own task's model only", () => {
-    const overrides = { chat: "openai/large" } as const;
-    const idOf = (task: "chat" | "judge") =>
-      modelFor(task, { keys, overrides }).modelId;
-    expect(idOf("chat")).toBe("gpt-5.4");
-    expect(idOf("judge")).toBe("claude-sonnet-5-5");
   });
 });
 
@@ -148,7 +96,7 @@ describe("an outage", () => {
       async () => [],
     );
     const outage = "claude-haiku-5-5";
-    const model = modelFor("chat", { keys, db, outage });
+    const model = modelFor("chat", { routes, keys, db, outage });
     const { text, response } = await generateText({ model, prompt: "Hi" });
 
     expect(text).toBe("I am claude-sonnet-5-5");
@@ -169,7 +117,7 @@ describe("an outage", () => {
 
   test("of the provider leaves no model to answer", async () => {
     const asked = provider();
-    const model = modelFor("chat", { keys, outage: "anthropic" });
+    const model = modelFor("chat", { routes, keys, outage: "anthropic" });
     await expect(
       generateText({ model, prompt: "Hi", maxRetries: 0 }),
     ).rejects.toThrow("Simulated outage of anthropic");
@@ -191,7 +139,7 @@ describe("a call", () => {
       "fetch",
       vi.fn(async () => new Response("{}", { status: 401 })),
     );
-    const model = modelFor("chat", { keys, db });
+    const model = modelFor("chat", { routes, keys, db });
     await expect(generateText({ model, prompt: "Hi" })).rejects.toThrow();
   }
 

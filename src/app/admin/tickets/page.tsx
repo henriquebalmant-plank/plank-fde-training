@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 
 import { cacheSummary } from "@/lib/cache";
 import { config } from "@/lib/config";
+import { customer } from "@/lib/customer";
 import { query } from "@/lib/db";
 import { githubEnabled } from "@/lib/github";
 import { countDrift, medianLags } from "@/lib/sync-log";
@@ -16,7 +17,7 @@ import { Note, TicketsTable } from "./tickets-table";
 
 export const metadata: Metadata = {
   title: "Tickets",
-  description: "WorkBot's copy of the tickets in the ticketing system.",
+  description: `${customer.assistant}'s copy of the tickets in the ticketing system.`,
 };
 
 /** The periods that the cards name. */
@@ -30,7 +31,7 @@ export default function TicketsPage() {
   if (!githubEnabled(github)) {
     return (
       <div className="flex flex-col gap-5">
-        <Heading>WorkBot has no ticketing system yet.</Heading>
+        <Heading>{customer.assistant} has no ticketing system yet.</Heading>
         <Note>
           Not configured. Set GITHUB_TOKEN and GITHUB_REPO to copy a
           repository&apos;s issues here.
@@ -71,7 +72,10 @@ async function Copy({ heading }: { heading: ReactNode }) {
   ]);
   return (
     <>
-      <SyncPanel age={sync && formatAge(sync.pulledAt, new Date())}>
+      <SyncPanel
+        assistant={customer.assistant}
+        age={sync && formatAge(sync.pulledAt, new Date())}
+      >
         {heading}
       </SyncPanel>
       <SyncCards

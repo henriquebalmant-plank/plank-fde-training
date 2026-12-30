@@ -4,6 +4,7 @@ import type { Page } from "playwright-core";
 import { describe, expect, test, vi } from "vitest";
 
 import messages from "../../content/eval/intake.json";
+import { settingsWith } from "./customer";
 import { query } from "./db";
 import type { DocumentResult, Expected } from "./eval-documents";
 import {
@@ -177,18 +178,20 @@ describe("documentVerdict", () => {
 describe("firstRoute", () => {
   test("is the task's first route, or its override", () => {
     const keys = { anthropic: "key" };
-    expect(firstRoute("chat", { keys }).route).toBe("anthropic/small");
+    expect(
+      firstRoute("chat", { keys, routes: settingsWith().routes }).route,
+    ).toBe("anthropic/small");
     const large = firstRoute("chat", {
       keys,
-      overrides: { chat: "anthropic/large" },
+      routes: settingsWith({ chat: "anthropic/large" }).routes,
     });
     expect(large.route).toBe("anthropic/large");
     expect(large.model.modelId).toBe("claude-sonnet-5-5");
   });
 
   test("names the missing key", () => {
-    expect(() => firstRoute("chat", { keys: {} })).toThrow(
-      "Add ANTHROPIC_API_KEY to .env.local.",
-    );
+    expect(() =>
+      firstRoute("chat", { keys: {}, routes: settingsWith().routes }),
+    ).toThrow("Add ANTHROPIC_API_KEY to .env.local.");
   });
 });

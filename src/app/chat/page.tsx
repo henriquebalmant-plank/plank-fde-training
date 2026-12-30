@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 
 import { Conversations } from "./conversations";
 
+import { customer } from "@/lib/customer";
+
 export const metadata: Metadata = {
   title: "Chat",
-  description: "Ask WorkBot a question and come back to earlier conversations.",
+  description: `Ask ${customer.assistant} a question and come back to earlier conversations.`,
 };
 
 // The chat fills the window below the 3.5rem header and its 1px border, so the
@@ -17,7 +19,7 @@ export default function ChatPage() {
       <Suspense
         fallback={<p className="text-muted-foreground">Loading chat…</p>}
       >
-        <Conversations />
+        <Conversations assistant={customer.assistant} />
       </Suspense>
     </main>
   );

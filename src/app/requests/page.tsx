@@ -3,15 +3,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
-import { RequestFilterSchema } from "@/lib/request-model";
+import { customer } from "@/lib/customer";
 import { listRequests } from "@/lib/requests";
+import { RequestFilterSchema } from "@/lib/teams";
 
 import { RequestFilters } from "./request-filters";
 import { RequestsTable } from "./requests-table";
 
 export const metadata: Metadata = {
   title: "Requests",
-  description: "Every work request filed in WorkBot, newest first.",
+  description: `Every work request filed in ${customer.assistant}, newest first.`,
 };
 
 // The heading and button are in the static shell. The filters and list are

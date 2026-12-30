@@ -13,8 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   PRIORITIES,
   PRIORITY_LABELS,
-  TEAM_LABELS,
-  TEAMS,
+  type TeamOption,
 } from "@/lib/request-model";
 
 import { submitRequest, type RequestFormState } from "./actions";
@@ -33,7 +32,7 @@ function FieldError({ id, errors }: { id: string; errors?: string[] }) {
 
 // A plain <form action> posts to the Server Action, so the form submits and
 // shows errors even before JavaScript loads (or without it).
-export function RequestForm() {
+export function RequestForm({ teams }: { teams: readonly TeamOption[] }) {
   const [state, formAction, pending] = useActionState(
     submitRequest,
     initialState,
@@ -101,9 +100,9 @@ export function RequestForm() {
           {...invalid("team")}
         >
           <NativeSelectOption value="">Choose a team</NativeSelectOption>
-          {TEAMS.map((team) => (
-            <NativeSelectOption key={team} value={team}>
-              {TEAM_LABELS[team]}
+          {teams.map(({ id, label }) => (
+            <NativeSelectOption key={id} value={id}>
+              {label}
             </NativeSelectOption>
           ))}
         </NativeSelect>
