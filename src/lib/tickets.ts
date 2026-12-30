@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { repoArgs } from "./github";
 import type { Mcp } from "./mcp";
+import type { Query } from "./tools";
 
 export type Ticket = {
   /** "owner/repo#number" */
@@ -94,4 +95,102 @@ export async function* issuePages(
       ? (pageInfo.endCursor ?? undefined)
       : undefined;
   } while (after);
+}
+
+const COLUMNS = `id, source, number, title, body, state, assignee, labels, link,
+  updated_at as "updatedAt"`;
+
+/** A row of `tickets`. Both database drivers return jsonb already parsed. */
+const RowSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  number: z.number(),
+  title: z.string(),
+  body: z.string(),
+  state: z.enum(["open", "closed"]),
+  assignee: z.string().nullable(),
+  labels: z.array(z.string()),
+  link: z.string(),
+  updatedAt: z.date().transform((date) => date.toISOString()),
+});
+
+/**
+ * Copies the repository's issues into `tickets`, and returns how many it got.
+ * After the first pull it asks only for what changed since the newest ticket
+ * it has. That ticket comes again, because `since` includes its own time. It
+ * deletes nothing: an issue deleted in GitHub stays in the copy.
+ */
+export async function pullTickets(
+  db: Query,
+  mcp: Pick<Mcp, "call">,
+  repo: string,
+): Promise<number> {
+  const source = githubSource(repo);
+  const [{ newest }] = await db<{ newest: Date | null }>(
+    "select max(updated_at) as newest from tickets where source = $1",
+    [source],
+  );
+  let count = 0;
+  for await (const page of issuePages(mcp, {
+    repo,
+    since: newest?.toISOString(),
+  })) {
+    if (page.length > 0) await upsert(db, page);
+    count += page.length;
+  }
+  await db(
+    `insert into syncs (source, count) values ($1, $2)
+     on conflict (source) do update
+     set pulled_at = now(), count = excluded.count`,
+    [source, count],
+  );
+  return count;
+}
+
+/** Stores a page in one statement. Two pulls can overlap: the newer row wins. */
+async function upsert(db: Query, page: Ticket[]): Promise<void> {
+  // The array itself: both drivers serialize a value bound to jsonb, so a JSON
+  // string would be encoded twice.
+  await db(
+    `insert into tickets (id, source, number, title, body, state, assignee,
+       labels, link, updated_at)
+     select id, source, number, title, body, state, assignee, labels, link,
+       "updatedAt"
+     from jsonb_to_recordset($1::jsonb) as page (id text, source text,
+       number int, title text, body text, state text, assignee text,
+       labels jsonb, link text, "updatedAt" timestamptz)
+     on conflict (id) do update set
+       source = excluded.source, number = excluded.number,
+       title = excluded.title, body = excluded.body, state = excluded.state,
+       assignee = excluded.assignee, labels = excluded.labels,
+       link = excluded.link, updated_at = excluded.updated_at
+     where excluded.updated_at >= tickets.updated_at`,
+    [page],
+  );
+}
+
+/** The copy, the newest change first. With `source`, only that one's tickets. */
+export async function listTickets(
+  db: Query,
+  source?: string,
+): Promise<Ticket[]> {
+  const rows = await db(
+    `select ${COLUMNS} from tickets
+     where $1::text is null or source = $1
+     order by updated_at desc, number desc`,
+    [source ?? null],
+  );
+  return z.array(RowSchema).parse(rows);
+}
+
+/** When the source was last pulled, and how many tickets that pull got. */
+export async function lastSync(
+  db: Query,
+  source: string,
+): Promise<{ pulledAt: Date; count: number } | undefined> {
+  const [row] = await db<{ pulledAt: Date; count: number }>(
+    `select pulled_at as "pulledAt", count from syncs where source = $1`,
+    [source],
+  );
+  return row;
 }
