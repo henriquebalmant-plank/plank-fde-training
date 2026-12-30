@@ -53,6 +53,15 @@ describe("resolve", () => {
     });
   });
 
+  test("a customer's window replaces its own only", () => {
+    const { retention } = resolve(
+      defaults,
+      { retention: { tracesDays: 7 } },
+      none,
+    );
+    expect(retention).toEqual({ ...defaults.retention, tracesDays: 7 });
+  });
+
   test("a route from the environment goes before the default's", () => {
     const { routes } = resolve(
       defaults,

@@ -1,7 +1,7 @@
 // The settings that have a default and that a customer may change: which models
-// do which job, and how long a web page stays fresh. Three levels, each over
-// the one before: content/defaults.json, `settings` in the customer's file, and
-// the environment (ROUTES).
+// do which job, how long a web page stays fresh, and how long old data stays.
+// Three levels, each over the one before: content/defaults.json, `settings` in
+// the customer's file, and the environment (ROUTES).
 //
 // This file knows no customer and imports no provider: customer.ts and the
 // tools load it, and providers.ts loads the tools. The terminal scripts (cli/)
@@ -69,11 +69,23 @@ const taskRoutes = Object.fromEntries(
 
 const pageMaxAgeMinutes = z.number().positive();
 
+const days = z.int().positive();
+const retention = z.strictObject({
+  /** Model calls, in "traces". */
+  tracesDays: days,
+  /** Reads of the cache and the log of the ticket sync. */
+  measurementsDays: days,
+  /** An uploaded file, from the end of its run. Its record stays. */
+  documentsDays: days,
+});
+
 // Strict, so a misspelled task or setting fails instead of being dropped.
 export const SettingsSchema = z.strictObject({
   routes: z.strictObject(taskRoutes),
   /** How long read_url's page is fresh. An older one is still used once. */
   pageMaxAgeMinutes,
+  /** How long old data stays before the nightly job (src/lib/retention.ts). */
+  retention,
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -81,8 +93,22 @@ export type Settings = z.infer<typeof SettingsSchema>;
 export const OverridesSchema = z.strictObject({
   routes: z.strictObject(taskRoutes).partial().optional(),
   pageMaxAgeMinutes: pageMaxAgeMinutes.optional(),
+  retention: retention.partial().optional(),
 });
 export type Overrides = z.infer<typeof OverridesSchema>;
+
+/** The windows that the overrides make longer, which no customer may do. */
+export function longerWindows(
+  defaults: Settings,
+  overrides: Overrides | undefined,
+): { field: keyof Settings["retention"]; max: number }[] {
+  const fields = Object.keys(
+    defaults.retention,
+  ) as (keyof Settings["retention"])[];
+  return fields
+    .map((field) => ({ field, max: defaults.retention[field] }))
+    .filter(({ field, max }) => (overrides?.retention?.[field] ?? 0) > max);
+}
 
 /** The first route of some tasks, from ROUTES. */
 export type FirstRoutes = Partial<Record<Task, Route>>;
@@ -104,5 +130,6 @@ export function resolve(
     const others = routes[task].filter((route) => route !== first);
     routes[task] = [first, ...others];
   }
-  return { ...defaults, ...overrides, routes };
+  const retention = { ...defaults.retention, ...overrides.retention };
+  return { ...defaults, ...overrides, routes, retention };
 }

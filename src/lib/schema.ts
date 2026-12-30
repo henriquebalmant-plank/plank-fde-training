@@ -320,6 +320,9 @@ const BEFORE_ISOLATION: readonly string[] = [
     expires_at timestamptz not null
   )`,
   `create index if not exists sessions_key_id_idx on sessions (key_id)`,
+  // The nightly job deletes the file of a finished document and keeps the row
+  // (src/lib/retention.ts).
+  `alter table inbox alter column bytes drop not null`,
   // New statements go here. A table gets its tenant column and its policy from
   // ISOLATION; a key that two tenants can both have also goes in KEYS.
 ];
