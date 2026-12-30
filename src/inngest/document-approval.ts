@@ -7,6 +7,7 @@ import { documentReceived, documentReviewed } from "@/inngest/events";
 import {
   DOCUMENT_LABELS,
   schemas,
+  storedSchemas,
   type Document,
   type DocumentType,
 } from "@/lib/document-model";
@@ -39,7 +40,7 @@ function correct(
   record: Record<string, unknown>,
   corrections: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  const parsed = schemas[type].safeParse({ ...record, ...corrections });
+  const parsed = storedSchemas[type].safeParse({ ...record, ...corrections });
   if (parsed.success) return parsed.data;
   // The fields only: the values are the document's.
   const fields = new Set(parsed.error.issues.map(({ path }) => path[0]));

@@ -6,12 +6,9 @@ import { z } from "zod";
 
 import { query } from "@/lib/db";
 import {
-  Email,
-  Invoice,
-  JobPosting,
-  Letter,
   MAX_DOCUMENT_BYTES,
   schemas,
+  storedSchemas,
   type Document,
 } from "@/lib/document-model";
 import { classify, toRequest } from "@/lib/documents";
@@ -39,10 +36,18 @@ const common = {
 };
 
 const StoredDocumentSchema = z.discriminatedUnion("type", [
-  z.object({ ...common, type: z.literal("invoice"), data: Invoice }),
-  z.object({ ...common, type: z.literal("email"), data: Email }),
-  z.object({ ...common, type: z.literal("letter"), data: Letter }),
-  z.object({ ...common, type: z.literal("job"), data: JobPosting }),
+  z.object({
+    ...common,
+    type: z.literal("invoice"),
+    data: storedSchemas.invoice,
+  }),
+  z.object({ ...common, type: z.literal("email"), data: storedSchemas.email }),
+  z.object({
+    ...common,
+    type: z.literal("letter"),
+    data: storedSchemas.letter,
+  }),
+  z.object({ ...common, type: z.literal("job"), data: storedSchemas.job }),
 ]);
 
 export type StoredDocument = Document & {

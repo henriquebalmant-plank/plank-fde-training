@@ -90,6 +90,8 @@ describe("RequestDetail", () => {
     name: "invoice-1.pdf",
     data: {
       vendor: "Acme Supplies Co.",
+      vendorEmail: null,
+      vendorPhone: null,
       number: "INV-4471",
       date: "2026-12-01",
       dueDate: "2026-12-31",
