@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 
-import type { Ticket } from "@/lib/tickets";
+import type { StoredTicket } from "@/lib/tickets";
 
 import TicketsPage from "./page";
 import { SyncPanelView } from "./sync-panel";
@@ -14,17 +14,19 @@ vi.mock("@/lib/config", () => ({
   config: { databaseUrl: "memory://", github: {} },
 }));
 
-const ticket: Ticket = {
-  id: "acme/desk#7",
-  source: "github:acme/desk",
-  number: 7,
+const ticket: StoredTicket = {
+  id: "github#7",
+  source: "github",
+  key: "7",
   title: "Light out in bay 4",
   body: "It flickers.",
   state: "open",
   assignee: "sam",
+  team: null,
   labels: ["facilities", "urgent"],
   link: "https://github.com/acme/desk/issues/7",
   updatedAt: "2026-12-28T18:36:15.000Z",
+  applied: [],
 };
 
 test("without configuration, the page names the variables and has no button", () => {

@@ -1,56 +1,24 @@
-// Tickets in one shape, whichever system they come from. The terminal chat
-// loads this outside Next.js, so it imports neither `server-only` nor
-// `@/lib/config`, and functions that need the database take it as a parameter.
+// The copy of the tickets, whose one shape is in unified.ts, and the writes to
+// the ticketing system that must happen only once. The terminal chat loads this
+// outside Next.js, so it imports neither `server-only` nor `@/lib/config`, and
+// functions that need the database take it as a parameter.
 import { z } from "zod";
 
 import { repoArgs } from "./github";
 import type { Mcp } from "./mcp";
 import type { Query } from "./tools";
-
-export type Ticket = {
-  /** "owner/repo#number" */
-  id: string;
-  /** The system and the place in it, such as "github:owner/repo". */
-  source: string;
-  number: number;
-  title: string;
-  body: string;
-  state: "open" | "closed";
-  assignee: string | null;
-  labels: string[];
-  link: string;
-  /** ISO 8601. */
-  updatedAt: string;
-};
+import { fromIssue, IssueSchema, upsertTickets, type Ticket } from "./unified";
 
 /** The most issues GitHub returns in a page. */
 const PAGE_SIZE = 100;
 
-// Only the fields of GitHub's answer that a ticket keeps. An empty field is
-// left out of the answer.
 const PageSchema = z.object({
-  issues: z.array(
-    z.object({
-      number: z.number(),
-      title: z.string(),
-      body: z.string().nullish(),
-      state: z.string(),
-      assignees: z
-        .array(z.union([z.string(), z.object({ login: z.string() })]))
-        .nullish(),
-      labels: z
-        .array(z.union([z.string(), z.object({ name: z.string() })]))
-        .nullish(),
-      updated_at: z.string(),
-    }),
-  ),
+  issues: z.array(IssueSchema),
   pageInfo: z.object({
     hasNextPage: z.boolean(),
     endCursor: z.string().nullish(),
   }),
 });
-
-export const githubSource = (repo: string) => `github:${repo}`;
 
 /**
  * The repository's issues, open and closed, a page at a time. With `since`,
@@ -72,47 +40,41 @@ export async function* issuePages(
       ...(after && { after }),
     });
     const { issues, pageInfo } = PageSchema.parse(JSON.parse(text));
-    yield issues.map((issue) => {
-      const assignee = issue.assignees?.[0];
-      return {
-        id: `${repo}#${issue.number}`,
-        source: githubSource(repo),
-        number: issue.number,
-        title: issue.title,
-        body: issue.body ?? "",
-        state: issue.state.toLowerCase() === "closed" ? "closed" : "open",
-        assignee:
-          (typeof assignee === "object" ? assignee.login : assignee) ?? null,
-        labels: (issue.labels ?? []).map((label) =>
-          typeof label === "object" ? label.name : label,
-        ),
-        // GitHub's answer has no link.
-        link: `https://github.com/${repo}/issues/${issue.number}`,
-        updatedAt: issue.updated_at,
-      };
-    });
+    yield issues.map((issue) => fromIssue(repo, issue));
     after = pageInfo.hasNextPage
       ? (pageInfo.endCursor ?? undefined)
       : undefined;
   } while (after);
 }
 
-const COLUMNS = `id, source, number, title, body, state, assignee, labels, link,
-  updated_at as "updatedAt"`;
+const COLUMNS = `id, source, key, title, body, state, assignee, team, labels,
+  link, updated_at as "updatedAt", applied`;
 
 /** A row of `tickets`. Both database drivers return jsonb already parsed. */
 const RowSchema = z.object({
   id: z.string(),
-  source: z.string(),
-  number: z.number(),
+  source: z.enum(["github", "workbot"]),
+  key: z.string(),
   title: z.string(),
   body: z.string(),
   state: z.enum(["open", "closed"]),
   assignee: z.string().nullable(),
+  team: z.string().nullable(),
   labels: z.array(z.string()),
   link: z.string(),
   updatedAt: z.date().transform((date) => date.toISOString()),
+  applied: z.array(
+    z.object({
+      rule: z.string(),
+      field: z.string(),
+      from: z.unknown(),
+      to: z.unknown(),
+    }),
+  ),
 });
+
+/** A ticket read from the copy, without the source's own record. */
+export type StoredTicket = Omit<Ticket, "raw">;
 
 /**
  * Copies the repository's issues into `tickets`, and returns how many it got.
@@ -125,7 +87,7 @@ export async function pullTickets(
   mcp: Pick<Mcp, "call">,
   repo: string,
 ): Promise<number> {
-  const source = githubSource(repo);
+  const source = "github";
   const [{ newest }] = await db<{ newest: Date | null }>(
     "select max(updated_at) as newest from tickets where source = $1",
     [source],
@@ -135,7 +97,7 @@ export async function pullTickets(
     repo,
     since: newest?.toISOString(),
   })) {
-    if (page.length > 0) await upsert(db, page);
+    await upsertTickets(db, page);
     count += page.length;
   }
   await db(
@@ -147,37 +109,15 @@ export async function pullTickets(
   return count;
 }
 
-/** Stores a page in one statement. Two pulls can overlap: the newer row wins. */
-async function upsert(db: Query, page: Ticket[]): Promise<void> {
-  // The array itself: both drivers serialize a value bound to jsonb, so a JSON
-  // string would be encoded twice.
-  await db(
-    `insert into tickets (id, source, number, title, body, state, assignee,
-       labels, link, updated_at)
-     select id, source, number, title, body, state, assignee, labels, link,
-       "updatedAt"
-     from jsonb_to_recordset($1::jsonb) as page (id text, source text,
-       number int, title text, body text, state text, assignee text,
-       labels jsonb, link text, "updatedAt" timestamptz)
-     on conflict (id) do update set
-       source = excluded.source, number = excluded.number,
-       title = excluded.title, body = excluded.body, state = excluded.state,
-       assignee = excluded.assignee, labels = excluded.labels,
-       link = excluded.link, updated_at = excluded.updated_at
-     where excluded.updated_at >= tickets.updated_at`,
-    [page],
-  );
-}
-
 /** The copy, the newest change first. With `source`, only that one's tickets. */
 export async function listTickets(
   db: Query,
-  source?: string,
-): Promise<Ticket[]> {
+  source?: Ticket["source"],
+): Promise<StoredTicket[]> {
   const rows = await db(
     `select ${COLUMNS} from tickets
      where $1::text is null or source = $1
-     order by updated_at desc, number desc`,
+     order by updated_at desc, id desc`,
     [source ?? null],
   );
   return z.array(RowSchema).parse(rows);
@@ -199,16 +139,15 @@ export async function lastSync(
 const MAX_FOUND = 10;
 
 /**
- * Searches one source's tickets in the copy for the words, in titles and
- * bodies. A ticket needs only one of them, because a duplicate is rarely worded
- * the same. Those with the most words come first, then the open ones, then the
- * newest change.
+ * Searches the copy for the words, in the titles and bodies of every source's
+ * tickets. A ticket needs only one of them, because a duplicate is rarely
+ * worded the same. Those with the most words come first, then the open ones,
+ * then the newest change.
  */
 export async function findTickets(
   db: Query,
-  source: string,
   words: string,
-): Promise<Ticket[]> {
+): Promise<StoredTicket[]> {
   const patterns = [...new Set(words.toLowerCase().split(/\s+/))]
     .map((word) => word.replace(/^[("'#]+|[)"'.,;:!?]+$/g, ""))
     .filter(Boolean)
@@ -217,17 +156,17 @@ export async function findTickets(
   if (patterns.length === 0) return [];
   const score = patterns
     .map((_, i) => {
-      const param = `$${i + 2}`;
+      const param = `$${i + 1}`;
       return `(case when title ilike ${param} or body ilike ${param} then 1 else 0 end)`;
     })
     .join(" + ");
   const rows = await db(
     `select ${COLUMNS}
-     from (select *, ${score} as score from tickets where source = $1) as scored
+     from (select *, ${score} as score from tickets) as scored
      where score > 0
      order by score desc, state = 'open' desc, updated_at desc
      limit ${MAX_FOUND}`,
-    [source, ...patterns],
+    patterns,
   );
   return z.array(RowSchema).parse(rows);
 }

@@ -10,8 +10,8 @@ import {
   listTickets,
   once,
   pullTickets,
-  type Ticket,
 } from "./tickets";
+import { fromIssue, upsertTicket, type Ticket } from "./unified";
 
 /** The pages of the fake's issues. */
 function pages(github: ReturnType<typeof fakeGithub>, since?: string) {
@@ -39,26 +39,29 @@ describe("issuePages", () => {
 
     expect(first).toEqual([
       {
-        id: "acme/desk#1",
-        source: "github:acme/desk",
-        number: 1,
+        id: "github#1",
+        source: "github",
+        key: "1",
         title: "Light out in bay 4",
         body: "It flickers.",
         state: "open",
         assignee: "sam",
+        team: null,
         labels: ["facilities"],
         link: "https://github.com/acme/desk/issues/1",
         updatedAt: "2026-12-01T09:01:00Z",
+        raw: expect.objectContaining({ number: 1, labels: ["facilities"] }),
+        applied: [],
       },
       expect.objectContaining({
-        number: 2,
+        key: "2",
         state: "closed",
         body: "",
         assignee: null,
         labels: [],
       }),
     ]);
-    expect(second.map((ticket) => ticket.number)).toEqual([3]);
+    expect(second.map((ticket) => ticket.key)).toEqual(["3"]);
     expect(rest).toEqual([]);
     const [one, two] = github.callsTo("list_issues");
     expect(one).toEqual({
@@ -79,9 +82,9 @@ describe("issuePages", () => {
 
     const found = (await pages(github, since)).flat();
 
-    expect(found.map((t) => [t.number, t.state])).toEqual([
-      [3, "open"],
-      [1, "closed"],
+    expect(found.map((t) => [t.key, t.state])).toEqual([
+      ["3", "open"],
+      ["1", "closed"],
     ]);
     expect(github.callsTo("list_issues")[0]).toMatchObject({ since });
   });
@@ -100,7 +103,7 @@ describe("issuePages", () => {
 });
 
 describe("pullTickets", () => {
-  const SOURCE = "github:acme/desk";
+  const SOURCE = "github";
   const pull = (github: ReturnType<typeof fakeGithub>) =>
     withMcp(github.connect, (mcp) => pullTickets(query, mcp, github.repo));
 
@@ -127,18 +130,20 @@ describe("pullTickets", () => {
     expect(calls).toHaveLength(2);
     for (const call of calls) expect(call).not.toHaveProperty("since");
     const tickets = await listTickets(query);
-    expect(tickets.map((ticket) => ticket.number)).toEqual([3, 2, 1]);
+    expect(tickets.map((ticket) => ticket.key)).toEqual(["3", "2", "1"]);
     expect(tickets[2]).toEqual({
-      id: "acme/desk#1",
+      id: "github#1",
       source: SOURCE,
-      number: 1,
+      key: "1",
       title: "One",
       body: "",
       state: "open",
       assignee: "sam",
+      team: null,
       labels: ["it"],
       link: "https://github.com/acme/desk/issues/1",
       updatedAt: "2026-12-01T09:01:00.000Z",
+      applied: [],
     });
     expect((await lastSync(query, SOURCE))?.count).toBe(3);
   });
@@ -155,10 +160,10 @@ describe("pullTickets", () => {
     const [{ since }] = github.callsTo("list_issues");
     expect(Date.parse(String(since))).toBe(Date.parse(newest));
     const tickets = await listTickets(query);
-    expect(tickets.map((t) => [t.number, t.state, t.assignee])).toEqual([
-      [1, "closed", null],
-      [3, "open", null],
-      [2, "open", null],
+    expect(tickets.map((t) => [t.key, t.state, t.assignee])).toEqual([
+      ["1", "closed", null],
+      ["3", "open", null],
+      ["2", "open", null],
     ]);
   });
 
@@ -177,11 +182,9 @@ describe("pullTickets", () => {
   test("an older answer that arrives late doesn't undo a newer one", async () => {
     const { github } = await pulledOnce();
     await query(
-      "update tickets set state = 'closed', updated_at = now() where number = 3",
+      "update tickets set state = 'closed', updated_at = now() where key = '3'",
     );
-    await query(
-      "update tickets set updated_at = '2026-11-01' where number < 3",
-    );
+    await query("update tickets set updated_at = '2026-11-01' where key < '3'");
     // As if this pull had read the newest time before the other one stored it.
     const late: typeof query = async (text, params) =>
       text.includes("max(updated_at)")
@@ -191,21 +194,22 @@ describe("pullTickets", () => {
     await withMcp(github.connect, (mcp) => pullTickets(late, mcp, github.repo));
 
     const [three] = await listTickets(query);
-    expect([three.number, three.state]).toEqual([3, "closed"]);
+    expect([three.key, three.state]).toEqual(["3", "closed"]);
   });
 
-  test("keeps each source's tickets and pulls apart", async () => {
+  test("WorkBot's own tickets don't move the pull's starting time", async () => {
     await pulledOnce();
-    const other = fakeGithub("acme/shop");
-    other.add({ title: "Sign fell down" });
+    await query(
+      "update tickets set id = 'workbot#1', source = 'workbot', updated_at = now() where key = '3'",
+    );
+    const github = fakeGithub();
+    github.add({ title: "Four" });
 
-    await pull(other);
+    await pull(github);
 
-    expect(other.callsTo("list_issues")[0]).not.toHaveProperty("since");
-    expect(await listTickets(query)).toHaveLength(4);
-    expect(await listTickets(query, "github:acme/shop")).toHaveLength(1);
-    expect((await lastSync(query, SOURCE))?.count).toBe(3);
-    expect(await lastSync(query, "github:acme/none")).toBeUndefined();
+    const [{ since }] = github.callsTo("list_issues");
+    expect(since).toBe("2026-12-01T09:02:00.000Z");
+    expect(await listTickets(query, "workbot")).toHaveLength(1);
   });
 });
 
@@ -218,62 +222,58 @@ describe("findTickets", () => {
     await store(4, "Bay 4 light is out", "Since Monday.");
   });
 
-  const SOURCE = "github:acme/desk";
-
   async function store(
     number: number,
     title: string,
     body: string,
     state = "open",
-    repo = "acme/desk",
   ) {
-    await query(
-      `insert into tickets (id, source, number, title, body, state, labels, link, updated_at)
-       values ($1, $8, $2, $3, $4, $5, '["facilities"]', $6, $7)`,
-      [
-        `${repo}#${number}`,
+    await upsertTicket(
+      query,
+      fromIssue("acme/desk", {
         number,
         title,
         body,
         state,
-        `https://github.com/${repo}/issues/${number}`,
-        `2026-12-01T09:0${number}:00Z`,
-        `github:${repo}`,
-      ],
+        labels: ["facilities"],
+        updated_at: `2026-12-01T09:0${number}:00Z`,
+      }),
     );
   }
 
   const numbers = async (words: string) =>
-    (await findTickets(query, SOURCE, words)).map((ticket) => ticket.number);
+    (await findTickets(query, words)).map((ticket) => Number(ticket.key));
 
   test("looks in titles and bodies: most words first, then open ones", async () => {
     expect(await numbers("LIGHT, bay")).toEqual([4, 1, 2]);
   });
 
   test("gives the ticket in its one shape", async () => {
-    expect(await findTickets(query, SOURCE, "jam")).toEqual([
+    expect(await findTickets(query, "jam")).toEqual([
       {
-        id: "acme/desk#2",
-        source: "github:acme/desk",
-        number: 2,
+        id: "github#2",
+        source: "github",
+        key: "2",
         title: "Printer jam",
         body: "Near the light switch.",
         state: "open",
         assignee: null,
+        team: null,
         labels: ["facilities"],
         link: "https://github.com/acme/desk/issues/2",
         updatedAt: "2026-12-01T09:02:00.000Z",
+        applied: [],
       },
     ]);
   });
 
-  test("searches only the source it is given", async () => {
-    await store(1, "Light out in the shop", "Bay 4.", "open", "acme/shop");
-
-    expect(await numbers("light bay 4")).toEqual([4, 1, 2]);
-    const shop = await findTickets(query, "github:acme/shop", "light");
-    expect(shop.map((ticket) => ticket.id)).toEqual(["acme/shop#1"]);
-    expect(await findTickets(query, "github:acme/none", "light")).toEqual([]);
+  test("finds WorkBot's own requests beside the issues", async () => {
+    await query(
+      "update tickets set id = 'workbot#2', source = 'workbot' where key = '2'",
+    );
+    const found = await findTickets(query, "light");
+    expect(found.map((ticket) => ticket.id)).toContain("workbot#2");
+    expect(found.map((ticket) => ticket.id)).toContain("github#4");
   });
 
   test("takes %, _ and \\ as plain characters", async () => {

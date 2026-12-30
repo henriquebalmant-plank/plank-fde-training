@@ -5,7 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { config } from "@/lib/config";
 import { query } from "@/lib/db";
 import { githubEnabled } from "@/lib/github";
-import { githubSource, lastSync, listTickets } from "@/lib/tickets";
+import { lastSync, listTickets } from "@/lib/tickets";
 
 import { SyncPanel } from "./sync-panel";
 import { formatAge } from "./ticket-format";
@@ -47,18 +47,17 @@ export default function TicketsPage() {
   return (
     <div className="flex flex-col gap-5">
       <Suspense fallback={<Loading heading={heading} />}>
-        <Copy repo={github.repo} heading={heading} />
+        <Copy heading={heading} />
       </Suspense>
     </div>
   );
 }
 
-async function Copy({ repo, heading }: { repo: string; heading: ReactNode }) {
+async function Copy({ heading }: { heading: ReactNode }) {
   await io();
-  const source = githubSource(repo);
   const [tickets, sync] = await Promise.all([
-    listTickets(query, source),
-    lastSync(query, source),
+    listTickets(query, "github"),
+    lastSync(query, "github"),
   ]);
   return (
     <>
