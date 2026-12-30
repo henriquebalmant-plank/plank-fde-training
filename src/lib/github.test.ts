@@ -118,6 +118,18 @@ describe("githubTools", () => {
     expect(github.calls).toEqual([]);
   });
 
+  test("find_ticket searches only the configured repository", async () => {
+    await query(
+      `insert into tickets (id, source, number, title, body, state, link, updated_at)
+       select repo || '#5', 'github:' || repo, 5, 'Light out', '', 'open',
+         'https://github.com/' || repo || '/issues/5', now()
+       from (values ('acme/desk'), ('acme/shop')) as repos (repo)`,
+    );
+    const { result } = await run("find_ticket", { words: "light" });
+    expect(result).toContain("https://github.com/acme/desk/issues/5");
+    expect(result).not.toContain("acme/shop");
+  });
+
   test("find_ticket says when nothing matches", async () => {
     const { result, failed } = await run("find_ticket", { words: "elevator" });
     expect(failed).toBe(false);

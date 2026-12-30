@@ -218,36 +218,40 @@ describe("findTickets", () => {
     await store(4, "Bay 4 light is out", "Since Monday.");
   });
 
+  const SOURCE = "github:acme/desk";
+
   async function store(
     number: number,
     title: string,
     body: string,
     state = "open",
+    repo = "acme/desk",
   ) {
     await query(
       `insert into tickets (id, source, number, title, body, state, labels, link, updated_at)
-       values ($1, 'github:acme/desk', $2, $3, $4, $5, '["facilities"]', $6, $7)`,
+       values ($1, $8, $2, $3, $4, $5, '["facilities"]', $6, $7)`,
       [
-        `acme/desk#${number}`,
+        `${repo}#${number}`,
         number,
         title,
         body,
         state,
-        `https://github.com/acme/desk/issues/${number}`,
+        `https://github.com/${repo}/issues/${number}`,
         `2026-12-01T09:0${number}:00Z`,
+        `github:${repo}`,
       ],
     );
   }
 
   const numbers = async (words: string) =>
-    (await findTickets(query, words)).map((ticket) => ticket.number);
+    (await findTickets(query, SOURCE, words)).map((ticket) => ticket.number);
 
   test("looks in titles and bodies: most words first, then open ones", async () => {
     expect(await numbers("LIGHT, bay")).toEqual([4, 1, 2]);
   });
 
   test("gives the ticket in its one shape", async () => {
-    expect(await findTickets(query, "jam")).toEqual([
+    expect(await findTickets(query, SOURCE, "jam")).toEqual([
       {
         id: "acme/desk#2",
         source: "github:acme/desk",
@@ -261,6 +265,15 @@ describe("findTickets", () => {
         updatedAt: "2026-12-01T09:02:00.000Z",
       },
     ]);
+  });
+
+  test("searches only the source it is given", async () => {
+    await store(1, "Light out in the shop", "Bay 4.", "open", "acme/shop");
+
+    expect(await numbers("light bay 4")).toEqual([4, 1, 2]);
+    const shop = await findTickets(query, "github:acme/shop", "light");
+    expect(shop.map((ticket) => ticket.id)).toEqual(["acme/shop#1"]);
+    expect(await findTickets(query, "github:acme/none", "light")).toEqual([]);
   });
 
   test("takes %, _ and \\ as plain characters", async () => {

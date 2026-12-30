@@ -8,6 +8,7 @@ import { customer } from "./customer";
 import { connectMcp, remote, withMcp, type Mcp } from "./mcp";
 import {
   findTickets,
+  githubSource,
   once,
   STALE_MINUTES,
   type Filing,
@@ -238,7 +239,7 @@ export function githubTools({ connect, repo, db }: GithubToolOptions): Tool[] {
           .describe("A few words that the ticket would contain"),
       }),
       async run({ words }) {
-        const tickets = await findTickets(db, words);
+        const tickets = await findTickets(db, githubSource(repo), words);
         if (tickets.length === 0) {
           return `No ticket matches "${words}" in the copy, which can be some minutes old.`;
         }

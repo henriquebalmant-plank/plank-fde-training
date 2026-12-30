@@ -199,11 +199,16 @@ export async function lastSync(
 const MAX_FOUND = 10;
 
 /**
- * Searches the copy for the words, in titles and bodies. A ticket needs only
- * one of them, because a duplicate is rarely worded the same. Those with the
- * most words come first, then the open ones, then the newest change.
+ * Searches one source's tickets in the copy for the words, in titles and
+ * bodies. A ticket needs only one of them, because a duplicate is rarely worded
+ * the same. Those with the most words come first, then the open ones, then the
+ * newest change.
  */
-export async function findTickets(db: Query, words: string): Promise<Ticket[]> {
+export async function findTickets(
+  db: Query,
+  source: string,
+  words: string,
+): Promise<Ticket[]> {
   const patterns = [...new Set(words.toLowerCase().split(/\s+/))]
     .map((word) => word.replace(/^[("'#]+|[)"'.,;:!?]+$/g, ""))
     .filter(Boolean)
@@ -212,22 +217,19 @@ export async function findTickets(db: Query, words: string): Promise<Ticket[]> {
   if (patterns.length === 0) return [];
   const score = patterns
     .map((_, i) => {
-      const param = `$${i + 1}`;
+      const param = `$${i + 2}`;
       return `(case when title ilike ${param} or body ilike ${param} then 1 else 0 end)`;
     })
     .join(" + ");
-  const rows = await db<Omit<Ticket, "updatedAt"> & { updated_at: Date }>(
-    `select id, source, number, title, body, state, assignee, labels, link, updated_at
-     from (select *, ${score} as score from tickets) as scored
+  const rows = await db(
+    `select ${COLUMNS}
+     from (select *, ${score} as score from tickets where source = $1) as scored
      where score > 0
      order by score desc, state = 'open' desc, updated_at desc
      limit ${MAX_FOUND}`,
-    patterns,
+    [source, ...patterns],
   );
-  return rows.map(({ updated_at, ...ticket }) => ({
-    ...ticket,
-    updatedAt: updated_at.toISOString(),
-  }));
+  return z.array(RowSchema).parse(rows);
 }
 
 /** What a write made: the ticket's number, and the link to it or its comment. */
