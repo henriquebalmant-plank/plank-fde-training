@@ -254,4 +254,16 @@ export const SCHEMA: readonly string[] = [
     outcome text not null,
     age_seconds int not null
   )`,
+  // How fresh the copy of the tickets is (src/lib/sync-log.ts). A change that
+  // reached the copy by webhook or pull has its lag in seconds. A row that
+  // reconciliation found missed or gone has none.
+  `create table if not exists sync_log (
+    id bigint generated always as identity primary key,
+    at timestamptz not null default now(),
+    kind text not null check (kind in ('webhook', 'pull', 'missed', 'gone')),
+    ticket_id text not null,
+    lag_seconds int,
+    check ((lag_seconds is not null) = (kind in ('webhook', 'pull')))
+  )`,
+  `create index if not exists sync_log_kind_at_idx on sync_log (kind, at desc)`,
 ];

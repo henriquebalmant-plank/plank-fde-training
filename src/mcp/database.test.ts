@@ -208,6 +208,7 @@ describe("database MCP server", () => {
       "recordings",
       "reports",
       "requests",
+      "sync_log",
       "syncs",
       "tickets",
       "traces",

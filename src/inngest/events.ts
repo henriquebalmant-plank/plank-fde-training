@@ -25,5 +25,10 @@ export const remindersRequested = eventType("reminders/requested");
 /** Someone asked for the hourly check on failures and spend now. */
 export const watchRequested = eventType("watch/requested");
 
-/** Someone asked for the tickets to be pulled now. */
+/** Someone asked for the tickets and contacts to be brought up to date now. */
 export const ticketsSyncRequested = eventType("tickets/sync-requested");
+
+/** Someone asked for the copy to be compared with the ticketing system now. */
+export const ticketsReconcileRequested = eventType(
+  "tickets/reconcile-requested",
+);

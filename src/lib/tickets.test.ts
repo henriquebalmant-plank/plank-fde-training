@@ -10,6 +10,7 @@ import {
   listTickets,
   once,
   pullTickets,
+  receiveTicket,
 } from "./tickets";
 import { fromIssue, upsertTicket, type Ticket } from "./unified";
 
@@ -104,8 +105,22 @@ describe("issuePages", () => {
 
 describe("pullTickets", () => {
   const SOURCE = "github";
-  const pull = (github: ReturnType<typeof fakeGithub>) =>
-    withMcp(github.connect, (mcp) => pullTickets(query, mcp, github.repo));
+  const pullWith = (
+    github: ReturnType<typeof fakeGithub>,
+    options?: { full?: boolean },
+  ) =>
+    withMcp(github.connect, (mcp) =>
+      pullTickets(query, mcp, github.repo, options),
+    );
+  const pull = async (github: ReturnType<typeof fakeGithub>) =>
+    (await pullWith(github)).count;
+  const reconcile = (github: ReturnType<typeof fakeGithub>) =>
+    pullWith(github, { full: true });
+
+  const logged = () =>
+    query<{ kind: string; id: string; lag: number | null }>(
+      `select kind, ticket_id as id, lag_seconds as lag from sync_log order by id`,
+    );
 
   /** Three issues, pulled once. */
   async function pulledOnce() {
@@ -120,6 +135,7 @@ describe("pullTickets", () => {
   beforeEach(async () => {
     await query("delete from tickets");
     await query("delete from syncs");
+    await query("delete from sync_log");
   });
 
   test("the first pull gets all 3 issues over 2 pages, without since", async () => {
@@ -127,7 +143,8 @@ describe("pullTickets", () => {
 
     expect(count).toBe(3);
     const calls = github.callsTo("list_issues");
-    expect(calls).toHaveLength(2);
+    // One per page of open issues, and one that finds no closed ones.
+    expect(calls.map(({ state }) => state)).toEqual(["OPEN", "OPEN", "CLOSED"]);
     for (const call of calls) expect(call).not.toHaveProperty("since");
     const tickets = await listTickets(query);
     expect(tickets.map((ticket) => ticket.key)).toEqual(["3", "2", "1"]);
@@ -209,6 +226,158 @@ describe("pullTickets", () => {
 
     const [{ since }] = github.callsTo("list_issues");
     expect(since).toBe("2026-12-01T09:02:00.000Z");
+    expect(await listTickets(query, "workbot")).toHaveLength(1);
+  });
+
+  test("a webhook that comes before the first pull doesn't cut it short", async () => {
+    const github = fakeGithub();
+    github.add({ title: "Old" });
+    const issue = github.add({ title: "New" });
+    await receiveTicket(query, fromIssue(github.repo, issue));
+
+    expect(await pull(github)).toBe(2);
+
+    expect(await listTickets(query)).toHaveLength(2);
+  });
+
+  test("logs a pull's lag only for a change, and none for the first pull", async () => {
+    const { github } = await pulledOnce();
+    expect(await logged()).toEqual([]);
+
+    // The newest ticket comes again, unchanged.
+    expect(await pull(github)).toBe(1);
+    expect(await logged()).toEqual([]);
+
+    github.setClock(new Date(Date.now() - 135_000).toISOString());
+    github.change(1, { state: "CLOSED" }); // 75 seconds ago
+    await pull(github);
+    const [row, ...rest] = await logged();
+    expect(row).toMatchObject({ kind: "pull", id: "github#1" });
+    expect(row.lag).toBeGreaterThanOrEqual(75);
+    expect(row.lag).toBeLessThan(85);
+    expect(rest).toEqual([]);
+  });
+
+  test("a full pull mends a change the pulls can't see, and drops what is gone", async () => {
+    const { github } = await pulledOnce();
+    // Its webhook got lost, and then a later change moved the starting time.
+    github.change(1, { state: "CLOSED" });
+    const later = github.add({ title: "Four" });
+    await receiveTicket(query, fromIssue(github.repo, later));
+    github.remove(2);
+    await pull(github);
+    const before = await listTickets(query);
+    expect(before.find(({ key }) => key === "1")?.state).toBe("open");
+    await query("delete from sync_log");
+
+    expect(await reconcile(github)).toEqual({ count: 3, missed: 1, gone: 1 });
+
+    const after = await listTickets(query);
+    expect(after.map(({ key, state }) => [key, state])).toEqual([
+      ["4", "open"],
+      ["1", "closed"],
+      ["3", "open"],
+    ]);
+    expect(await logged()).toEqual([
+      { kind: "missed", id: "github#1", lag: null },
+      { kind: "gone", id: "github#2", lag: null },
+    ]);
+    // Nothing is left to find.
+    expect(await reconcile(github)).toEqual({ count: 3, missed: 0, gone: 0 });
+  });
+
+  test("a full pull stores every row again, also the unchanged ones", async () => {
+    const { github } = await pulledOnce();
+    // Rows of Day 27 have neither the issue's record nor what the rules set.
+    await query("update tickets set raw = null, team = 'finance'");
+
+    expect(await reconcile(github)).toEqual({ count: 3, missed: 0, gone: 0 });
+
+    const rows = await query(
+      "select raw ->> 'title' as title, team from tickets order by key",
+    );
+    expect(rows).toEqual([
+      { title: "One", team: null },
+      { title: "Two", team: null },
+      { title: "Three", team: null },
+    ]);
+  });
+
+  test("a full pull counts an issue the copy never had as missed", async () => {
+    const { github } = await pulledOnce();
+    await query("delete from tickets where key = '1'");
+
+    expect(await reconcile(github)).toEqual({ count: 3, missed: 1, gone: 0 });
+  });
+
+  test("a full pull that stops halfway drops nothing", async () => {
+    const { github } = await pulledOnce();
+    github.remove(1);
+
+    await expect(
+      withMcp(github.connect, (mcp) => {
+        const call: typeof mcp.call = async (name, args) => {
+          if (args?.state === "CLOSED") throw new Error("502 Bad Gateway");
+          return mcp.call(name, args);
+        };
+        return pullTickets(query, { call }, github.repo, { full: true });
+      }),
+    ).rejects.toThrow("502");
+
+    expect(await listTickets(query)).toHaveLength(3);
+    expect(await logged()).toEqual([]);
+  });
+
+  test("a full pull keeps a row that is newer than its start", async () => {
+    const { github } = await pulledOnce();
+    // A webhook brings an issue that was made after the lists were read.
+    await receiveTicket(
+      query,
+      fromIssue(github.repo, {
+        number: 9,
+        title: "Just made",
+        state: "open",
+        updated_at: new Date(Date.now() + 60_000).toISOString(),
+      }),
+    );
+
+    expect((await reconcile(github)).gone).toBe(0);
+
+    expect(await listTickets(query)).toHaveLength(4);
+  });
+
+  test("a full pull keeps an issue that is reopened between its two lists", async () => {
+    const { github } = await pulledOnce();
+    github.change(1, { state: "CLOSED" });
+    await pull(github);
+
+    const { gone } = await withMcp(github.connect, (mcp) => {
+      const call: typeof mcp.call = async (name, args) => {
+        if (args?.state === "CLOSED") {
+          github.setClock(new Date().toISOString());
+          if (github.issues[0].state === "CLOSED") {
+            github.change(1, { state: "OPEN" });
+          }
+        }
+        return mcp.call(name, args);
+      };
+      return pullTickets(query, { call }, github.repo, { full: true });
+    });
+
+    expect(gone).toBe(0);
+    const tickets = await listTickets(query);
+    expect(tickets.find(({ key }) => key === "1")?.state).toBe("open");
+  });
+
+  test("a full pull leaves WorkBot's own tickets alone", async () => {
+    const { github } = await pulledOnce();
+    await query(
+      "update tickets set id = 'workbot#1', source = 'workbot' where key = '1'",
+    );
+    github.remove(1);
+
+    expect((await reconcile(github)).gone).toBe(0);
+
     expect(await listTickets(query, "workbot")).toHaveLength(1);
   });
 });

@@ -34,6 +34,7 @@ Each environment has its own project or variables, its own keys and its own data
 | `ANTHROPIC_API_KEY`                        | Your key                                                         | A key of its own                             | A key of its own                   |
 | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Unset: `pnpm inngest` runs the workflows                         | From Inngest's Vercel integration            | From Inngest's Vercel integration  |
 | `GITHUB_TOKEN`, `GITHUB_REPO`              | Optional: a token for one repository, with Issues read and write | Unset                                        | Unset until `/admin` has a sign-in |
+| `GITHUB_WEBHOOK_SECRET`                    | Optional: the secret of the repository's webhook for issues      | Unset                                        | Unset until `/admin` has a sign-in |
 | `ALERT_DAILY_DOLLARS`                      | Optional, 5 by default                                           | Optional                                     | Optional                           |
 
 `.env.example` lists every variable and says what each one is for. Keys stay on the server: never put one in a `NEXT_PUBLIC_` variable.

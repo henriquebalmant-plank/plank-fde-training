@@ -99,7 +99,7 @@ The record is D18 in [decisions.md](../brain/architecture/decisions.md).
 
 ## Known gaps
 
-- An issue deleted in GitHub stays in the copy.
+- An issue deleted in GitHub stays in the copy until the nightly reconciliation, unless the webhook is set up.
 - An expired token makes the copy old. The page shows its age, but nothing raises an alert.
 - If GitHub doesn't list a new issue for some seconds and its answer was lost too, the same key could file it twice.
 - Keys belong to a kind of write, not to a repository. After `GITHUB_REPO` changes, an old key still gives the old repository's ticket.
