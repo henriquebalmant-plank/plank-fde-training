@@ -137,8 +137,7 @@ export function loadRules(customerId: string, content = CONTENT): Rule[] {
   throw new Error(`The rules are refused. ${problems.join(" ")}`);
 }
 
-// The customer's id is fixed until WB-158 gives the customer one.
-export const rules: readonly Rule[] = loadRules("fieldstone-supply");
+export const rules: readonly Rule[] = loadRules(customer.id);
 
 /**
  * A phone number as E.164: "+", the country code and the number. Ten digits
