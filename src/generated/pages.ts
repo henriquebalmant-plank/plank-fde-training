@@ -3,6 +3,7 @@ type Link = { href: string; label: string };
 
 /** Pages under /admin, for its navigation. */
 export const EMPLOYEE_PAGES: readonly Link[] = [
+  { href: "/admin/locations", label: "Locations" },
   { href: "/admin/vendors", label: "Vendors" },
 ];
 
