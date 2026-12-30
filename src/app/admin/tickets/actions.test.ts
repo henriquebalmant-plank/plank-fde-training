@@ -25,7 +25,7 @@ vi.mock("next/cache", async (original) => ({
   refresh,
 }));
 
-const SOURCE = "github:acme/desk";
+const SOURCE = "github";
 
 beforeEach(async () => {
   await query("delete from tickets");
