@@ -1,3 +1,5 @@
+import { TABLES } from "../generated/tables";
+
 // The database schema, run in order every time the app connects. Each
 // statement must be safe to run again (`if not exists`). Never edit or remove
 // a statement once it has shipped: databases that already ran it won't run
@@ -266,4 +268,6 @@ export const SCHEMA: readonly string[] = [
     check ((lag_seconds is not null) = (kind in ('webhook', 'pull')))
   )`,
   `create index if not exists sync_log_kind_at_idx on sync_log (kind, at desc)`,
+  // The tables of the entities in content/entities/ (pnpm generate).
+  ...TABLES,
 ];

@@ -3,6 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, test } from "vitest";
 
+import { TABLES } from "@/generated/tables";
 import { query } from "@/lib/db";
 import { createRequest } from "@/lib/requests";
 
@@ -193,7 +194,11 @@ describe("database MCP server", () => {
 
     const [content] = contents;
     if (!("text" in content)) throw new Error("expected a text resource");
-    expect(JSON.parse(content.text)).toEqual([
+    // The entities' tables come from their descriptions, so none is named here.
+    const generated = TABLES.map(
+      (statement) => /not exists (\w+)/.exec(statement)?.[1],
+    );
+    const written = [
       "cache",
       "cache_reads",
       "chunks",
@@ -212,7 +217,8 @@ describe("database MCP server", () => {
       "syncs",
       "tickets",
       "traces",
-    ]);
+    ];
+    expect(JSON.parse(content.text)).toEqual([...written, ...generated].sort());
   });
 
   test("a read-only connection refuses writes, as mcp/database.ts sets up", async () => {
