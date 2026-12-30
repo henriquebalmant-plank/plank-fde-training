@@ -6,13 +6,11 @@ import { z } from "zod";
 
 import { query } from "@/lib/db";
 import {
-  Email,
-  Invoice,
-  JobPosting,
-  Letter,
   MAX_DOCUMENT_BYTES,
   schemas,
+  storedSchemas,
   type Document,
+  type DocumentType,
 } from "@/lib/document-model";
 import { classify, toRequest } from "@/lib/documents";
 import {
@@ -24,6 +22,7 @@ import {
 } from "@/lib/extract";
 import type { WorkRequest } from "@/lib/request-model";
 import { createRequest } from "@/lib/requests";
+import { applyRules } from "@/lib/rules";
 
 // Documents filed as requests. WorkBot keeps the record it read, not the
 // file. Documents are personal, so never log what one says.
@@ -39,10 +38,18 @@ const common = {
 };
 
 const StoredDocumentSchema = z.discriminatedUnion("type", [
-  z.object({ ...common, type: z.literal("invoice"), data: Invoice }),
-  z.object({ ...common, type: z.literal("email"), data: Email }),
-  z.object({ ...common, type: z.literal("letter"), data: Letter }),
-  z.object({ ...common, type: z.literal("job"), data: JobPosting }),
+  z.object({
+    ...common,
+    type: z.literal("invoice"),
+    data: storedSchemas.invoice,
+  }),
+  z.object({ ...common, type: z.literal("email"), data: storedSchemas.email }),
+  z.object({
+    ...common,
+    type: z.literal("letter"),
+    data: storedSchemas.letter,
+  }),
+  z.object({ ...common, type: z.literal("job"), data: storedSchemas.job }),
 ]);
 
 export type StoredDocument = Document & {
@@ -59,12 +66,30 @@ export type StoredDocument = Document & {
 const COLUMNS = `id::text as id, request_id as "requestId", type, name, data,
   confidence, review, created_at as "createdAt"`;
 
-/** Keeps what WorkBot read in a document with its request. */
+/** The fields to check: the model's doubts, then what a rule flags. */
+export function toReview(
+  type: DocumentType,
+  record: Record<string, unknown>,
+  review: string[],
+): string[] {
+  if (type !== "invoice") return review;
+  return [...new Set([...review, ...applyRules("invoice", record).flags])];
+}
+
+/**
+ * Keeps what WorkBot read in a document with its request. The invoice rules
+ * add to `review`, unless the document is `checked`: then the rules have run,
+ * and a person has approved what they flagged.
+ */
 export async function saveDocument(
   requestId: string,
   document: Document & Pick<StoredDocument, "name" | "confidence" | "review">,
+  { checked = false } = {},
 ): Promise<StoredDocument> {
-  const { type, name, data, confidence, review } = document;
+  const { type, name, data, confidence } = document;
+  const review = checked
+    ? document.review
+    : toReview(type, data, document.review);
   // The values themselves: both drivers serialize a value bound to a jsonb
   // column, so a JSON string would be encoded twice.
   const [row] = await query(
@@ -89,6 +114,14 @@ export async function listDocuments(
      where request_id = $1
      order by created_at desc, id desc`,
     [requestId],
+  );
+  return rows.map((row) => StoredDocumentSchema.parse(row));
+}
+
+/** Every document, oldest first. */
+export async function allDocuments(): Promise<StoredDocument[]> {
+  const rows = await query(
+    `select ${COLUMNS} from documents order by created_at, id`,
   );
   return rows.map((row) => StoredDocumentSchema.parse(row));
 }

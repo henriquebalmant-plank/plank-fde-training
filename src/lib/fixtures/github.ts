@@ -75,6 +75,10 @@ export function fakeGithub(repo = "acme/desk") {
     change(number: number, changes: Partial<FakeIssue>): void {
       Object.assign(find(number), { updated_at: tick(), ...changes });
     },
+    /** Deletes an issue, which leaves no trace in any list. */
+    remove(number: number): void {
+      issues.splice(issues.indexOf(find(number)), 1);
+    },
     /** A new connection to the server. Pass it where a `connect` goes. */
     async connect(): Promise<Mcp> {
       const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -141,13 +145,15 @@ export function fakeGithub(repo = "acme/desk") {
         since: z.string().optional(),
         perPage: z.number().max(100).optional(),
         after: z.string().optional(),
+        state: z.enum(["OPEN", "CLOSED"]).optional(),
         fields: z.array(z.string()).optional(),
       },
-      ({ orderBy, direction, since, perPage = 30, after, fields }) => {
+      ({ orderBy, direction, since, perPage = 30, after, state, fields }) => {
         const by = orderBy === "UPDATED_AT" ? "updated_at" : "created_at";
         const sign = direction === "ASC" ? 1 : -1;
         const found = issues
           // `since` compares updated_at, and includes that very time.
+          .filter((i) => !state || i.state === state)
           .filter(
             (i) => !since || Date.parse(i.updated_at) >= Date.parse(since),
           )

@@ -7,7 +7,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { Ticket } from "@/lib/tickets";
+import { customer } from "@/lib/customer";
+import type { StoredTicket } from "@/lib/tickets";
 
 import { CELL, Head, RowHead, TABLE } from "../report-table";
 import { formatChanged } from "./ticket-format";
@@ -17,7 +18,7 @@ export function TicketsTable({
   tickets,
   pulled,
 }: {
-  tickets: readonly Ticket[];
+  tickets: readonly StoredTicket[];
   /** Whether a pull has finished, so an empty copy means no issues. */
   pulled: boolean;
 }) {
@@ -49,8 +50,9 @@ export function TicketsTable({
   );
 }
 
-function TicketRow({ ticket }: { ticket: Ticket }) {
-  const { number, title, state, assignee, labels, link, updatedAt } = ticket;
+function TicketRow({ ticket }: { ticket: StoredTicket }) {
+  const { key, title, state, assignee, labels, link, updatedAt } = ticket;
+  const team = customer.teams.find(({ id }) => id === ticket.team);
   return (
     <TableRow className="hover:bg-transparent">
       <RowHead>
@@ -61,7 +63,7 @@ function TicketRow({ ticket }: { ticket: Ticket }) {
           {title}
         </a>
         <div className="text-[13px]/5 font-normal text-muted-foreground">
-          {[`#${number}`, ...labels].join(" · ")}
+          {[`#${key}`, ...(team ? [team.label] : []), ...labels].join(" · ")}
         </div>
       </RowHead>
       <TableCell className={CELL}>

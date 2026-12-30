@@ -34,6 +34,7 @@ Each environment has its own project or variables, its own keys and its own data
 | `ANTHROPIC_API_KEY`                        | Your key                                                         | A key of its own                             | A key of its own                   |
 | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Unset: `pnpm inngest` runs the workflows                         | From Inngest's Vercel integration            | From Inngest's Vercel integration  |
 | `GITHUB_TOKEN`, `GITHUB_REPO`              | Optional: a token for one repository, with Issues read and write | Unset                                        | Unset until `/admin` has a sign-in |
+| `GITHUB_WEBHOOK_SECRET`                    | Optional: the secret of the repository's webhook for issues      | Unset                                        | Unset until `/admin` has a sign-in |
 | `ALERT_DAILY_DOLLARS`                      | Optional, 5 by default                                           | Optional                                     | Optional                           |
 
 `.env.example` lists every variable and says what each one is for. Keys stay on the server: never put one in a `NEXT_PUBLIC_` variable.
@@ -42,7 +43,7 @@ Each environment has its own project or variables, its own keys and its own data
 - **Workflows:** Inngest Cloud runs the functions in `src/inngest/`. Its Vercel integration sets the two Inngest keys and syncs the functions on each deploy. When Vercel's Deployment Protection blocks that sync, register them by hand: `curl -X PUT https://<production domain>/api/inngest`.
 - **Knowledge base:** run `pnpm knowledge:index` with that environment's `DATABASE_URL` after editing `content/knowledge/`.
 
-- **Tickets:** with `GITHUB_TOKEN` and `GITHUB_REPO` set, WorkBot copies that repository's issues every 15 minutes to `/admin/tickets`, and `pnpm chat` can find, file and comment on them. [Integrations](docs/integrations.md) says how, and compares the 3 routes to a customer's system.
+- **Tickets:** with `GITHUB_TOKEN` and `GITHUB_REPO` set, WorkBot copies that repository's issues every 15 minutes to `/admin/tickets`, and `pnpm chat` can find, file and comment on them. With `GITHUB_WEBHOOK_SECRET` too, and a webhook on the repository for Issues events, a change arrives in seconds. [The data layer](docs/data-layer.md) says how the copy stays fresh and clean. [Integrations](docs/integrations.md) says how, and compares the 3 routes to a customer's system.
 
 To release:
 

@@ -188,6 +188,27 @@ describe("POST /api/chat streams", () => {
     ]);
   });
 
+  test("read_url answers from the visitor's stale page, and replaces it after the response", async () => {
+    request.visitor = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
+    await query(
+      `insert into cache (tenant, key, value, fetched_at)
+       values ($1, 'read_url:https://example.com/', $2, now() - interval '2 hours')`,
+      [request.visitor, { value: "Kept text" }],
+    );
+    reply(calls("read_url", { url: "https://example.com/" }), says("Read"));
+    const parts = await chunks(
+      await post({ id: "c1", messages: [user("Read example.com")] }),
+    );
+    expect(parts).toContainEqual(
+      expect.objectContaining({
+        type: "tool-output-available",
+        output: expect.stringMatching(/^As of [^]*Kept text/),
+      }),
+    );
+    // The replacement, then the visitor's memories. Neither runs here.
+    expect(request.after).toHaveLength(2);
+  });
+
   test("a tool call, its result, then the answer", async () => {
     const model = reply(
       calls("calculator", { expression: "6 * 7" }),

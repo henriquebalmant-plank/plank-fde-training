@@ -189,4 +189,81 @@ export const SCHEMA: readonly string[] = [
     claimed_at timestamptz not null default now(),
     primary key (kind, key)
   )`,
+  // Tickets of every source in one shape (src/lib/unified.ts). id is
+  // "source#key", such as "github#164". team is one of the customer's, raw the
+  // source's own record, and applied what the rules changed.
+  `alter table tickets
+    add column if not exists key text,
+    add column if not exists team text,
+    add column if not exists raw jsonb,
+    add column if not exists applied jsonb not null default '[]'`,
+  // Once: the rows keyed "owner/repo#number" under "github:owner/repo" move to
+  // the source "github", and number, which key replaces, goes. An id no longer
+  // names the repository, so only the one pulled last stays.
+  `do $$
+  begin
+    if exists (
+      select from information_schema.columns
+      where table_schema = current_schema()
+        and table_name = 'tickets' and column_name = 'number'
+    ) then
+      delete from tickets where source <> (
+        select source from syncs where source like 'github:%'
+        order by pulled_at desc limit 1
+      );
+      delete from tickets as old using tickets as other
+      where old.number = other.number
+        and (old.updated_at, old.id) < (other.updated_at, other.id);
+      update tickets
+      set id = 'github#' || number, source = 'github', key = number::text;
+      delete from syncs as old using syncs as other
+      where old.source like 'github:%' and other.source like 'github:%'
+        and (old.pulled_at, old.source) < (other.pulled_at, other.source);
+      update syncs set source = 'github' where source like 'github:%';
+      alter table tickets alter column key set not null, drop column number;
+    end if;
+  end $$`,
+  // People and companies: those on tickets and those who sent documents. id is
+  // "source#key", and applied is what the rules changed.
+  `create table if not exists contacts (
+    id text primary key,
+    source text not null,
+    name text,
+    email text,
+    phone text,
+    company text,
+    raw jsonb,
+    applied jsonb not null default '[]',
+    created_at timestamptz not null default now()
+  )`,
+  // What outside sources answered, and when (src/lib/cache.ts). value holds the
+  // answer under "value".
+  `create table if not exists cache (
+    tenant text not null,
+    key text not null,
+    value jsonb not null,
+    fetched_at timestamptz not null,
+    primary key (tenant, key)
+  )`,
+  // One row per read of the cache: hit, stale or miss, and how old the value
+  // was, 0 for a miss.
+  `create table if not exists cache_reads (
+    id bigint generated always as identity primary key,
+    at timestamptz not null default now(),
+    tenant text not null,
+    outcome text not null,
+    age_seconds int not null
+  )`,
+  // How fresh the copy of the tickets is (src/lib/sync-log.ts). A change that
+  // reached the copy by webhook or pull has its lag in seconds. A row that
+  // reconciliation found missed or gone has none.
+  `create table if not exists sync_log (
+    id bigint generated always as identity primary key,
+    at timestamptz not null default now(),
+    kind text not null check (kind in ('webhook', 'pull', 'missed', 'gone')),
+    ticket_id text not null,
+    lag_seconds int,
+    check ((lag_seconds is not null) = (kind in ('webhook', 'pull')))
+  )`,
+  `create index if not exists sync_log_kind_at_idx on sync_log (kind, at desc)`,
 ];

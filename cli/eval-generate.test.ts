@@ -36,6 +36,8 @@ const replying = (...values: unknown[]) =>
 
 const invoice = {
   vendor: "Tarn & Loft Ltd",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "TL-1",
   date: "2026-11-02",
   dueDate: null,

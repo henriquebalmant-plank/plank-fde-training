@@ -10,8 +10,9 @@ import {
   listTickets,
   once,
   pullTickets,
-  type Ticket,
+  receiveTicket,
 } from "./tickets";
+import { fromIssue, upsertTicket, type Ticket } from "./unified";
 
 /** The pages of the fake's issues. */
 function pages(github: ReturnType<typeof fakeGithub>, since?: string) {
@@ -39,26 +40,29 @@ describe("issuePages", () => {
 
     expect(first).toEqual([
       {
-        id: "acme/desk#1",
-        source: "github:acme/desk",
-        number: 1,
+        id: "github#1",
+        source: "github",
+        key: "1",
         title: "Light out in bay 4",
         body: "It flickers.",
         state: "open",
         assignee: "sam",
+        team: null,
         labels: ["facilities"],
         link: "https://github.com/acme/desk/issues/1",
         updatedAt: "2026-12-01T09:01:00Z",
+        raw: expect.objectContaining({ number: 1, labels: ["facilities"] }),
+        applied: [],
       },
       expect.objectContaining({
-        number: 2,
+        key: "2",
         state: "closed",
         body: "",
         assignee: null,
         labels: [],
       }),
     ]);
-    expect(second.map((ticket) => ticket.number)).toEqual([3]);
+    expect(second.map((ticket) => ticket.key)).toEqual(["3"]);
     expect(rest).toEqual([]);
     const [one, two] = github.callsTo("list_issues");
     expect(one).toEqual({
@@ -79,9 +83,9 @@ describe("issuePages", () => {
 
     const found = (await pages(github, since)).flat();
 
-    expect(found.map((t) => [t.number, t.state])).toEqual([
-      [3, "open"],
-      [1, "closed"],
+    expect(found.map((t) => [t.key, t.state])).toEqual([
+      ["3", "open"],
+      ["1", "closed"],
     ]);
     expect(github.callsTo("list_issues")[0]).toMatchObject({ since });
   });
@@ -100,9 +104,23 @@ describe("issuePages", () => {
 });
 
 describe("pullTickets", () => {
-  const SOURCE = "github:acme/desk";
-  const pull = (github: ReturnType<typeof fakeGithub>) =>
-    withMcp(github.connect, (mcp) => pullTickets(query, mcp, github.repo));
+  const SOURCE = "github";
+  const pullWith = (
+    github: ReturnType<typeof fakeGithub>,
+    options?: { full?: boolean },
+  ) =>
+    withMcp(github.connect, (mcp) =>
+      pullTickets(query, mcp, github.repo, options),
+    );
+  const pull = async (github: ReturnType<typeof fakeGithub>) =>
+    (await pullWith(github)).count;
+  const reconcile = (github: ReturnType<typeof fakeGithub>) =>
+    pullWith(github, { full: true });
+
+  const logged = () =>
+    query<{ kind: string; id: string; lag: number | null }>(
+      `select kind, ticket_id as id, lag_seconds as lag from sync_log order by id`,
+    );
 
   /** Three issues, pulled once. */
   async function pulledOnce() {
@@ -117,6 +135,7 @@ describe("pullTickets", () => {
   beforeEach(async () => {
     await query("delete from tickets");
     await query("delete from syncs");
+    await query("delete from sync_log");
   });
 
   test("the first pull gets all 3 issues over 2 pages, without since", async () => {
@@ -124,21 +143,24 @@ describe("pullTickets", () => {
 
     expect(count).toBe(3);
     const calls = github.callsTo("list_issues");
-    expect(calls).toHaveLength(2);
+    // One per page of open issues, and one that finds no closed ones.
+    expect(calls.map(({ state }) => state)).toEqual(["OPEN", "OPEN", "CLOSED"]);
     for (const call of calls) expect(call).not.toHaveProperty("since");
     const tickets = await listTickets(query);
-    expect(tickets.map((ticket) => ticket.number)).toEqual([3, 2, 1]);
+    expect(tickets.map((ticket) => ticket.key)).toEqual(["3", "2", "1"]);
     expect(tickets[2]).toEqual({
-      id: "acme/desk#1",
+      id: "github#1",
       source: SOURCE,
-      number: 1,
+      key: "1",
       title: "One",
       body: "",
       state: "open",
       assignee: "sam",
+      team: null,
       labels: ["it"],
       link: "https://github.com/acme/desk/issues/1",
       updatedAt: "2026-12-01T09:01:00.000Z",
+      applied: [],
     });
     expect((await lastSync(query, SOURCE))?.count).toBe(3);
   });
@@ -155,10 +177,10 @@ describe("pullTickets", () => {
     const [{ since }] = github.callsTo("list_issues");
     expect(Date.parse(String(since))).toBe(Date.parse(newest));
     const tickets = await listTickets(query);
-    expect(tickets.map((t) => [t.number, t.state, t.assignee])).toEqual([
-      [1, "closed", null],
-      [3, "open", null],
-      [2, "open", null],
+    expect(tickets.map((t) => [t.key, t.state, t.assignee])).toEqual([
+      ["1", "closed", null],
+      ["3", "open", null],
+      ["2", "open", null],
     ]);
   });
 
@@ -177,11 +199,9 @@ describe("pullTickets", () => {
   test("an older answer that arrives late doesn't undo a newer one", async () => {
     const { github } = await pulledOnce();
     await query(
-      "update tickets set state = 'closed', updated_at = now() where number = 3",
+      "update tickets set state = 'closed', updated_at = now() where key = '3'",
     );
-    await query(
-      "update tickets set updated_at = '2026-11-01' where number < 3",
-    );
+    await query("update tickets set updated_at = '2026-11-01' where key < '3'");
     // As if this pull had read the newest time before the other one stored it.
     const late: typeof query = async (text, params) =>
       text.includes("max(updated_at)")
@@ -191,21 +211,174 @@ describe("pullTickets", () => {
     await withMcp(github.connect, (mcp) => pullTickets(late, mcp, github.repo));
 
     const [three] = await listTickets(query);
-    expect([three.number, three.state]).toEqual([3, "closed"]);
+    expect([three.key, three.state]).toEqual(["3", "closed"]);
   });
 
-  test("keeps each source's tickets and pulls apart", async () => {
+  test("WorkBot's own tickets don't move the pull's starting time", async () => {
     await pulledOnce();
-    const other = fakeGithub("acme/shop");
-    other.add({ title: "Sign fell down" });
+    await query(
+      "update tickets set id = 'workbot#1', source = 'workbot', updated_at = now() where key = '3'",
+    );
+    const github = fakeGithub();
+    github.add({ title: "Four" });
 
-    await pull(other);
+    await pull(github);
 
-    expect(other.callsTo("list_issues")[0]).not.toHaveProperty("since");
+    const [{ since }] = github.callsTo("list_issues");
+    expect(since).toBe("2026-12-01T09:02:00.000Z");
+    expect(await listTickets(query, "workbot")).toHaveLength(1);
+  });
+
+  test("a webhook that comes before the first pull doesn't cut it short", async () => {
+    const github = fakeGithub();
+    github.add({ title: "Old" });
+    const issue = github.add({ title: "New" });
+    await receiveTicket(query, fromIssue(github.repo, issue));
+
+    expect(await pull(github)).toBe(2);
+
+    expect(await listTickets(query)).toHaveLength(2);
+  });
+
+  test("logs a pull's lag only for a change, and none for the first pull", async () => {
+    const { github } = await pulledOnce();
+    expect(await logged()).toEqual([]);
+
+    // The newest ticket comes again, unchanged.
+    expect(await pull(github)).toBe(1);
+    expect(await logged()).toEqual([]);
+
+    github.setClock(new Date(Date.now() - 135_000).toISOString());
+    github.change(1, { state: "CLOSED" }); // 75 seconds ago
+    await pull(github);
+    const [row, ...rest] = await logged();
+    expect(row).toMatchObject({ kind: "pull", id: "github#1" });
+    expect(row.lag).toBeGreaterThanOrEqual(75);
+    expect(row.lag).toBeLessThan(85);
+    expect(rest).toEqual([]);
+  });
+
+  test("a full pull mends a change the pulls can't see, and drops what is gone", async () => {
+    const { github } = await pulledOnce();
+    // Its webhook got lost, and then a later change moved the starting time.
+    github.change(1, { state: "CLOSED" });
+    const later = github.add({ title: "Four" });
+    await receiveTicket(query, fromIssue(github.repo, later));
+    github.remove(2);
+    await pull(github);
+    const before = await listTickets(query);
+    expect(before.find(({ key }) => key === "1")?.state).toBe("open");
+    await query("delete from sync_log");
+
+    expect(await reconcile(github)).toEqual({ count: 3, missed: 1, gone: 1 });
+
+    const after = await listTickets(query);
+    expect(after.map(({ key, state }) => [key, state])).toEqual([
+      ["4", "open"],
+      ["1", "closed"],
+      ["3", "open"],
+    ]);
+    expect(await logged()).toEqual([
+      { kind: "missed", id: "github#1", lag: null },
+      { kind: "gone", id: "github#2", lag: null },
+    ]);
+    // Nothing is left to find.
+    expect(await reconcile(github)).toEqual({ count: 3, missed: 0, gone: 0 });
+  });
+
+  test("a full pull stores every row again, also the unchanged ones", async () => {
+    const { github } = await pulledOnce();
+    // Rows of Day 27 have neither the issue's record nor what the rules set.
+    await query("update tickets set raw = null, team = 'finance'");
+
+    expect(await reconcile(github)).toEqual({ count: 3, missed: 0, gone: 0 });
+
+    const rows = await query(
+      "select raw ->> 'title' as title, team from tickets order by key",
+    );
+    expect(rows).toEqual([
+      { title: "One", team: null },
+      { title: "Two", team: null },
+      { title: "Three", team: null },
+    ]);
+  });
+
+  test("a full pull counts an issue the copy never had as missed", async () => {
+    const { github } = await pulledOnce();
+    await query("delete from tickets where key = '1'");
+
+    expect(await reconcile(github)).toEqual({ count: 3, missed: 1, gone: 0 });
+  });
+
+  test("a full pull that stops halfway drops nothing", async () => {
+    const { github } = await pulledOnce();
+    github.remove(1);
+
+    await expect(
+      withMcp(github.connect, (mcp) => {
+        const call: typeof mcp.call = async (name, args) => {
+          if (args?.state === "CLOSED") throw new Error("502 Bad Gateway");
+          return mcp.call(name, args);
+        };
+        return pullTickets(query, { call }, github.repo, { full: true });
+      }),
+    ).rejects.toThrow("502");
+
+    expect(await listTickets(query)).toHaveLength(3);
+    expect(await logged()).toEqual([]);
+  });
+
+  test("a full pull keeps a row that is newer than its start", async () => {
+    const { github } = await pulledOnce();
+    // A webhook brings an issue that was made after the lists were read.
+    await receiveTicket(
+      query,
+      fromIssue(github.repo, {
+        number: 9,
+        title: "Just made",
+        state: "open",
+        updated_at: new Date(Date.now() + 60_000).toISOString(),
+      }),
+    );
+
+    expect((await reconcile(github)).gone).toBe(0);
+
     expect(await listTickets(query)).toHaveLength(4);
-    expect(await listTickets(query, "github:acme/shop")).toHaveLength(1);
-    expect((await lastSync(query, SOURCE))?.count).toBe(3);
-    expect(await lastSync(query, "github:acme/none")).toBeUndefined();
+  });
+
+  test("a full pull keeps an issue that is reopened between its two lists", async () => {
+    const { github } = await pulledOnce();
+    github.change(1, { state: "CLOSED" });
+    await pull(github);
+
+    const { gone } = await withMcp(github.connect, (mcp) => {
+      const call: typeof mcp.call = async (name, args) => {
+        if (args?.state === "CLOSED") {
+          github.setClock(new Date().toISOString());
+          if (github.issues[0].state === "CLOSED") {
+            github.change(1, { state: "OPEN" });
+          }
+        }
+        return mcp.call(name, args);
+      };
+      return pullTickets(query, { call }, github.repo, { full: true });
+    });
+
+    expect(gone).toBe(0);
+    const tickets = await listTickets(query);
+    expect(tickets.find(({ key }) => key === "1")?.state).toBe("open");
+  });
+
+  test("a full pull leaves WorkBot's own tickets alone", async () => {
+    const { github } = await pulledOnce();
+    await query(
+      "update tickets set id = 'workbot#1', source = 'workbot' where key = '1'",
+    );
+    github.remove(1);
+
+    expect((await reconcile(github)).gone).toBe(0);
+
+    expect(await listTickets(query, "workbot")).toHaveLength(1);
   });
 });
 
@@ -218,62 +391,65 @@ describe("findTickets", () => {
     await store(4, "Bay 4 light is out", "Since Monday.");
   });
 
-  const SOURCE = "github:acme/desk";
-
   async function store(
     number: number,
     title: string,
     body: string,
     state = "open",
-    repo = "acme/desk",
   ) {
-    await query(
-      `insert into tickets (id, source, number, title, body, state, labels, link, updated_at)
-       values ($1, $8, $2, $3, $4, $5, '["facilities"]', $6, $7)`,
-      [
-        `${repo}#${number}`,
+    await upsertTicket(
+      query,
+      fromIssue("acme/desk", {
         number,
         title,
         body,
         state,
-        `https://github.com/${repo}/issues/${number}`,
-        `2026-12-01T09:0${number}:00Z`,
-        `github:${repo}`,
-      ],
+        labels: ["facilities"],
+        updated_at: `2026-12-01T09:0${number}:00Z`,
+      }),
     );
   }
 
   const numbers = async (words: string) =>
-    (await findTickets(query, SOURCE, words)).map((ticket) => ticket.number);
+    (await findTickets(query, words)).map((ticket) => Number(ticket.key));
 
   test("looks in titles and bodies: most words first, then open ones", async () => {
     expect(await numbers("LIGHT, bay")).toEqual([4, 1, 2]);
   });
 
   test("gives the ticket in its one shape", async () => {
-    expect(await findTickets(query, SOURCE, "jam")).toEqual([
+    expect(await findTickets(query, "jam")).toEqual([
       {
-        id: "acme/desk#2",
-        source: "github:acme/desk",
-        number: 2,
+        id: "github#2",
+        source: "github",
+        key: "2",
         title: "Printer jam",
         body: "Near the light switch.",
         state: "open",
         assignee: null,
+        team: "operations",
         labels: ["facilities"],
         link: "https://github.com/acme/desk/issues/2",
         updatedAt: "2026-12-01T09:02:00.000Z",
+        applied: [
+          {
+            rule: "ticket-operations",
+            field: "team",
+            from: null,
+            to: "operations",
+          },
+        ],
       },
     ]);
   });
 
-  test("searches only the source it is given", async () => {
-    await store(1, "Light out in the shop", "Bay 4.", "open", "acme/shop");
-
-    expect(await numbers("light bay 4")).toEqual([4, 1, 2]);
-    const shop = await findTickets(query, "github:acme/shop", "light");
-    expect(shop.map((ticket) => ticket.id)).toEqual(["acme/shop#1"]);
-    expect(await findTickets(query, "github:acme/none", "light")).toEqual([]);
+  test("finds WorkBot's own requests beside the issues", async () => {
+    await query(
+      "update tickets set id = 'workbot#2', source = 'workbot' where key = '2'",
+    );
+    const found = await findTickets(query, "light");
+    expect(found.map((ticket) => ticket.id)).toContain("workbot#2");
+    expect(found.map((ticket) => ticket.id)).toContain("github#4");
   });
 
   test("takes %, _ and \\ as plain characters", async () => {

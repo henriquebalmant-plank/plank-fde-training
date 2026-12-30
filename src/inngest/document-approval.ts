@@ -7,11 +7,12 @@ import { documentReceived, documentReviewed } from "@/inngest/events";
 import {
   DOCUMENT_LABELS,
   schemas,
+  storedSchemas,
   type Document,
   type DocumentType,
 } from "@/lib/document-model";
 import { classify, toRequest } from "@/lib/documents";
-import { saveDocument } from "@/lib/documents-store";
+import { saveDocument, toReview } from "@/lib/documents-store";
 import { extract } from "@/lib/extract";
 import { fileOf, getItem, updateItem } from "@/lib/inbox";
 import { modelFor } from "@/lib/models";
@@ -39,7 +40,7 @@ function correct(
   record: Record<string, unknown>,
   corrections: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  const parsed = schemas[type].safeParse({ ...record, ...corrections });
+  const parsed = storedSchemas[type].safeParse({ ...record, ...corrections });
   if (parsed.success) return parsed.data;
   // The fields only: the values are the document's.
   const fields = new Set(parsed.error.issues.map(({ path }) => path[0]));
@@ -83,13 +84,21 @@ export const documentApproval = inngest.createFunction(
       return { record, confidence, review };
     });
 
+    // A step, so that a run keeps its answer when the rules change while it
+    // waits for a person.
+    const review = await step.run("apply-rules", async () => {
+      const fields = toReview(kind, extracted.record, extracted.review);
+      await updateItem(id, { review: fields });
+      return fields;
+    });
+
     let { record } = extracted;
-    if (extracted.review.length > 0) {
+    if (review.length > 0) {
       await step.run("ask-for-review", async () => {
         await updateItem(id, { status: "awaiting_review" });
         await notify(
           "reviewers",
-          `${DOCUMENT_LABELS[kind]} to review. Check ${extracted.review.join(", ")}.`,
+          `${DOCUMENT_LABELS[kind]} to review. Check ${review.join(", ")}.`,
           INBOX,
         );
       });
@@ -125,19 +134,24 @@ export const documentApproval = inngest.createFunction(
       if (!item) {
         throw new NonRetriableError(`Document ${id} isn't in the inbox.`);
       }
-      // Nothing is left to check: the model was sure, or a person has looked.
+      // Nothing is left to check: the model was sure and no rule flagged
+      // it, or a person has looked.
       await updateItem(id, {
         status: "stored",
         record,
         review: [],
         requestId: request.id,
       });
-      await saveDocument(request.id, {
-        ...document,
-        name: item.name,
-        confidence: extracted.confidence,
-        review: [],
-      });
+      await saveDocument(
+        request.id,
+        {
+          ...document,
+          name: item.name,
+          confidence: extracted.confidence,
+          review: [],
+        },
+        { checked: true },
+      );
     });
 
     await step.run("notify", () =>

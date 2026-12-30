@@ -13,6 +13,8 @@ import { createRequest, listRequests } from "@/lib/requests";
 
 const invoice = {
   vendor: "Acme Supplies Co.",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-4471",
   date: "2026-12-01",
   dueDate: "2026-12-31",
@@ -146,6 +148,18 @@ describe("saveDocument and listDocuments", () => {
       review: [],
     });
 
+    expect(saved.review).toEqual([]);
+  });
+
+  test("flag an invoice over 5,000, unless it was checked", async () => {
+    const id = await storedRequestId();
+    const large = { ...document, data: { ...invoice, total: 7420 } };
+
+    expect((await saveDocument(id, large)).review).toEqual(["terms", "total"]);
+    const doubted = { ...large, review: ["total"] };
+    expect((await saveDocument(id, doubted)).review).toEqual(["total"]);
+    const approved = { ...large, review: [] };
+    const saved = await saveDocument(id, approved, { checked: true });
     expect(saved.review).toEqual([]);
   });
 

@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { query } from "../db";
 import type { Resolve } from "../web";
 import {
   BRAVE_SEARCH_URL,
@@ -136,6 +137,65 @@ describe("tools", () => {
     await expect(
       webSearchTool({ key: "k", fetch }).run({ query: "zzqx" }),
     ).rejects.toThrow('No results found for "zzqx". Try broadening the search');
+  });
+});
+
+describe("read_url with a cache", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const page = "https://example.com/";
+
+  test("says when the page was fetched, and fetches it once an hour", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-01T14:02:30Z"),
+    });
+    const { fetch, calls } = fakeFetch(
+      html("<p>Old</p>"),
+      html("<p>New</p>"),
+      html("<p>Theirs</p>"),
+    );
+    const tasks: (() => Promise<void>)[] = [];
+    const toolOf = (tenant: string) =>
+      readUrlTool({
+        fetch,
+        resolve: publicDns,
+        cache: { db: query, tenant, background: (task) => tasks.push(task) },
+      });
+    const readUrl = toolOf("web-a");
+    expect(readUrl.description).toMatch(/say that time in your answer/);
+
+    const old = `As of 14:02 UTC on 2026-12-01:\n${untrusted(page, "Old")}`;
+    expect(await readUrl.run({ url: page })).toBe(old);
+    vi.setSystemTime(new Date("2026-12-01T14:32:30Z"));
+    // Another spelling of the same address.
+    expect(await readUrl.run({ url: "https://example.com#top" })).toBe(
+      old.replace(page, "https://example.com#top"),
+    );
+    expect(calls).toHaveLength(1);
+
+    vi.setSystemTime(new Date("2026-12-02T09:00:00Z"));
+    expect(await readUrl.run({ url: page })).toBe(old);
+    for (const task of tasks) await task();
+    expect(await readUrl.run({ url: page })).toBe(
+      `As of 09:00 UTC on 2026-12-02:\n${untrusted(page, "New")}`,
+    );
+
+    expect(await toolOf("web-b").run({ url: page })).toContain("Theirs");
+  });
+
+  test("refuses a private address, and stores nothing", async () => {
+    const { fetch, calls } = fakeFetch();
+    const cache = { db: query, tenant: "web-private" };
+    const readUrl = readUrlTool({ fetch, cache });
+    await expect(
+      readUrl.run({ url: "http://169.254.169.254/" }),
+    ).rejects.toThrow("Refused");
+    expect(calls).toHaveLength(0);
+    expect(
+      await query("select * from cache where tenant = $1", [cache.tenant]),
+    ).toEqual([]);
   });
 });
 

@@ -4,7 +4,7 @@ import { io } from "next/cache";
 import { z } from "zod";
 
 import { query } from "@/lib/db";
-import { schemas, type DocumentType } from "@/lib/document-model";
+import { storedSchemas, type DocumentType } from "@/lib/document-model";
 import { MEDIA_TYPES, type MediaType, type Source } from "@/lib/extract";
 import { INBOX_STATUSES, type InboxItem } from "@/lib/inbox-model";
 
@@ -12,7 +12,7 @@ import { INBOX_STATUSES, type InboxItem } from "@/lib/inbox-model";
 // kept so that a workflow step can read it again from its id. Documents are
 // personal, so never log what one says.
 
-const KINDS = Object.keys(schemas) as [DocumentType, ...DocumentType[]];
+const KINDS = Object.keys(storedSchemas) as [DocumentType, ...DocumentType[]];
 
 const InboxItemSchema = z
   .object({
@@ -39,7 +39,7 @@ const InboxItemSchema = z
  */
 function inOrder(kind: InboxItem["kind"], record: InboxItem["record"]) {
   if (!kind || !record) return record;
-  const parsed = schemas[kind].safeParse(record);
+  const parsed = storedSchemas[kind].safeParse(record);
   return parsed.success ? parsed.data : record;
 }
 

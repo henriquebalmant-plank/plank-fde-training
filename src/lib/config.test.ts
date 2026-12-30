@@ -154,18 +154,28 @@ describe("config.alertDailyDollars", () => {
 
 describe("config.github", () => {
   test("is empty when nothing is set", async () => {
-    const config = await loadConfig({ GITHUB_TOKEN: "", GITHUB_REPO: "" });
-    expect(config.github).toEqual({ token: undefined, repo: undefined });
+    const config = await loadConfig({
+      GITHUB_TOKEN: "",
+      GITHUB_REPO: "",
+      GITHUB_WEBHOOK_SECRET: "",
+    });
+    expect(config.github).toEqual({
+      token: undefined,
+      repo: undefined,
+      webhookSecret: undefined,
+    });
   });
 
-  test("takes a token and a repository", async () => {
+  test("takes a token, a repository and a webhook secret", async () => {
     const config = await loadConfig({
       GITHUB_TOKEN: "github_pat_x",
       GITHUB_REPO: "acme/desk.v2",
+      GITHUB_WEBHOOK_SECRET: "a-secret",
     });
     expect(config.github).toEqual({
       token: "github_pat_x",
       repo: "acme/desk.v2",
+      webhookSecret: "a-secret",
     });
   });
 

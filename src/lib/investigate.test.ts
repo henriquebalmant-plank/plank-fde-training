@@ -225,6 +225,22 @@ test("tries again when the browser fails midway, and bills both attempts", async
   expect(result.log.at(-1)).toMatchObject({ steps: 2, dollars: dollars(4) });
 });
 
+test("reads a page that its tenant has in the cache", async () => {
+  await query(
+    `insert into cache (tenant, key, value, fetched_at)
+     values ('admin', 'read_url:https://example.com/', $1, now())`,
+    [{ value: "Kept text" }],
+  );
+  const { result } = await run(
+    [call("read_url", { url: "https://example.com/" }), write],
+    { cache: { tenant: "admin" } },
+  );
+  expect(result.log[0]).toMatchObject({
+    failed: false,
+    result: expect.stringMatching(/^As of [^]*Kept text/),
+  });
+});
+
 test("refuses a private address, and the agent goes on", async () => {
   const { result } = await run([
     call("read_url", { url: "http://169.254.169.254/latest/meta-data" }),

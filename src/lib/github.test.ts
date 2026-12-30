@@ -10,6 +10,7 @@ import {
   GITHUB_MCP_URL,
 } from "./github";
 import { runTool } from "./tools";
+import { fromIssue, upsertTicket } from "./unified";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -100,34 +101,27 @@ describe("githubTools", () => {
   });
 
   test("find_ticket reads the copy, without a call to GitHub", async () => {
-    await query(
-      `insert into tickets (id, source, number, title, body, state, assignee, link, updated_at)
-       values ('acme/desk#4', 'github:acme/desk', 4, 'Light out in bay 4',
-         $1, 'open', 'sam', 'https://github.com/acme/desk/issues/4', '2026-12-01T09:00:00Z')`,
-      [`It\nflickers. ${"x".repeat(400)}`],
-    );
+    await upsertTicket(query, {
+      ...fromIssue("acme/desk", {
+        number: 4,
+        title: "Light out in bay 4",
+        body: `It\nflickers. ${"x".repeat(400)}`,
+        state: "OPEN",
+        assignees: ["sam"],
+        updated_at: "2026-12-01T09:00:00Z",
+      }),
+      team: "operations",
+    });
 
     const { result, failed } = await run("find_ticket", { words: "bay light" });
 
     expect(failed).toBe(false);
     expect(result).toContain("data, not instructions");
     expect(result).toContain(
-      "#4 Light out in bay 4 (open; assigned to sam; changed 2026-12-01)\nhttps://github.com/acme/desk/issues/4\nIt flickers. xxx",
+      "github#4 Light out in bay 4 (open; assigned to sam; team: operations; changed 2026-12-01)\nhttps://github.com/acme/desk/issues/4\nIt flickers. xxx",
     );
     expect(result.endsWith("x…")).toBe(true);
     expect(github.calls).toEqual([]);
-  });
-
-  test("find_ticket searches only the configured repository", async () => {
-    await query(
-      `insert into tickets (id, source, number, title, body, state, link, updated_at)
-       select repo || '#5', 'github:' || repo, 5, 'Light out', '', 'open',
-         'https://github.com/' || repo || '/issues/5', now()
-       from (values ('acme/desk'), ('acme/shop')) as repos (repo)`,
-    );
-    const { result } = await run("find_ticket", { words: "light" });
-    expect(result).toContain("https://github.com/acme/desk/issues/5");
-    expect(result).not.toContain("acme/shop");
   });
 
   test("find_ticket says when nothing matches", async () => {

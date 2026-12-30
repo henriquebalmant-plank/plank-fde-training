@@ -147,3 +147,11 @@ Numbered in the order they were made, from Day 5. Cite one by its number. When a
 - **Why:** GitHub's server needed only a token, and the vendor maintains it. The copy answers when the token or GitHub fails. A model that sees 3 tools instead of 11 can't close or reassign a ticket. A key makes a repeated call safe. [The comparison](../../docs/integrations.md) says what was measured and what comes from documentation.
 - **Cost:** We own the sync and its gaps: a deleted issue stays in the copy, and nothing raises an alert when the token expires. Every write carries the name of the token's owner. The tool descriptions have no eval score, because the API had no credit. Composio and Nango were never run, so their columns are their own claims.
 - **To reverse:** Unsetting `GITHUB_TOKEN` turns it off. Cheap. Removing it means reverting the code, and dropping `tickets`, `syncs` and `filings`.
+
+## D19: One shape, three ways in, and rules as data
+
+- **Date:** 2026-12-30 (Day 28)
+- **Decided:** Tickets and contacts from every source go through a mapping into one shape, and keep the source's own record. A webhook brings a change in seconds, a pull every 15 minutes brings what it missed, and a nightly reconciliation compares everything. The cleaning rules are a table in `content/rules.json`, and each change they make is recorded on the row. A cached page always states when it was fetched.
+- **Why:** The webhook alone loses deliveries, and the pull alone can't see a deletion. A rule in a table can be read and changed without touching code, and the record says which rule set a value. [The data layer](../../docs/data-layer.md) has the flow and the limits.
+- **Cost:** The copy holds one repository. The rules match words, not meaning, so a ticket can go to the wrong team. The scheduled sync wakes the database every 15 minutes. Nothing deletes old rows in the logs or the cache.
+- **To reverse:** Pausing `sync` and `reconcile` in Inngest stops the copying. Cheap. Going back to the code of Day 27 needs the `number` column of `tickets` restored, because the migration dropped it.

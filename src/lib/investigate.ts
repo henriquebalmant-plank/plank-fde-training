@@ -15,6 +15,7 @@ import { customer } from "./customer";
 import { knowledgeTools, type KnowledgeOptions } from "./knowledge-tools";
 import { costOf, type Usage } from "./providers";
 import { tool, type Tool } from "./tool";
+import type { PageCache } from "./tools";
 import { browseSiteTool, type BrowserFactory } from "./tools/browse-site";
 import { readUrlTool, webSearchTool } from "./tools/web";
 
@@ -50,6 +51,8 @@ export type InvestigateOptions = {
    * a URL. Give it only what a customer may read.
    */
   knowledge: KnowledgeOptions & Required<Pick<KnowledgeOptions, "sections">>;
+  /** Whose pages read_url keeps. Without it, read_url fetches every time. */
+  cache?: PageCache;
   /** For browse_site; Chrome, on public addresses only, by default. */
   browser?: BrowserFactory;
   /** web_search is offered only when this is set. */
@@ -83,7 +86,7 @@ export async function investigate(
   model: AgentOptions["model"],
   options: InvestigateOptions,
 ): Promise<Investigation> {
-  const { knowledge, browser, braveKey, fetch, on } = options;
+  const { knowledge, cache, browser, braveKey, fetch, on } = options;
   const limits = { ...LIMITS, ...options.limits };
   const findings: Finding[] = [];
   const log: Entry[] = [];
@@ -105,7 +108,7 @@ export async function investigate(
     tools: [
       ...knowledgeTools(knowledge),
       // read_url uses its own guarded connection, never options.fetch.
-      readUrlTool(),
+      readUrlTool({ cache: cache && { ...cache, db: knowledge.db } }),
       browseSiteTool({ model, browser, on: { spend } }),
       ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
       saveFindingTool(findings),

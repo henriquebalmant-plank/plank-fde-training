@@ -16,6 +16,8 @@ vi.mock("@/lib/models", () => ({ modelFor: vi.fn() }));
 
 const invoice = {
   vendor: "Acme Supplies Co.",
+  vendorEmail: null,
+  vendorPhone: null,
   number: "INV-4471",
   date: "2026-12-01",
   dueDate: "2026-12-31",
@@ -34,12 +36,12 @@ const scores = (low: Record<string, number> = {}): Record<string, number> => ({
 });
 
 /** The two model steps, answered without a model. */
-const read = (review: string[]) => [
+const read = (review: string[], record = invoice) => [
   { id: "classify", handler: () => "invoice" },
   {
     id: "extract",
     handler: () => ({
-      record: invoice,
+      record,
       confidence: scores(Object.fromEntries(review.map((f) => [f, 0.4]))),
       review,
     }),
@@ -52,11 +54,11 @@ type Answer = {
 } | null;
 
 /** A run for this inbox row, with the model steps answered. */
-const engine = (id: string, review: string[]) =>
+const engine = (id: string, review: string[], record = invoice) =>
   new InngestTestEngine({
     function: documentApproval,
     events: [{ name: "document/received", data: { id } }],
-    steps: read(review),
+    steps: read(review, record),
   });
 
 /**
@@ -64,8 +66,13 @@ const engine = (id: string, review: string[]) =>
  * step tool itself is replaced: the engine validates the result of a mocked
  * waitForEvent before it has one.
  */
-const answered = (id: string, review: string[], answer: Answer) =>
-  engine(id, review).execute({
+const answered = (
+  id: string,
+  review: string[],
+  answer: Answer,
+  record = invoice,
+) =>
+  engine(id, review, record).execute({
     transformCtx: (raw) => {
       const ctx = mockCtx(raw);
       const review = async () =>
@@ -170,6 +177,29 @@ describe("document-approval", () => {
     });
     expect(await listDocuments(request.id)).toMatchObject([
       { data: corrected, review: [] },
+    ]);
+  });
+
+  test("holds an invoice over 5,000 for a person, and flags it once", async () => {
+    // The model was sure of every field.
+    const large = { ...invoice, total: 7420 };
+    const paused = await engine(id, [], large).executeStep("review");
+    expect(paused.ctx.step.waitForEvent).toHaveBeenCalled();
+    expect(await listRequests()).toEqual([]);
+    expect(await getItem(id)).toMatchObject({
+      status: "awaiting_review",
+      review: ["total"],
+    });
+    expect(await listNotifications()).toMatchObject([
+      { recipient: "reviewers", message: "Invoice to review. Check total." },
+    ]);
+
+    const { error } = await answered(id, [], { decision: "approved" }, large);
+    expect(error).toBeUndefined();
+    const [request] = await listRequests();
+    expect(await getItem(id)).toMatchObject({ status: "stored", review: [] });
+    expect(await listDocuments(request.id)).toMatchObject([
+      { data: large, review: [] },
     ]);
   });
 

@@ -194,7 +194,10 @@ describe("database MCP server", () => {
     const [content] = contents;
     if (!("text" in content)) throw new Error("expected a text resource");
     expect(JSON.parse(content.text)).toEqual([
+      "cache",
+      "cache_reads",
       "chunks",
+      "contacts",
       "documents",
       "filings",
       "inbox",
@@ -205,6 +208,7 @@ describe("database MCP server", () => {
       "recordings",
       "reports",
       "requests",
+      "sync_log",
       "syncs",
       "tickets",
       "traces",

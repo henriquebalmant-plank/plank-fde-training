@@ -92,8 +92,13 @@ export async function POST(request: Request) {
     );
   }
 
+  const tenant = visitor ?? "anonymous";
   const tools = chatTools(
-    customerTools({ db: query, embedder: voyage(config.voyageApiKey) }),
+    customerTools({
+      db: query,
+      embedder: voyage(config.voyageApiKey),
+      cache: { tenant, background: after },
+    }),
   );
   const validated = await safeValidateUIMessages({
     messages: dropUnfinished(envelope.data.messages, tools),
@@ -103,8 +108,7 @@ export async function POST(request: Request) {
   const refused = refuse(validated.data);
   if (refused) return badRequest(refused);
 
-  // Without the cookie there is nobody to remember: read and keep nothing.
-  const tenant = visitor ?? "anonymous";
+  // Without the cookie there is nobody to remember: read and keep no memories.
   const [prompt, memories, { messages, summary }] = await Promise.all([
     readPrompt(tenant),
     visitor ? readMemories(visitor) : [],
