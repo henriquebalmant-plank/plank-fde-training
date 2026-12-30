@@ -18,9 +18,10 @@ Keep commits small and messages honest. They are what the check reads.
 
 ## Structure
 
-Yours to decide. From Week 6 the course moves WorkBot into a config-first
-monorepo, so a layout with room for several apps and shared packages saves a
-move later.
+Yours to decide. WorkBot is one app plus a public site in `site/`.
+Customers, rules and entities are configuration in `content/`:
+[Config-first design](docs/config.md) shows how to add one of each, and when
+the repository would split into apps and packages.
 
 ## Deploy
 
@@ -28,14 +29,15 @@ Vercel hosts the app and builds it on every push. `main` is production, and ever
 
 Each environment has its own project or variables, its own keys and its own database, so work on one can't change another.
 
-| Variable                                   | Development (`.env.local`)                                       | Staging (Vercel Preview)                     | Production (Vercel Production)     |
-| ------------------------------------------ | ---------------------------------------------------------------- | -------------------------------------------- | ---------------------------------- |
-| `DATABASE_URL`                             | Your own Postgres, or unset for the embedded database            | A database of its own, such as a Neon branch | The production database            |
-| `ANTHROPIC_API_KEY`                        | Your key                                                         | A key of its own                             | A key of its own                   |
-| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Unset: `pnpm inngest` runs the workflows                         | From Inngest's Vercel integration            | From Inngest's Vercel integration  |
-| `GITHUB_TOKEN`, `GITHUB_REPO`              | Optional: a token for one repository, with Issues read and write | Unset                                        | Unset until `/admin` has a sign-in |
-| `GITHUB_WEBHOOK_SECRET`                    | Optional: the secret of the repository's webhook for issues      | Unset                                        | Unset until `/admin` has a sign-in |
-| `ALERT_DAILY_DOLLARS`                      | Optional, 5 by default                                           | Optional                                     | Optional                           |
+| Variable                                   | Development (`.env.local`)                                               | Staging (Vercel Preview)                     | Production (Vercel Production)     |
+| ------------------------------------------ | ------------------------------------------------------------------------ | -------------------------------------------- | ---------------------------------- |
+| `DATABASE_URL`                             | Your own Postgres, or unset for the embedded database                    | A database of its own, such as a Neon branch | The production database            |
+| `ANTHROPIC_API_KEY`                        | Your key                                                                 | A key of its own                             | A key of its own                   |
+| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Unset: `pnpm inngest` runs the workflows                                 | From Inngest's Vercel integration            | From Inngest's Vercel integration  |
+| `GITHUB_TOKEN`, `GITHUB_REPO`              | Optional: a token for one repository, with Issues read and write         | Unset                                        | Unset until `/admin` has a sign-in |
+| `GITHUB_WEBHOOK_SECRET`                    | Optional: the secret of the repository's webhook for issues              | Unset                                        | Unset until `/admin` has a sign-in |
+| `CUSTOMER`                                 | Optional: a file in `content/customers/`, `fieldstone-supply` by default | Optional; fixed at build time                | Optional; fixed at build time      |
+| `ALERT_DAILY_DOLLARS`                      | Optional, 5 by default                                                   | Optional                                     | Optional                           |
 
 `.env.example` lists every variable and says what each one is for. Keys stay on the server: never put one in a `NEXT_PUBLIC_` variable.
 

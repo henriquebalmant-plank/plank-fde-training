@@ -157,6 +157,13 @@ A copy of the Linear backlog (team **WB**) for Days 3 to 12 of the course, plus 
 | WB-154 | Sync tickets by pull, webhook and nightly reconciliation     | L    | 28  | Done    |
 | WB-155 | Cache web pages with a stated age                            | M    | 28  | Done    |
 | WB-156 | Write up the data layer and record the decision              | S    | 28  | Done    |
+| WB-157 | Add the packages for the rule language and the task graph    | XS   | 29  | Done    |
+| WB-158 | Serve a second customer from configuration                   | L    | 29  | Done    |
+| WB-159 | Write the rules in a small language                          | M    | 29  | Done    |
+| WB-160 | Generate entities from descriptions                          | L    | 29  | Done    |
+| WB-161 | Let the model propose a rule and a person approve it         | M    | 29  | Done    |
+| WB-162 | Run the check as a cached task graph                         | S    | 29  | Done    |
+| WB-163 | Write up config-first design and record the decision         | S    | 29  | Done    |
 | WB-21  | Require sign-in for the admin console                        | M    | -   | Backlog |
 | WB-32  | Confirm read_url calls the user didn't ask for               | S    | 30  | Backlog |
 
@@ -988,7 +995,7 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 
 ### WB-145: Move the customer into configuration
 
-- `content/customer.json` holds the name, teams, filing rules and readable sections. A wrong file fails when it loads.
+- `content/customer.json` (since WB-158, a file in `content/customers/`) holds the name, teams, filing rules and readable sections. A wrong file fails when it loads.
 - No source file names the customer outside tests and fixtures, and the prompts didn't change.
 
 ### WB-146: Test one research agent against several
@@ -1043,6 +1050,38 @@ Raised in the production check for WB-85: after WB-84, every request page on pro
 ### WB-156: Write up the data layer and record the decision
 
 - `docs/data-layer.md` names the run behind each number, and says what isn't built. D19 has the decision.
+
+### WB-157: Add the packages for the rule language and the task graph
+
+- `ohm-js` and `turbo` are installed in a pull request of their own, and `pnpm check` passes.
+
+### WB-158: Serve a second customer from configuration
+
+- `CUSTOMER=harbor-dental pnpm build && pnpm start` serves Harbor Dental's assistant with no code change.
+- A bad route or task stops the app at startup and names the field.
+
+### WB-159: Write the rules in a small language
+
+- The Day 28 table, printed and parsed, is the same table.
+- A typo stops the app at startup with its file, line and column.
+
+### WB-160: Generate entities from descriptions
+
+- A second entity exists from its description alone, and its generated test passes.
+- A hand edit to a generated file fails `pnpm check`.
+
+### WB-161: Let the model propose a rule and a person approve it
+
+- A rule written by a model is in the customer's file, approved by a person who saw what it changes.
+- Not run: `pnpm rule` and its live test against the API, which had no credit.
+
+### WB-162: Run the check as a cached task graph
+
+- `pnpm check` with nothing changed finishes well under a second.
+
+### WB-163: Write up config-first design and record the decision
+
+- From `docs/config.md` alone, a reader can add a customer, a rule and an entity. D20 has the decision.
 
 ### WB-21: Require sign-in for the admin console
 
