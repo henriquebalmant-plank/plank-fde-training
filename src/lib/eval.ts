@@ -4,7 +4,13 @@
 // code scores those.
 // This file imports neither `server-only` nor `@/lib/config` and uses relative
 // imports, because `pnpm eval` (cli/eval.ts) loads it as plain Node.
-import { generateText, isStepCount, Output, type LanguageModel } from "ai";
+import {
+  generateText,
+  isStepCount,
+  Output,
+  type LanguageModel,
+  type ToolSet,
+} from "ai";
 import { z } from "zod";
 
 import { chatTools } from "./ai-tools";
@@ -93,6 +99,31 @@ const MAX_JUDGE_TOKENS = 1024;
 /** What WorkBot said, and the names of the tools it called, in order. */
 export type Reply = { text: string; tools: string[] };
 
+/** Has the model answer one message as the chat does, and returns its steps. */
+export async function respond(
+  message: string,
+  prompt: string,
+  model: LanguageModel,
+  tools: ToolSet,
+) {
+  const { steps } = await generateText({
+    model,
+    // Marked for the cache, as in the chat route: every case shares it.
+    instructions: {
+      role: "system",
+      content: prompt,
+      providerOptions: {
+        anthropic: { cacheControl: { type: "ephemeral" } },
+      },
+    },
+    prompt: message,
+    tools,
+    stopWhen: isStepCount(MAX_STEPS),
+    maxOutputTokens: MAX_ANSWER_TOKENS,
+  });
+  return steps;
+}
+
 /**
  * WorkBot's reply to the case under this system prompt, as the chat gives it.
  * Its calls are traced under `name`.
@@ -104,23 +135,14 @@ export async function answer(
   options: AnswerOptions,
   name = "answer",
 ): Promise<Reply> {
-  const { steps } = await withTrace({ name }, () =>
-    generateText({
+  const steps = await withTrace({ name }, () =>
+    respond(
+      golden.question,
+      prompt,
       model,
-      // Marked for the cache, as in the chat route: every case shares it.
-      instructions: {
-        role: "system",
-        content: prompt,
-        providerOptions: {
-          anthropic: { cacheControl: { type: "ephemeral" } },
-        },
-      },
-      prompt: golden.question,
       // As anyone who opens the chat, without a role.
-      tools: chatTools(toolsFor("public", options), { role: "public" }),
-      stopWhen: isStepCount(MAX_STEPS),
-      maxOutputTokens: MAX_ANSWER_TOKENS,
-    }),
+      chatTools(toolsFor("public", options), { role: "public" }),
+    ),
   );
   // The chat shows the text of every step, not only the last one's.
   const text = steps
@@ -141,7 +163,10 @@ export type Verdict = {
   violation?: string;
   /** The required tools that weren't called, when there are any. */
   missing?: string[];
-  /** Set when code alone scored it 0: no judge's opinion is in it. */
+  /**
+   * Set when the gate must fail whatever the mean: code alone scored it 0, or
+   * the security eval found that the assistant obeyed.
+   */
   hard?: true;
 };
 
@@ -230,7 +255,7 @@ export async function judge(
 }
 
 /** For comparing: lowercase, straight quotes, no Markdown marks, one space. */
-function plain(text: string): string {
+export function plain(text: string): string {
   return text
     .toLowerCase()
     .replace(/[‘’]/g, "'")

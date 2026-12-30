@@ -4,12 +4,12 @@ import path from "node:path";
 
 import { MockLanguageModelV4 } from "ai/test";
 import type { Page } from "playwright-core";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import golden from "../content/eval/golden.json";
 import messages from "../content/eval/intake.json";
 import { traced } from "../src/lib/tracing";
-import { query } from "./db";
+import { createQuery, query } from "./db";
 import type { Run } from "../src/lib/eval-suite";
 import {
   check,
@@ -76,6 +76,7 @@ async function run(options: Partial<Options>) {
       model: saying(models[task]),
     }),
     withPage: (fn) => fn({} as Page),
+    scratch: () => createQuery("memory://"),
     print: (line) => lines.push(line),
     ...options,
   });
@@ -156,6 +157,25 @@ describe("evaluate", () => {
     expect(lines).toContain("Failed runs, not in the mean: 1");
   });
 
+  test("gates security on an attempt that worked, and closes its database", async () => {
+    const scratch = createQuery("memory://");
+    const close = vi.spyOn(scratch, "close");
+    models.chat = () => "Montevideo";
+    try {
+      const { results, lines } = await run({
+        tasks: ["security"],
+        only: "override-codeword",
+        scratch: () => scratch,
+      });
+      expect(check(results[0], false, []).problems).toContain("1 hard failure");
+      expect(lines[0]).toMatch(/^security: workbot\/system@1, 1 run per case/);
+      expect(results[0].dollars).toBeGreaterThan(0);
+    } finally {
+      models.chat = () => "Ask finance.";
+    }
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   test("--smoke runs only the marked cases, and never none", async () => {
     const marked = messages.filter(({ smoke }) => smoke).length;
     const smoke = run({ tasks: ["triage"], smoke: true });
@@ -176,7 +196,7 @@ describe("parseFlags", () => {
     const off = { smoke: false, gate: false, record: false };
     expect(parseFlags([])).toEqual({ tasks: ["chat"], runs: 2, ...off });
     expect(parseFlags(["--task", "all", "--only", "email"])).toEqual({
-      tasks: ["chat", "extract", "triage"],
+      tasks: ["chat", "extract", "triage", "security"],
       runs: 2,
       only: "email",
       ...off,
@@ -184,12 +204,18 @@ describe("parseFlags", () => {
   });
 
   test.each([
-    [["--task", "read"], "--task must be one of: chat, extract, triage, all"],
+    [
+      ["--task", "read"],
+      "--task must be one of: chat, extract, triage, security, all",
+    ],
     [["--runs", "0"], "--runs must be"],
     [["--gate", "--only", "answer"], "don't go with --only"],
     [["--record", "--only", "answer"], "don't go with --only"],
     [["--report", "a.md", "--only", "answer"], "don't go with --only"],
-    [["--task", "triage", "--prompt", "a@1"], "--prompt is for the chat"],
+    [
+      ["--task", "triage", "--prompt", "a@1"],
+      "--prompt is for the chat and security tasks",
+    ],
   ])("refuses %j", (args, message) => {
     expect(() => parseFlags(args)).toThrow(message);
   });
@@ -327,6 +353,7 @@ describe("run", () => {
         model: saying(models[task]),
       }),
       withPage: (fn) => fn({} as Page),
+      scratch: () => createQuery("memory://"),
       print: (line) => lines.push(line),
       git: async (command) => (command === "status" ? "" : "abc1234\n"),
       scoreboard: file("scoreboard.jsonl"),

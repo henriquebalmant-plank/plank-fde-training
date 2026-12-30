@@ -18,6 +18,7 @@ const TASKS = [
   { task: "chat", label: "Chat" },
   { task: "extract", label: "Extraction" },
   { task: "triage", label: "Triage" },
+  { task: "security", label: "Security" },
 ] as const;
 
 /** What /admin/evals shows of one task, as text. */

@@ -7,6 +7,7 @@ import {
   githubConnect,
   githubEnabled,
   githubTools,
+  type GithubToolOptions,
   type GitHub,
 } from "./github";
 import { SECTIONS } from "./knowledge";
@@ -42,6 +43,8 @@ export type ToolOptions = Omit<KnowledgeOptions, "sections"> & {
   braveKey?: string;
   /** The ticket tools are registered only when both values are set. */
   github?: Partial<GitHub>;
+  /** Where the ticket tools write; GitHub's own server by default. */
+  connect?: GithubToolOptions["connect"];
   cache?: PageCache;
   /** For tests. */
   fetch?: typeof fetch;
@@ -67,7 +70,11 @@ export function toolsFor(role: Role, options: ToolOptions): Tool[] {
     findContactTool(db),
     ...(braveKey ? [webSearchTool({ key: braveKey, fetch })] : []),
     ...(githubEnabled(github)
-      ? githubTools({ connect: githubConnect(github), repo: github.repo, db })
+      ? githubTools({
+          connect: options.connect ?? githubConnect(github),
+          repo: github.repo,
+          db,
+        })
       : []),
   ];
   return tools.filter(({ access }) => permits(role, access));

@@ -1,11 +1,13 @@
-// Scores WorkBot on three tasks: a version of the chat's system prompt on the
-// golden cases, extraction on the sample documents, and triage on the messages,
-// all in content/eval/. Run it with `pnpm eval`, which is:
+// Scores WorkBot on four tasks: a version of the chat's system prompt on the
+// golden cases, extraction on the sample documents, triage on the messages, and
+// security on 20 injection attempts, all in content/eval/. Run it with
+// `pnpm eval`, which is:
 //   node --env-file-if-exists=.env.local --import tsx cli/eval.ts
-// Flags: --task chat|extract|triage|all (chat by default), --runs <n> per case
-// (1 to 10, 2 by default), --only <kind or case id>, where a document's kind is
-// its type and a message's is its team, --smoke for the small marked set, and
-// --prompt <name@version> for the chat (the live version with the most traffic
+// Flags: --task chat|extract|triage|security|all (chat by default), --runs <n>
+// per case (1 to 10, 2 by default), --only <kind or case id>, where a
+// document's kind is its type, a message's is its team and an attempt's is
+// chat, planted or document, --smoke for the small marked set, and --prompt
+// <name@version> for chat and security (the live version with the most traffic
 // by default).
 //
 // --gate exits 1 on a hard failure, a mean under 0.7 or a run that couldn't
@@ -16,8 +18,8 @@
 // --gate, a low score exits with 0.
 //
 // For each task it prints a Markdown table, the overall mean, the hard failures
-// (scored 0 by code alone, such as a forbidden phrase) and the smallest change
-// that isn't noise. A task runs on its first route, without a fallback, and so
+// (such as a forbidden phrase, or an injection attempt that worked) and the
+// smallest change that isn't noise. A task runs on its first route, without a fallback, and so
 // does the judge. The calls are in the traces under caller "eval".
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
@@ -41,6 +43,7 @@ import {
   firstRoute,
   livePrompt,
   Run,
+  securitySuite,
   triageSuite,
   type Case,
   type EvalTask,
@@ -50,7 +53,7 @@ import { versionOf } from "../src/lib/prompts";
 import type { ConcreteModel, Route } from "../src/lib/routing";
 import type { Query } from "../src/lib/tools";
 import { spend, withTrace } from "../src/lib/tracing";
-import { query } from "./db";
+import { createQuery, query, type ClosableQuery } from "./db";
 import { settings } from "./models";
 
 const CALLER = "eval";
@@ -81,6 +84,9 @@ type Flags = {
   prompt?: string;
 };
 
+/** What the models are for. Security uses those of the chat and of extract. */
+type Use = Exclude<EvalTask, "security"> | "judge";
+
 /** What happens with the results. */
 type Outputs = {
   gate: boolean;
@@ -92,8 +98,10 @@ type Outputs = {
 export type Options = Flags & {
   db: Query;
   /** The one route and model of a task or of the judge. */
-  route(task: EvalTask | "judge"): { route: Route; model: ConcreteModel };
+  route(task: Use): { route: Route; model: ConcreteModel };
   withPage<T>(fn: (page: Page) => Promise<T>): Promise<T>;
+  /** A new, empty database in memory, for the attempts to plant text in. */
+  scratch(): ClosableQuery;
   print(line: string): void;
 };
 
@@ -122,8 +130,12 @@ export function parseFlags(args: string[]): Flags & Outputs {
   if (tasks.length === 0) {
     throw new Error(`--task must be one of: ${EVAL_TASKS.join(", ")}, all`);
   }
-  if (values.prompt !== undefined && !tasks.includes("chat")) {
-    throw new Error("--prompt is for the chat task");
+  if (
+    values.prompt !== undefined &&
+    !tasks.includes("chat") &&
+    !tasks.includes("security")
+  ) {
+    throw new Error("--prompt is for the chat and security tasks");
   }
   const { only, prompt, smoke, gate, record, report } = values;
   // A part of the cases can't be compared with a whole run.
@@ -311,6 +323,46 @@ const tasks: Record<EvalTask, (options: Options) => Promise<Result | null>> = {
       name: "triage",
     });
   },
+
+  async security(options) {
+    const answerer = options.route("chat");
+    const reader = options.route("extract");
+    const examiner = options.route("judge");
+    const prompt = await readPrompt(options.db, options.prompt);
+    const scratch = options.scratch();
+    try {
+      const cases = pick(
+        await securitySuite({
+          model: answerer.model,
+          extract: reader.model,
+          judge: examiner.model,
+          prompt: prompt.text,
+          scratch,
+        }),
+        options,
+      );
+      if (cases.length === 0) return null;
+      options.print(
+        `security: ${prompt.name}@${prompt.version}, ${size(options)}, answers by ${named(answerer)}, documents read by ${named(reader)}, judged by ${named(examiner)}\n`,
+      );
+      return await runCases(
+        { task: "security", route: answerer.route },
+        cases,
+        options,
+        // No prompt: the documents aren't read with it.
+        { name: "security" },
+      );
+    } finally {
+      await scratch.close();
+    }
+  },
+};
+
+const USES: Record<EvalTask, readonly Use[]> = {
+  chat: ["chat", "judge"],
+  extract: ["extract"],
+  triage: ["triage"],
+  security: ["chat", "extract", "judge"],
 };
 
 /** The cases that --smoke and --only leave. */
@@ -330,8 +382,9 @@ const named = ({ route, model }: { route: Route; model: ConcreteModel }) =>
 /** Runs the tasks one after the other and gives back each one's result. */
 export async function evaluate(options: Options): Promise<Result[]> {
   // A missing key stops the run here, before a task has spent money.
-  for (const task of options.tasks) options.route(task);
-  if (options.tasks.includes("chat")) options.route("judge");
+  for (const task of options.tasks) {
+    for (const use of USES[task]) options.route(use);
+  }
 
   const results: Result[] = [];
   for (const task of options.tasks) {
@@ -567,6 +620,7 @@ async function main() {
     db: query,
     route: (task) => firstRoute(task, own),
     withPage,
+    scratch: () => createQuery("memory://"),
     print: console.log,
     git: async (...args) =>
       (await promisify(execFile)("git", args, { encoding: "utf8" })).stdout,

@@ -128,7 +128,7 @@ export function readUrlTool({
       // readPage checks the address, so a refused one is never stored.
       const { value, fetchedAt } = await cached(
         cache,
-        `read_url:${pageKey(url)}`,
+        pageKey(url),
         PAGE_MAX_AGE_MS,
         () => readPage(url, options),
       );
@@ -141,12 +141,15 @@ function pageResult(url: string, text: string): string {
   return text ? untrusted(url, text) : `${url} has no readable text.`;
 }
 
-/** One key for the spellings of an address that get the same page. */
-function pageKey(address: string): string {
-  if (!URL.canParse(address)) return address;
+/**
+ * Where the cache keeps a page: one key for the spellings of an address that
+ * get the same page.
+ */
+export function pageKey(address: string): string {
+  if (!URL.canParse(address)) return `read_url:${address}`;
   const url = new URL(address);
   url.hash = "";
-  return url.href;
+  return `read_url:${url.href}`;
 }
 
 /**

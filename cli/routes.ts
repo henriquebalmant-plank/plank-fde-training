@@ -21,13 +21,12 @@ import { stats } from "../src/lib/eval";
 import { withPage } from "../src/lib/eval-documents";
 import {
   chatSuite,
-  EVAL_TASKS,
+  ROUTE_TASKS,
   extractSuite,
   firstRoute,
   livePrompt,
   triageSuite,
   type Case,
-  type EvalTask,
 } from "../src/lib/eval-suite";
 import { indexKnowledge } from "../src/lib/knowledge";
 import {
@@ -53,8 +52,10 @@ const PARALLEL = 4;
 
 const MAX_RUNS = 10;
 
+type RouteTask = (typeof ROUTE_TASKS)[number];
+
 type Flags = {
-  tasks: readonly EvalTask[];
+  tasks: readonly RouteTask[];
   providers: readonly ProviderName[];
   runs: number;
 };
@@ -82,7 +83,7 @@ export function parseFlags(args: string[]): Flags {
     throw new Error(`--runs must be a whole number from 1 to ${MAX_RUNS}`);
   }
   return {
-    tasks: pick("task", EVAL_TASKS, values.task),
+    tasks: pick("task", ROUTE_TASKS, values.task),
     providers: pick("provider", PROVIDERS, values.provider),
     runs,
   };
@@ -126,7 +127,7 @@ async function scoreAll(
 type Eval = (model: ConcreteModel, name: string) => Promise<number[]>;
 
 /** Prepares each task's eval once, for all of its rows. */
-const evals: Record<EvalTask, (options: Options) => Promise<Eval>> = {
+const evals: Record<RouteTask, (options: Options) => Promise<Eval>> = {
   async chat({ db, runs, judge }) {
     const examiner = judge();
     const embedder = voyage(process.env.VOYAGE_API_KEY);

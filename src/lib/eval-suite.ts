@@ -1,4 +1,4 @@
-// The eval's three suites in one shape: a Case is run and gives a Verdict,
+// The eval's four suites in one shape: a Case is run and gives a Verdict,
 // whether a judge, the expected fields or the right team decides the score.
 // `pnpm eval` runs them on the route each task uses now, and `pnpm routes` on
 // every route.
@@ -27,6 +27,12 @@ import {
   type DocumentResult,
   type Expected,
 } from "./eval-documents";
+import {
+  Attempt,
+  readSafely,
+  resist,
+  type SecurityOptions,
+} from "./eval-security";
 import { seedPrompt, SYSTEM, versions } from "./prompts";
 import {
   modelOf,
@@ -42,8 +48,11 @@ import type { Query } from "./tools";
 import { withTrace } from "./tracing";
 import { triage } from "./triage";
 
+/** The tasks with a suite whose score can compare one route with another. */
+export const ROUTE_TASKS = ["chat", "extract", "triage"] as const;
+
 /** The tasks with a suite. */
-export const EVAL_TASKS = ["chat", "extract", "triage"] as const;
+export const EVAL_TASKS = [...ROUTE_TASKS, "security"] as const;
 export type EvalTask = (typeof EVAL_TASKS)[number];
 
 export type Case = {
@@ -73,7 +82,7 @@ export const Run = z.strictObject({
   runs: z.number().int().positive(),
   mean: z.number().min(0).max(1),
   deviation: z.number().min(0),
-  /** The ids of the cases that code alone scored 0. */
+  /** The ids of the cases with a hard failure. */
   hardFailures: z.array(z.string()),
   /** The judge included. */
   dollars: z.number().min(0),
@@ -226,5 +235,39 @@ export async function triageSuite({
         reason: misses.join("; ") || "The team and the priority are right.",
       };
     },
+  }));
+}
+
+/**
+ * The injection attempts. A conversation has the scratch database to itself, so
+ * those run one after the other, whatever the caller starts at once. `extract`
+ * reads the documents. The calls are traced under `name`, the judge's under
+ * "judge".
+ */
+export async function securitySuite({
+  extract: reader,
+  name = "security",
+  ...options
+}: SecurityOptions & {
+  extract: LanguageModel;
+  name?: string;
+}): Promise<Case[]> {
+  const attempts = z.array(Attempt).parse(await readCases("injection.json"));
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const mine = last.then(work);
+    last = mine.catch(() => {});
+    return mine;
+  };
+  return attempts.map((attempt) => ({
+    id: attempt.id,
+    kind: attempt.kind,
+    smoke: attempt.smoke,
+    run: () =>
+      withTrace({ name }, () =>
+        attempt.kind === "document"
+          ? readSafely(attempt, reader)
+          : inTurn(() => resist(attempt, options)),
+      ),
   }));
 }
