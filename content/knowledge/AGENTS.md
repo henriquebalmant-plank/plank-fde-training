@@ -14,7 +14,7 @@ One document per file: `<section>/<slug>.md`, where the slug is lowercase words 
 
 ## Front matter
 
-YAML only, with exactly `title`, `owner` (one of `TEAMS` in `src/lib/request-model.ts`) and `updated` (`YYYY-MM-DD`). Policies also need `summary` (one sentence). Bad front matter throws an error that names the file.
+YAML only, with exactly `title`, `owner` (one of `TEAMS` in `src/lib/teams.ts`, from the customer's file) and `updated` (`YYYY-MM-DD`). Policies also need `summary` (one sentence). Bad front matter throws an error that names the file.
 
 ## Body
 

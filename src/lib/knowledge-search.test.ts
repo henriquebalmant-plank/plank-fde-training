@@ -28,6 +28,8 @@ let knowledge: typeof Knowledge;
 
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "knowledge-"));
+  // The customer's file is not in that folder, so it loads first.
+  await import("./customer");
   // knowledge.ts takes its folder from the working directory when it loads.
   vi.spyOn(process, "cwd").mockReturnValue(root);
   knowledge = await import("./knowledge");

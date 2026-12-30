@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { customer } from "@/lib/customer";
 import { POLICY_SLUGS } from "@/lib/policy-slugs";
 import { isVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
 
@@ -16,7 +17,9 @@ import { isVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
 //    so an id with no request behind it gets a 404. Policies are known at
 //    build time, so any other slug gets a 404.
 
-const policySlugs: ReadonlySet<string> = new Set(POLICY_SLUGS);
+const policySlugs: ReadonlySet<string> = new Set(
+  POLICY_SLUGS[customer.knowledge],
+);
 
 /** A year: long enough to follow a browser through the funnel and back. */
 const VISITOR_MAX_AGE = 60 * 60 * 24 * 365;
