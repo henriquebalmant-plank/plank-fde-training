@@ -1,0 +1,6 @@
+# The product's rules. They run first, in this order, for every customer, so
+# they name no team. The language is in src/lib/rule-language.ts.
+
+rule contact-phone on contact when phone matches "\d(\D*\d){6}" then normalize phone
+rule contact-company on contact when company is missing and email matches "@(?!(gmail|googlemail|outlook|hotmail|live|msn|yahoo|icloud|me|aol|proton|protonmail|gmx|users\.noreply\.github)\.)" then set company from email
+rule invoice-over-5000 on invoice when total over 5000 then flag total

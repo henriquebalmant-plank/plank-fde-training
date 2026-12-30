@@ -1,12 +1,16 @@
-// The rules that clean a record before a model or a person reads it:
-// content/rules.json, parsed when this file loads, so a bad table fails at
-// startup. They run in the file's order, and each one sees the record as the
-// rules before it left it. The terminal scripts (cli/) load this as plain
-// Node, so its imports are relative.
+// The rules that clean a record before a model or a person reads it, in the
+// language of rule-language.ts: the product's in content/rules.rules, then the
+// customer's beside its file in content/customers/. They are parsed when this
+// file loads, so a bad rule fails at startup. They run in that order, and each
+// one sees the record as the rules before it left it. The terminal scripts
+// (cli/) load this as plain Node, so its imports are relative.
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import { z } from "zod";
 
-import file from "../../content/rules.json";
 import { customer } from "./customer";
+import { parseRules } from "./rule-language";
 
 /** What one rule changed in one field. */
 export type Change = {
@@ -89,7 +93,45 @@ export const RulesSchema = z
 
 export type Rule = z.infer<typeof RulesSchema>[number];
 
-export const rules: readonly Rule[] = RulesSchema.parse(file);
+const CONTENT = path.join(process.cwd(), "content");
+
+/** The product's file, then the customer's, inside the folder of content. */
+export function ruleFiles(customerId: string): [string, string] {
+  return ["rules.rules", path.join("customers", `${customerId}.rules`)];
+}
+
+/**
+ * The product's rules, then the customer's. A mistake throws the file with the
+ * line and column, or the rule that the schema refuses.
+ */
+export function loadRules(customerId: string, content = CONTENT): Rule[] {
+  const [product, own] = ruleFiles(customerId);
+  const read = (file: string) => {
+    const text = readFileSync(path.join(content, file), "utf8");
+    try {
+      return parseRules(text);
+    } catch (error) {
+      throw new Error(`content/${file}: ${(error as Error).message}`, {
+        cause: error,
+      });
+    }
+  };
+  // A customer without a file has no rules of its own.
+  const table = [
+    ...read(product),
+    ...(existsSync(path.join(content, own)) ? read(own) : []),
+  ];
+  const { data, error } = RulesSchema.safeParse(table);
+  if (data) return data;
+  const problems = error.issues.map(({ path: [index, ...field], message }) => {
+    const id = table[Number(index)]?.id;
+    return `rule ${id}, ${field.join(".")}: ${message}`;
+  });
+  throw new Error(`The rules are refused. ${problems.join(" ")}`);
+}
+
+// The customer's id is fixed until WB-158 gives the customer one.
+export const rules: readonly Rule[] = loadRules("fieldstone-supply");
 
 /**
  * A phone number as E.164: "+", the country code and the number. Ten digits
