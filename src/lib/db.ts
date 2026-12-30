@@ -7,12 +7,18 @@ import { vector } from "@electric-sql/pglite-pgvector";
 import postgres from "postgres";
 
 import { config } from "@/lib/config";
-import { SCHEMA } from "@/lib/schema";
+import {
+  applySchema,
+  checkSession,
+  prepareEmbedded,
+  sessionOptions,
+} from "@/lib/tenancy";
 
 // One query function over two databases: postgres.js for a postgres:// URL
 // (your machine, Neon in production), and PGlite, Postgres compiled to
 // WebAssembly, otherwise: in memory for memory:// (tests), or in .data/pg when
-// DATABASE_URL is unset. Both speak the same SQL.
+// DATABASE_URL is unset. Both speak the same SQL. Every query runs as the role
+// workbot_app for this deployment's customer, so row security applies to it.
 
 type Row = Record<string, unknown>;
 
@@ -46,37 +52,50 @@ async function open(url: string | undefined): Promise<Database> {
 }
 
 async function openPostgres(url: string): Promise<Database> {
+  type Params = postgres.ParameterOrJSON<never>[] | undefined;
+  const tenant = config.customer;
+  // The owner runs the schema on a connection of its own.
+  const owner = postgres(url, { max: 1, onnotice: () => {} });
+  // Serverless instances can start at the same moment; the advisory lock
+  // makes them run the schema one at a time.
+  try {
+    await owner.begin(async (tx) => {
+      await tx.unsafe("select pg_advisory_xact_lock(4242)");
+      await applySchema(
+        (text, params) => tx.unsafe(text, params as Params),
+        tenant,
+      );
+    });
+  } finally {
+    // A failure to close must not hide why the setup failed.
+    await owner.end().catch(() => {});
+  }
+
   const sql = postgres(url, {
+    connection: { options: sessionOptions(tenant) },
     onnotice: () => {},
     // Close idle connections, so a serverless database such as Neon can
     // pause when nobody uses the app instead of staying awake (and billed).
     idle_timeout: 20,
   });
-  // Serverless instances can start at the same moment; the advisory lock
-  // makes them run the schema one at a time.
+  const run = (text: string, params?: unknown[]) =>
+    sql.unsafe(text, params as Params);
   try {
-    await sql.begin(async (tx) => {
-      await tx.unsafe("select pg_advisory_xact_lock(4242)");
-      for (const statement of SCHEMA) await tx.unsafe(statement);
-    });
+    await checkSession(run, tenant);
   } catch (error) {
-    // The next query opens a new client, so close this one. A failure to
-    // close must not hide why the setup failed.
+    // The next query opens a new client.
     await sql.end().catch(() => {});
     throw error;
   }
-  return {
-    query: (text, params) =>
-      sql.unsafe(text, params as postgres.ParameterOrJSON<never>[]),
-  };
+  return { query: run };
 }
 
 async function openPglite(dataDir: string): Promise<Database> {
   // PGlite creates its own folder, but not the .data around it.
   if (dataDir === ".data/pg") await mkdir(".data", { recursive: true });
   const pg = new PGlite(dataDir, { extensions: { vector } });
-  for (const statement of SCHEMA) await pg.query(statement);
-  return {
-    query: async (text, params) => (await pg.query<Row>(text, params)).rows,
-  };
+  const run = async (text: string, params?: unknown[]) =>
+    (await pg.query<Row>(text, params)).rows;
+  await prepareEmbedded(run, config.customer);
+  return { query: run };
 }

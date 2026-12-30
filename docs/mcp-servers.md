@@ -15,9 +15,10 @@ The entry point is `mcp/database.ts` and the tools are in `src/mcp/database.ts`.
 
 ### Variables
 
-| Variable       | Needed | What it is                                                                            |
-| -------------- | ------ | ------------------------------------------------------------------------------------- |
-| `DATABASE_URL` | Yes    | The address of a real Postgres server, starting with `postgres://` or `postgresql://` |
+| Variable                | Needed | What it is                                                                                                             |
+| ----------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`          | Yes    | The address of a real Postgres server, starting with `postgres://` or `postgresql://`                                  |
+| `DATABASE_URL_UNPOOLED` | No     | The same database without a connection pooler, used first when set. Needed when `DATABASE_URL` is pooled, as Neon's is |
 
 The embedded database that the app uses when `DATABASE_URL` is unset does not work here: only one process can open it, and the dev server holds it.
 

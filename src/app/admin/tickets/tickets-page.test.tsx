@@ -17,7 +17,7 @@ import { TicketsTable } from "./tickets-table";
 // The real action is server code.
 vi.mock("./actions", () => ({ syncNow: vi.fn() }));
 vi.mock("@/lib/config", () => ({
-  config: { databaseUrl: "memory://", github: {} },
+  config: { customer: "acme", databaseUrl: "memory://", github: {} },
 }));
 
 const ticket: StoredTicket = {

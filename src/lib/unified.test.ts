@@ -1,11 +1,11 @@
-import { PGlite } from "@electric-sql/pglite";
-import { vector } from "@electric-sql/pglite-pgvector";
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { query } from "./db";
 import { storedSchemas, type Document } from "./document-model";
+import { emptyDatabase, queryOf } from "./fixtures/database";
 import type { WorkRequest } from "./request-model";
 import { SCHEMA } from "./schema";
+import { applySchema } from "./tenancy";
 import { listTickets } from "./tickets";
 import {
   fromDocument,
@@ -323,7 +323,7 @@ describe("upsertContact", () => {
 
 describe("the migration of Day 27's tickets", () => {
   test("moves the last repository's rows under github, once", async () => {
-    const pg = new PGlite("memory://", { extensions: { vector } });
+    const pg = emptyDatabase();
     const split = SCHEMA.findIndex((sql) =>
       sql.includes("add column if not exists key"),
     );
@@ -345,8 +345,8 @@ describe("the migration of Day 27's tickets", () => {
     );
 
     // Twice, as on every connection.
-    for (const sql of SCHEMA.slice(split)) await pg.query(sql);
-    for (const sql of SCHEMA) await pg.query(sql);
+    await applySchema(queryOf(pg), "acme");
+    await applySchema(queryOf(pg), "acme");
 
     const { rows } = await pg.query(
       "select id, source, key, link from tickets order by id",

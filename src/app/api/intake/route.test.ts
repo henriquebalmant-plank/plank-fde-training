@@ -71,7 +71,7 @@ describe("POST /api/intake", () => {
     await takeTraces();
     await post({ message: MESSAGE });
     expect(await takeTraces()).toEqual([
-      { tenant: "api", name: "intake", prompt: null },
+      { caller: "api", name: "intake", prompt: null },
     ]);
   });
 

@@ -74,9 +74,9 @@ export async function POST(request: Request) {
   }
   const { prompt, currentSpec } = parsed.data;
 
-  const tenant = (await visitorId()) ?? "anonymous";
+  const caller = (await visitorId()) ?? "anonymous";
   const system = instructions(await requestSummary(), currentSpec);
-  const result = withTrace({ tenant, name: "generate" }, () =>
+  const result = withTrace({ caller, name: "generate" }, () =>
     streamText({
       model: modelFor("generate"),
       instructions: system,

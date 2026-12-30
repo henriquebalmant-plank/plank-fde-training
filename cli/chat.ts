@@ -69,9 +69,9 @@ const knowledge: KnowledgeOptions = {
 /** Web pages being fetched again; the exit waits for them. */
 const refreshing = new Set<Promise<void>>();
 
-/** For read_url. The tenant is the terminal's own, as in its traces. */
+/** For read_url. The caller is the terminal's own, as in its traces. */
 const cache: PageCache = {
-  tenant: "terminal",
+  caller: "terminal",
   background(task) {
     const done = task().finally(() => refreshing.delete(done));
     refreshing.add(done);

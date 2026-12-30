@@ -18,7 +18,7 @@
 // For each task it prints a Markdown table, the overall mean, the hard failures
 // (scored 0 by code alone, such as a forbidden phrase) and the smallest change
 // that isn't noise. A task runs on its first route, without a fallback, and so
-// does the judge. The calls are in the traces under tenant "eval".
+// does the judge. The calls are in the traces under caller "eval".
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
 // so it reads VOYAGE_API_KEY itself, the models' keys and ROUTES through
@@ -53,7 +53,7 @@ import { spend, withTrace } from "../src/lib/tracing";
 import { query } from "./db";
 import { settings } from "./models";
 
-const TENANT = "eval";
+const CALLER = "eval";
 
 /** Cases in flight at once. The runs of one case go one after the other. */
 const PARALLEL = 4;
@@ -198,7 +198,7 @@ async function runCases(
   print("| Case | Kind | Mean | Spread | Last reason |");
   print("| --- | --- | --- | --- | --- |");
   for (let i = 0; i < cases.length; i += PARALLEL) {
-    const rows = await withTrace({ tenant: TENANT, prompt: trace.prompt }, () =>
+    const rows = await withTrace({ caller: CALLER, prompt: trace.prompt }, () =>
       Promise.all(cases.slice(i, i + PARALLEL).map((one) => score(one, runs))),
     );
     for (const { one, verdicts, failures } of rows) {
@@ -237,8 +237,8 @@ async function runCases(
   print(`Hard failures: ${listed.join("; ") || "none"}`);
   if (failed > 0) print(`Failed runs, not in the mean: ${failed}`);
   const bills = await Promise.all([
-    spend(db, { tenant: TENANT, ...trace }, start),
-    spend(db, { tenant: TENANT, name: "judge" }, start),
+    spend(db, { caller: CALLER, ...trace }, start),
+    spend(db, { caller: CALLER, name: "judge" }, start),
   ]);
   const calls = bills.reduce((sum, bill) => sum + bill.calls, 0);
   result.dollars = bills.reduce((sum, bill) => sum + bill.dollars, 0);

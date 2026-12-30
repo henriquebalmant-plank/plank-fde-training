@@ -34,7 +34,7 @@ import {
 // investigation can cost, and MAX_QUESTION bounds a question.
 
 /** Who these actions' model calls and stored web pages are for, until sign-in says (WB-21). */
-const TENANT = "admin";
+const CALLER = "admin";
 
 /** Sets a request's status, then reruns the page so it shows the new one. */
 export async function setStatus(id: string, status: string): Promise<void> {
@@ -66,7 +66,7 @@ export async function investigateRequest(id: string): Promise<void> {
   if (!request) notFound();
 
   const investigation = await withTrace(
-    { tenant: TENANT, name: "investigate" },
+    { caller: CALLER, name: "investigate" },
     () =>
       investigate(
         `${request.title}\n\n${request.details}`,
@@ -77,7 +77,7 @@ export async function investigateRequest(id: string): Promise<void> {
             embedder: voyage(config.voyageApiKey),
             sections: customerSections,
           },
-          cache: { tenant: TENANT, background: after },
+          cache: { caller: CALLER, background: after },
         },
       ),
   );
@@ -113,7 +113,7 @@ export async function attachRecording(
     const seconds = await duration(path);
     const frames = await extractFrames(path);
     const { scenes, summary } = await withTrace(
-      { tenant: TENANT, name: "recording" },
+      { caller: CALLER, name: "recording" },
       async () => {
         const model = modelFor("read");
         const scenes = await describeFrames(frames, model);
@@ -147,7 +147,7 @@ export async function askAboutRecording(
   const recording = await getRecording(recordingId);
   if (!recording) notFound();
 
-  const answer = await withTrace({ tenant: TENANT, name: "recording" }, () =>
+  const answer = await withTrace({ caller: CALLER, name: "recording" }, () =>
     askRecording(recording.scenes, question, modelFor("read")),
   );
   return { question, answer };

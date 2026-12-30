@@ -11,7 +11,7 @@ async function calls(count: number, { failed = 0, dollars = 0 } = {}) {
   for (let i = 0; i < count; i++) {
     const ok = i >= failed;
     await recordTrace(query, {
-      tenant: "a-visitor",
+      caller: "a-visitor",
       name: "chat",
       model: "claude-haiku-5-5",
       input: 1000,

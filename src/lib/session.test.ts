@@ -224,12 +224,12 @@ describe("Session", () => {
 describe("traces", () => {
   const rows = () =>
     query(
-      `select tenant, name, prompt, model, input, output, cached, dollars, ms,
+      `select caller, name, prompt, model, input, output, cached, dollars, ms,
          ok, error
        from traces order by id`,
     );
   const row = {
-    tenant: "terminal",
+    caller: "terminal",
     name: "chat",
     prompt: null,
     model: "anthropic-small",

@@ -2,8 +2,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { PGlite } from "@electric-sql/pglite";
-import { vector } from "@electric-sql/pglite-pgvector";
 import {
   afterAll,
   beforeAll,
@@ -14,9 +12,9 @@ import {
   vi,
 } from "vitest";
 
+import { memoryDatabase } from "./fixtures/database";
 import { DIMENSIONS, type Embedder } from "./embeddings";
 import type * as Knowledge from "./knowledge";
-import { SCHEMA } from "./schema";
 import type { Query } from "./tools";
 
 // The index and search over a small knowledge base in a temporary folder, so
@@ -35,12 +33,7 @@ beforeAll(async () => {
   knowledge = await import("./knowledge");
   vi.mocked(process.cwd).mockRestore();
 
-  const pg = new PGlite("memory://", { extensions: { vector } });
-  for (const statement of SCHEMA) await pg.query(statement);
-  db = async <T extends Record<string, unknown>>(
-    text: string,
-    params: unknown[] = [],
-  ) => (await pg.query<T>(text, params)).rows;
+  db = await memoryDatabase();
 });
 
 afterAll(() => rm(root, { recursive: true, force: true }));

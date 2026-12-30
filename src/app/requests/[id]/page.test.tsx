@@ -8,7 +8,7 @@ import { generateMetadata } from "./page";
 // stays out of the run.
 vi.mock("./request-detail", () => ({ RequestDetail: () => null }));
 vi.mock("@/lib/config", () => ({
-  config: { environment: "local", databaseUrl: "memory://" },
+  config: { environment: "local", customer: "acme", databaseUrl: "memory://" },
 }));
 
 const metadataFor = (id: string) =>

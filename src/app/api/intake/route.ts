@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     return badRequest(formErrors[0] ?? "Invalid message.", fieldErrors);
   }
 
-  const created = await withTrace({ tenant: "api", name: "intake" }, () =>
+  const created = await withTrace({ caller: "api", name: "intake" }, () =>
     intake(parsed.data.message, modelFor("triage")),
   );
   await track("request_submitted", {

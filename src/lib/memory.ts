@@ -60,7 +60,7 @@ export async function remember(
   await query(
     `insert into memories (visitor, kind, text)
      values ${values.join(", ")}
-     on conflict (visitor, text) do nothing`,
+     on conflict (tenant, visitor, text) do nothing`,
     [visitor, ...memories.flatMap(({ kind, text }) => [kind, text])],
   );
 }

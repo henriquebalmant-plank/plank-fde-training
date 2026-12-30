@@ -1,16 +1,24 @@
 // The query function for the terminal scripts: the chat (cli/chat.ts), which
 // passes it to employeeTools for find and save_note, and cli/index-knowledge.ts.
 // src/lib/db.ts can't load here: it imports server-only and config.ts, which
-// only work inside Next.js. So this reads DATABASE_URL itself, like
-// mcp/database.ts, and opens the same databases as src/lib/db.ts: postgres.js
-// for a postgres:// URL, PGlite in memory for memory://, and PGlite in
-// .data/pg when DATABASE_URL is unset. It runs SCHEMA on open.
+// only work inside Next.js. So this reads DATABASE_URL_UNPOOLED and
+// DATABASE_URL itself, like mcp/database.ts, and opens the same databases as
+// src/lib/db.ts: postgres.js for a postgres:// URL, PGlite in memory for
+// memory://, and PGlite in .data/pg when both are unset. It runs the schema on
+// open, and then every query as workbot_app for the customer in CUSTOMER.
 //
 // PGlite in .data/pg can only be open in one process at a time: with
 // DATABASE_URL unset, stop `pnpm dev` before running a script.
 import { mkdir } from "node:fs/promises";
 
-import { SCHEMA } from "../src/lib/schema";
+import { customer } from "../src/lib/customer";
+import {
+  applySchema,
+  checkSession,
+  chooseUrl,
+  prepareEmbedded,
+  sessionOptions,
+} from "../src/lib/tenancy";
 import type { Query } from "../src/lib/tools";
 
 type Row = Record<string, unknown>;
@@ -52,8 +60,12 @@ export function createQuery(
   });
 }
 
-/** The scripts' query function, over DATABASE_URL read at first use. */
-export const query = createQuery(() => process.env.DATABASE_URL);
+/** The URL that the environment gives; undefined is the embedded database. */
+export const databaseUrl = () =>
+  chooseUrl(process.env.DATABASE_URL, process.env.DATABASE_URL_UNPOOLED);
+
+/** The scripts' query function, over the URL read at first use. */
+export const query = createQuery(databaseUrl);
 
 async function open(url: string | undefined): Promise<Connection> {
   if (url && !url.startsWith("memory://")) return openPostgres(url);
@@ -64,20 +76,39 @@ async function open(url: string | undefined): Promise<Connection> {
 // WebAssembly.
 async function openPostgres(url: string): Promise<Connection> {
   const { default: postgres } = await import("postgres");
-  // One connection is enough for one person chatting; close it when idle so
-  // a serverless database such as Neon can pause.
-  const sql = postgres(url, { max: 1, idle_timeout: 20, onnotice: () => {} });
+  const owner = postgres(url, { max: 1, onnotice: () => {} });
+  type Params = Parameters<typeof owner.unsafe>[1];
   // Same advisory lock as src/lib/db.ts, so this and the app never run the
   // schema at the same moment.
-  await sql.begin(async (tx) => {
-    await tx.unsafe("select pg_advisory_xact_lock(4242)");
-    for (const statement of SCHEMA) await tx.unsafe(statement);
+  try {
+    await owner.begin(async (tx) => {
+      await tx.unsafe("select pg_advisory_xact_lock(4242)");
+      await applySchema(
+        (text, params) => tx.unsafe(text, params as Params),
+        customer.id,
+      );
+    });
+  } finally {
+    await owner.end().catch(() => {});
+  }
+
+  // One connection is enough for one person chatting; close it when idle so
+  // a serverless database such as Neon can pause.
+  const sql = postgres(url, {
+    max: 1,
+    connection: { options: sessionOptions(customer.id) },
+    idle_timeout: 20,
+    onnotice: () => {},
   });
-  return {
-    run: (text, params) =>
-      sql.unsafe(text, params as Parameters<typeof sql.unsafe>[1]),
-    close: () => sql.end(),
-  };
+  const run = (text: string, params?: unknown[]) =>
+    sql.unsafe(text, params as Params);
+  try {
+    await checkSession(run, customer.id);
+  } catch (error) {
+    await sql.end().catch(() => {});
+    throw error;
+  }
+  return { run, close: () => sql.end() };
 }
 
 async function openPglite(dataDir: string): Promise<Connection> {
@@ -86,9 +117,8 @@ async function openPglite(dataDir: string): Promise<Connection> {
   // PGlite creates its own folder, but not the .data around it.
   if (dataDir === ".data/pg") await mkdir(".data", { recursive: true });
   const pg = new PGlite(dataDir, { extensions: { vector } });
-  for (const statement of SCHEMA) await pg.query(statement);
-  return {
-    run: async (text, params) => (await pg.query<Row>(text, params)).rows,
-    close: () => pg.close(),
-  };
+  const run = async (text: string, params?: unknown[]) =>
+    (await pg.query<Row>(text, params)).rows;
+  await prepareEmbedded(run, customer.id);
+  return { run, close: () => pg.close() };
 }

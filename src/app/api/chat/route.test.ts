@@ -191,7 +191,7 @@ describe("POST /api/chat streams", () => {
   test("read_url answers from the visitor's stale page, and replaces it after the response", async () => {
     request.visitor = "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58";
     await query(
-      `insert into cache (tenant, key, value, fetched_at)
+      `insert into cache (caller, key, value, fetched_at)
        values ($1, 'read_url:https://example.com/', $2, now() - interval '2 hours')`,
       [request.visitor, { value: "Kept text" }],
     );
@@ -418,7 +418,7 @@ describe("POST /api/chat reads its prompt", () => {
       "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58",
       "0b6c2f4e-5d1a-4c8e-9f3b-7a2d6e1c4b58",
     ],
-  ])("for visitor %s as tenant %s", async (cookie, tenant) => {
+  ])("for visitor %s as caller %s", async (cookie, caller) => {
     request.visitor = cookie;
     const read = vi.spyOn(prompts, "promptOf");
     reply(says("Hello"));
@@ -426,7 +426,7 @@ describe("POST /api/chat reads its prompt", () => {
     expect(read).toHaveBeenCalledExactlyOnceWith(
       query,
       "workbot/system",
-      tenant,
+      caller,
       SYSTEM_PROMPT,
     );
   });
@@ -539,8 +539,8 @@ describe("POST /api/chat remembers", () => {
     // As after() runs it: later, with no context around it.
     await afterResponse();
     expect(await takeTraces()).toEqual([
-      { tenant: VISITOR, name: "chat", prompt: "workbot/system@1" },
-      { tenant: VISITOR, name: "memory", prompt: null },
+      { caller: VISITOR, name: "chat", prompt: "workbot/system@1" },
+      { caller: VISITOR, name: "memory", prompt: null },
     ]);
   });
 
@@ -767,8 +767,8 @@ describe("POST /api/chat fits a long conversation", () => {
     await takeTraces();
     await chunks(await post(long));
     expect(await takeTraces()).toEqual([
-      { tenant: "anonymous", name: "compact", prompt: null },
-      { tenant: "anonymous", name: "chat", prompt: "workbot/system@1" },
+      { caller: "anonymous", name: "compact", prompt: null },
+      { caller: "anonymous", name: "chat", prompt: "workbot/system@1" },
     ]);
   });
 

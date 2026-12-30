@@ -14,7 +14,8 @@
 //
 // Requests can be personal, so triage reads only a database on this machine:
 // it refuses a DATABASE_URL with any other host before it connects. It opens
-// Postgres read-only, without the schema that cli/db.ts runs, and the calls
+// Postgres read-only, without the schema that cli/db.ts runs (the app must have
+// run it once), and the calls
 // aren't traced, so it changes nothing there. It runs as plain Node, outside Next.js,
 // and takes its model from cli/models.ts.
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
@@ -33,9 +34,10 @@ import { costOf } from "../src/lib/providers";
 import { PRIORITIES, type Priority, type Team } from "../src/lib/request-model";
 import type { ConcreteModel } from "../src/lib/routing";
 import { TEAMS } from "../src/lib/teams";
+import { checkSession, sessionOptions } from "../src/lib/tenancy";
 import type { Query } from "../src/lib/tools";
 import { TriageSchema } from "../src/lib/triage";
-import { createQuery, type ClosableQuery } from "./db";
+import { createQuery, databaseUrl, type ClosableQuery } from "./db";
 import { modelFor } from "./models";
 
 const EVAL = path.join(process.cwd(), "content", "eval");
@@ -91,8 +93,17 @@ async function openForReading(url: string | undefined): Promise<ClosableQuery> {
   const { default: postgres } = await import("postgres");
   const sql = postgres(url, {
     max: 1,
-    connection: { default_transaction_read_only: true },
+    connection: {
+      default_transaction_read_only: true,
+      options: sessionOptions(customer.id),
+    },
   });
+  try {
+    await checkSession((text) => sql.unsafe(text), customer.id);
+  } catch (error) {
+    await sql.end().catch(() => {});
+    throw error;
+  }
   const run: Query = async <T extends Record<string, unknown>>(
     text: string,
     params: unknown[] = [],
@@ -408,9 +419,7 @@ async function main() {
   const { task, count } = parseFlags(process.argv.slice(2));
   // Only triage opens a database, and it refuses the wrong one before any call.
   const db =
-    task === "triage"
-      ? await openForReading(process.env.DATABASE_URL)
-      : undefined;
+    task === "triage" ? await openForReading(databaseUrl()) : undefined;
   const ask = asking(modelFor("extract"));
   await mkdir(CANDIDATES, { recursive: true });
   let file = path.join(CANDIDATES, `${task}.json`);

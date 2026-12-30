@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { PGlite } from "@electric-sql/pglite";
-import { vector } from "@electric-sql/pglite-pgvector";
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 
+import { memoryDatabase } from "./fixtures/database";
 import {
   addVersion,
   promptOf,
@@ -13,29 +12,23 @@ import {
   versionOf,
   versions,
 } from "./prompts";
-import { SCHEMA } from "./schema";
 import type { Query } from "./tools";
 
 let db: Query;
 
 beforeAll(async () => {
-  const pg = new PGlite("memory://", { extensions: { vector } });
-  for (const statement of SCHEMA) await pg.query(statement);
-  db = async <T extends Record<string, unknown>>(
-    text: string,
-    params: unknown[] = [],
-  ) => (await pg.query<T>(text, params)).rows;
+  db = await memoryDatabase();
 });
 
 beforeEach(() => db("delete from prompts"));
 
-const tenants = Array.from({ length: 200 }, (_, i) => `tenant-${i}`);
+const callers = Array.from({ length: 200 }, (_, i) => `caller-${i}`);
 
-/** How many of the 200 tenants get each version. */
+/** How many of the 200 callers get each version. */
 async function spread(): Promise<Record<number, number>> {
   const counts: Record<number, number> = {};
-  for (const tenant of tenants) {
-    const { version } = await promptOf(db, SYSTEM, tenant, "One");
+  for (const caller of callers) {
+    const { version } = await promptOf(db, SYSTEM, caller, "One");
     counts[version] = (counts[version] ?? 0) + 1;
   }
   return counts;
@@ -135,7 +128,7 @@ describe("setShares", () => {
       (await versions(db, SYSTEM)).map((v) => [v.version, v.share]),
     );
 
-  test("splits 200 tenants on 50/50 with more than 60 on each", async () => {
+  test("splits 200 callers on 50/50 with more than 60 on each", async () => {
     await setShares(db, SYSTEM, { 1: 50, 2: 50 });
     const counts = await spread();
     expect(counts[1]).toBeGreaterThan(60);
@@ -154,11 +147,11 @@ describe("setShares", () => {
     expect(first).toBeLessThan(630);
   });
 
-  test("keeps each tenant on one version", async () => {
+  test("keeps each caller on one version", async () => {
     await setShares(db, SYSTEM, { 1: 50, 2: 50 });
-    for (const tenant of tenants.slice(0, 20)) {
-      const first = await promptOf(db, SYSTEM, tenant, "One");
-      expect(await promptOf(db, SYSTEM, tenant, "One")).toEqual(first);
+    for (const caller of callers.slice(0, 20)) {
+      const first = await promptOf(db, SYSTEM, caller, "One");
+      expect(await promptOf(db, SYSTEM, caller, "One")).toEqual(first);
     }
   });
 

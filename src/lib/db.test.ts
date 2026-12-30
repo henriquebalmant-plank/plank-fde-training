@@ -6,10 +6,11 @@ const { postgres } = vi.hoisted(() => ({ postgres: vi.fn() }));
 
 vi.mock("postgres", () => ({ default: postgres }));
 vi.mock("@/lib/config", () => ({
-  config: { databaseUrl: "postgres://fake/workbot" },
+  config: { databaseUrl: "postgres://fake/workbot", customer: "acme" },
 }));
 
-const ROWS = [{ n: 1 }];
+// What the check of the session expects, so every query succeeds with it.
+const ROWS = [{ role: "workbot_app", tenant: "acme" }];
 
 /** A postgres.js client whose schema setup and queries succeed. */
 function fakeClient() {
@@ -52,9 +53,36 @@ describe("query", () => {
     await expect(query("select 1")).resolves.toEqual(ROWS);
   });
 
-  it("opens one connection for queries at the same moment", async () => {
+  it("starts its connections as the app's role, for the tenant", async () => {
+    await query("select 1");
+
+    const [owner, app] = postgres.mock.calls.map(([, options]) => options);
+    expect(owner.connection).toBeUndefined();
+    expect(app.connection).toEqual({
+      options: "-c role=workbot_app -c app.tenant=acme",
+    });
+  });
+
+  it.each([
+    ["role", { role: "neondb_owner", tenant: "acme" }],
+    ["tenant", { role: "workbot_app", tenant: null }],
+  ])("refuses to serve with the wrong %s", async (_what, session) => {
+    client.unsafe.mockResolvedValue([session]);
+
+    await expect(query("select 'mine'")).rejects.toThrow(
+      "DATABASE_URL_UNPOOLED",
+    );
+    // The owner's connection, then the one that was refused.
+    expect(client.end).toHaveBeenCalledTimes(2);
+    const sent = client.unsafe.mock.calls.map(([text]) => text);
+    expect(sent).not.toContain("select 'mine'");
+  });
+
+  it("opens one client for queries at the same moment", async () => {
     await Promise.all([query("select 1"), query("select 2")]);
 
-    expect(postgres).toHaveBeenCalledTimes(1);
+    // After the owner's, which ran the schema and closed.
+    expect(postgres).toHaveBeenCalledTimes(2);
+    expect(client.end).toHaveBeenCalledTimes(1);
   });
 });

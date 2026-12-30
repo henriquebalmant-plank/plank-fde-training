@@ -10,6 +10,7 @@ import { syncNow } from "./actions";
 const { config, connect, refresh } = vi.hoisted(() => ({
   config: {
     databaseUrl: "memory://",
+    customer: "acme",
     github: {} as { token?: string; repo?: string },
   },
   connect: vi.fn(),

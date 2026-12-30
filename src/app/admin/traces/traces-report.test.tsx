@@ -14,7 +14,7 @@ const empty: TraceSummary = {
   cached: 0,
   p50: null,
   p95: null,
-  tenants: [],
+  callers: [],
   prompts: [],
   latest: [],
 };
@@ -27,7 +27,7 @@ const summary: TraceSummary = {
   cached: 1480,
   p50: 1312,
   p95: 1312,
-  tenants: [{ tenant: VISITOR, calls: 1, dollars: 0.00014 }],
+  callers: [{ caller: VISITOR, calls: 1, dollars: 0.00014 }],
   prompts: [
     {
       prompt: "workbot/system@2",
@@ -41,7 +41,7 @@ const summary: TraceSummary = {
     {
       id: "7",
       at: new Date("2026-12-23T10:42:07Z"),
-      tenant: VISITOR,
+      caller: VISITOR,
       name: "chat",
       prompt: "workbot/system@2",
       model: "claude-haiku-5-5",
@@ -86,7 +86,7 @@ describe("TracesReport", () => {
   test("names each table by its heading", () => {
     const html = render(summary);
 
-    for (const id of ["tenants", "prompts", "latest"]) {
+    for (const id of ["callers", "prompts", "latest"]) {
       expect(html).toMatch(
         new RegExp(`<table\\b[^>]*\\saria-labelledby="${id}"`),
       );

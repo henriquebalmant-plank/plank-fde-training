@@ -88,7 +88,7 @@ describe("compare", () => {
   test("measures each route from its own traces, and says which has no key", async () => {
     // An older call under the same name isn't part of this run.
     await query(
-      `insert into traces (at, tenant, name, model, input, output, cached, dollars, ms, ok)
+      `insert into traces (at, caller, name, model, input, output, cached, dollars, ms, ok)
        values (now() - interval '1 hour', 'routes', 'triage anthropic/small', 'm', 0, 0, 0, 50, 99000, true)`,
     );
     const { lines, error } = await run({ runs: 2 });
@@ -107,13 +107,13 @@ describe("compare", () => {
     expect(lines.at(-1)).toMatch(/^\n128 model calls, \$2\.\d{4}$/);
     expect(
       await query(
-        `select tenant, name, count(*)::int as calls from traces
+        `select caller, name, count(*)::int as calls from traces
          where at > now() - interval '30 minutes'
-         group by tenant, name order by name desc`,
+         group by caller, name order by name desc`,
       ),
     ).toEqual([
-      { tenant: "routes", name: "triage anthropic/small", calls: 64 },
-      { tenant: "routes", name: "triage anthropic/large", calls: 64 },
+      { caller: "routes", name: "triage anthropic/small", calls: 64 },
+      { caller: "routes", name: "triage anthropic/large", calls: 64 },
     ]);
   });
 
@@ -136,7 +136,7 @@ describe("compare", () => {
     expect(
       await query(
         `select name, prompt, model, count(*)::int as calls from traces
-         where tenant = 'routes' group by name, prompt, model order by name`,
+         where caller = 'routes' group by name, prompt, model order by name`,
       ),
     ).toEqual([
       {

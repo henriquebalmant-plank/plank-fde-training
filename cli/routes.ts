@@ -7,7 +7,7 @@
 // It prints a Markdown table, then the calls and dollars of the whole run,
 // judge included. A provider without a key has rows that say "no key"; any
 // other failure ends the run with exit code 1. The calls are in the traces
-// under tenant "routes", one name per row, and the dollars and p95 come from
+// under caller "routes", one name per row, and the dollars and p95 come from
 // there. ROUTES=judge=anthropic/large changes the judge.
 //
 // It runs as plain Node, outside Next.js, where src/lib/config.ts can't load,
@@ -44,7 +44,7 @@ import { spend, withTrace } from "../src/lib/tracing";
 import { query } from "./db";
 import { settings } from "./models";
 
-const TENANT = "routes";
+const CALLER = "routes";
 
 const PROVIDERS = [...new Set(allRoutes.map((route) => parts(route)[0]))];
 
@@ -194,13 +194,13 @@ export async function compare(options: Options): Promise<void> {
         }
         const name = `${task} ${route}`;
         const scores = await withTrace(
-          { tenant: TENANT, prompt: undefined },
+          { caller: CALLER, prompt: undefined },
           () => run(tested, name),
         );
         const { mean, deviation } = stats(scores);
         const { dollars, p95 } = await spend(
           db,
-          { tenant: TENANT, name },
+          { caller: CALLER, name },
           since,
         );
         print(
@@ -220,8 +220,8 @@ export async function compare(options: Options): Promise<void> {
       ? await db<{ calls: number; dollars: number }>(
           `select count(*)::int as calls,
              coalesce(sum(dollars), 0)::float8 as dollars
-           from traces where tenant = $1 and at >= $2`,
-          [TENANT, since],
+           from traces where caller = $1 and at >= $2`,
+          [CALLER, since],
         )
       : [{ calls: 0, dollars: 0 }];
     print(`\n${total.calls} model calls, $${total.dollars.toFixed(4)}`);

@@ -1,8 +1,6 @@
-import { PGlite } from "@electric-sql/pglite";
-import { vector } from "@electric-sql/pglite-pgvector";
 import { beforeAll, describe, expect, test } from "vitest";
 
-import { SCHEMA } from "../schema";
+import { memoryDatabase } from "../fixtures/database";
 import type { Query } from "../tools";
 import { MAX_NOTE_LENGTH, saveNote, saveNoteTool } from "./notes";
 
@@ -10,12 +8,7 @@ import { MAX_NOTE_LENGTH, saveNote, saveNoteTool } from "./notes";
 let query: Query;
 
 beforeAll(async () => {
-  const pg = new PGlite("memory://", { extensions: { vector } });
-  for (const statement of SCHEMA) await pg.query(statement);
-  query = async <T extends Record<string, unknown>>(
-    text: string,
-    params: unknown[] = [],
-  ) => (await pg.query<T>(text, params)).rows;
+  query = await memoryDatabase();
 });
 
 describe("saveNote", () => {

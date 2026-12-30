@@ -266,12 +266,12 @@ test.each([
     "0b8f6f0e-6f3b-4a0e-9a53-0d1c0f6f2a11",
   ],
   ["anonymous without a cookie", undefined, "anonymous"],
-])("records its model call under %s", async (_who, visitor, tenant) => {
+])("records its model call under %s", async (_who, visitor, caller) => {
   request.visitor = visitor;
   reply();
   await takeTraces();
   await (await post({ prompt: "Show the requests" })).text();
   expect(await takeTraces()).toEqual([
-    { tenant, name: "generate", prompt: null },
+    { caller, name: "generate", prompt: null },
   ]);
 });

@@ -25,11 +25,11 @@ export async function modelCall(): Promise<void> {
 export async function takeTraces() {
   const rows = await query<{
     id: string;
-    tenant: string;
+    caller: string;
     name: string;
     prompt: string | null;
-  }>("delete from traces returning id::text as id, tenant, name, prompt");
+  }>("delete from traces returning id::text as id, caller, name, prompt");
   return rows
     .sort((a, b) => Number(a.id) - Number(b.id))
-    .map(({ tenant, name, prompt }) => ({ tenant, name, prompt }));
+    .map(({ caller, name, prompt }) => ({ caller, name, prompt }));
 }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { customer } from "@/lib/customer";
 import { parseRoutes } from "@/lib/routing";
+import { chooseUrl } from "@/lib/tenancy";
 
 // The only module that reads process.env (see AGENTS.md), but for CUSTOMER in
 // customer.ts. Each variable is
@@ -148,7 +149,10 @@ export const config = {
   /** Vercel environment the app runs in, or "local" on your machine. */
   environment,
   /** Where requests are stored; undefined means the embedded database. */
-  databaseUrl: parseDatabaseUrl(process.env.DATABASE_URL, environment),
+  databaseUrl: parseDatabaseUrl(
+    chooseUrl(process.env.DATABASE_URL, process.env.DATABASE_URL_UNPOOLED),
+    environment,
+  ),
   /** First 7 characters of the deployed commit SHA, or "local". */
   commit: shortCommit(process.env.VERCEL_GIT_COMMIT_SHA),
   posthog: {

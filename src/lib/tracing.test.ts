@@ -87,12 +87,12 @@ function overloaded() {
 
 const rows = () =>
   query(
-    `select tenant, name, prompt, model, input, output, cached, dollars, ms, ok,
+    `select caller, name, prompt, model, input, output, cached, dollars, ms, ok,
        error
      from traces order by id`,
   );
 
-const chat = { tenant: "ana", name: "chat", prompt: "workbot/system@2" };
+const chat = { caller: "ana", name: "chat", prompt: "workbot/system@2" };
 
 /** The row of a good call in the chat context. */
 const good = {
@@ -112,7 +112,7 @@ beforeEach(async () => {
 });
 
 describe("traced", () => {
-  test("records a call with its tenant, tokens and dollars", async () => {
+  test("records a call with its caller, tokens and dollars", async () => {
     const model = traced(answering(), query);
     const reply = await withTrace(chat, () =>
       generateText({ model, prompt: "Hi" }),
@@ -157,20 +157,20 @@ describe("traced", () => {
   test("a call that finds no context uses the one the model was made in", async () => {
     const model = withTrace(chat, () => traced(answering(), query));
     await generateText({ model, prompt: "Hi" });
-    await withTrace({ tenant: "ben", name: "memory" }, () =>
+    await withTrace({ caller: "ben", name: "memory" }, () =>
       generateText({ model, prompt: "Hi" }),
     );
 
     expect(await rows()).toMatchObject([
-      { tenant: "ana", name: "chat" },
-      { tenant: "ben", name: "memory", prompt: null },
+      { caller: "ana", name: "chat" },
+      { caller: "ben", name: "memory", prompt: null },
     ]);
   });
 
   test("a call with no context at all is recorded as unknown", async () => {
     await generateText({ model: traced(answering(), query), prompt: "Hi" });
     expect(await rows()).toMatchObject([
-      { tenant: "unknown", name: "unknown", prompt: null },
+      { caller: "unknown", name: "unknown", prompt: null },
     ]);
   });
 
@@ -365,7 +365,7 @@ test("withTrace merges over the outer context, and undefined clears a field", as
     await call();
   });
   expect(await rows()).toMatchObject([
-    { tenant: "ana", name: "memory", prompt: null },
+    { caller: "ana", name: "memory", prompt: null },
     chat,
   ]);
 });
@@ -494,7 +494,7 @@ describe("failovers", () => {
 });
 
 const trace = (changes: Partial<Trace>): Trace => ({
-  tenant: "ana",
+  caller: "ana",
   name: "chat",
   model: MODEL,
   input: 100,
@@ -514,8 +514,8 @@ describe("traceSummary", () => {
     for (const changes of [
       { prompt: one, cached: 40, ms: 100 },
       { prompt: one, cached: 60, ms: 300 },
-      { prompt: two, tenant: "ben", dollars: 5, ms: 200.4 },
-      { tenant: "ben", ok: false, error: "Error 500", dollars: 0, ms: null },
+      { prompt: two, caller: "ben", dollars: 5, ms: 200.4 },
+      { caller: "ben", ok: false, error: "Error 500", dollars: 0, ms: null },
     ]) {
       await recordTrace(query, trace(changes));
     }
@@ -528,9 +528,9 @@ describe("traceSummary", () => {
       cached: 100,
       p50: 200,
       p95: expect.closeTo(290),
-      tenants: [
-        { tenant: "ben", calls: 2, dollars: 5 },
-        { tenant: "ana", calls: 2, dollars: 2 },
+      callers: [
+        { caller: "ben", calls: 2, dollars: 5 },
+        { caller: "ana", calls: 2, dollars: 2 },
       ],
       prompts: [
         { prompt: one, calls: 2, dollars: 2, p50: 200, p95: 290 },
@@ -539,7 +539,7 @@ describe("traceSummary", () => {
     });
     expect(latest).toHaveLength(4);
     expect(latest[0]).toEqual({
-      ...trace({ tenant: "ben", ok: false, error: "Error 500", dollars: 0 }),
+      ...trace({ caller: "ben", ok: false, error: "Error 500", dollars: 0 }),
       ms: null,
       prompt: undefined,
       id: expect.any(String),
@@ -551,7 +551,7 @@ describe("traceSummary", () => {
   test("leaves out calls older than the window", async () => {
     await recordTrace(query, trace({}));
     await query("update traces set at = now() - interval '2 hours'");
-    await recordTrace(query, trace({ tenant: "ben" }));
+    await recordTrace(query, trace({ caller: "ben" }));
 
     expect((await traceSummary(query, 1)).calls).toBe(1);
     expect((await traceSummary(query, 3)).calls).toBe(2);
@@ -560,12 +560,12 @@ describe("traceSummary", () => {
   test("lists the newest 50", async () => {
     // One moment for all, so the ids decide; past 9, text order would be wrong.
     await query(
-      `insert into traces (tenant, name, model, input, output, cached, dollars, ok)
+      `insert into traces (caller, name, model, input, output, cached, dollars, ok)
        select 't' || n, 'chat', 'm', 0, 0, 0, 0, true
        from generate_series(1, 60) as n order by n`,
     );
     const { latest } = await traceSummary(query, 1);
-    expect(latest.map(({ tenant }) => tenant)).toEqual(
+    expect(latest.map(({ caller }) => caller)).toEqual(
       Array.from({ length: 50 }, (_, i) => `t${60 - i}`),
     );
   });
@@ -578,7 +578,7 @@ describe("traceSummary", () => {
       cached: 0,
       p50: null,
       p95: null,
-      tenants: [],
+      callers: [],
       prompts: [],
       latest: [],
     });
@@ -587,16 +587,16 @@ describe("traceSummary", () => {
 
 describe("spend", () => {
   const since = new Date(Date.now() - 60_000);
-  const context = { tenant: "routes", name: "triage" };
+  const context = { caller: "routes", name: "triage" };
 
-  test("adds up only the calls of its tenant, name and prompt", async () => {
+  test("adds up only the calls of its caller, name and prompt", async () => {
     for (const changes of [
       { ...context, ms: 100 },
       { ...context, ms: 300, dollars: 2 },
       { ...context, ms: null, dollars: 0, ok: false, error: "Error 500" },
       { ...context, prompt: "workbot/system@1", dollars: 10 },
       { ...context, name: "judge", dollars: 20 },
-      { ...context, tenant: "ana", dollars: 40 },
+      { ...context, caller: "ana", dollars: 40 },
     ]) {
       await recordTrace(query, trace(changes));
     }

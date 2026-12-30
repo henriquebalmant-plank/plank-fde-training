@@ -88,6 +88,23 @@ describe("the model keys and ROUTES", () => {
   });
 });
 
+describe("config.databaseUrl", () => {
+  const POOLED = "postgres://pooled/workbot";
+  const UNPOOLED = "postgres://direct/workbot";
+
+  test.each([
+    ["the unpooled URL first", POOLED, UNPOOLED, UNPOOLED],
+    ["DATABASE_URL without it", POOLED, "", POOLED],
+    ["an in-memory database over both", "memory://", UNPOOLED, "memory://"],
+  ])("takes %s", async (_what, url, unpooled, expected) => {
+    const config = await loadConfig({
+      DATABASE_URL: url,
+      DATABASE_URL_UNPOOLED: unpooled,
+    });
+    expect(config.databaseUrl).toBe(expected);
+  });
+});
+
 describe("OUTAGE", () => {
   const DATABASE_URL = "memory://";
 

@@ -3,8 +3,8 @@ import { TABLES } from "../generated/tables";
 // The database schema, run in order every time the app connects. Each
 // statement must be safe to run again (`if not exists`). Never edit or remove
 // a statement once it has shipped: databases that already ran it won't run
-// the new version. Add a new statement at the end instead.
-export const SCHEMA: readonly string[] = [
+// the new version. Add a new statement at the end of BEFORE_ISOLATION instead.
+const STATEMENTS: readonly string[] = [
   `create table if not exists requests (
     id uuid primary key default gen_random_uuid(),
     -- Insertion order: breaks ties when two requests share created_at.
@@ -268,6 +268,134 @@ export const SCHEMA: readonly string[] = [
     check ((lag_seconds is not null) = (kind in ('webhook', 'pull')))
   )`,
   `create index if not exists sync_log_kind_at_idx on sync_log (kind, at desc)`,
+  // Once: who a call or a cached value is for is now its caller, because every
+  // table gets a column "tenant" of its own below. The guard asks for the new
+  // name: the old one comes back with another meaning.
+  `do $$
+  declare
+    t text;
+  begin
+    foreach t in array array['traces', 'cache', 'cache_reads'] loop
+      if not exists (
+        select from information_schema.columns
+        where table_schema = current_schema()
+          and table_name = t and column_name = 'caller'
+      ) then
+        execute format('alter table %I rename column tenant to caller', t);
+      end if;
+    end loop;
+  end $$`,
+];
+
+const BEFORE_ISOLATION: readonly string[] = [
+  ...STATEMENTS,
   // The tables of the entities in content/entities/ (pnpm generate).
   ...TABLES,
+  // New statements go here. A table gets its tenant column and its policy from
+  // ISOLATION; a key that two tenants can both have also goes in KEYS.
+];
+
+/**
+ * The role that the app's queries run as. It owns nothing and can't bypass row
+ * security, so the policies below hold for it.
+ */
+export const APP_ROLE = "workbot_app";
+
+// Every table above, so a new one can't be left out. Not every table in the
+// database: LangGraph keeps its checkpoints there too.
+const NAMES = BEFORE_ISOLATION.flatMap(
+  (sql) => /^create table if not exists (\w+)/.exec(sql)?.[1] ?? [],
+);
+
+// The keys that two tenants can both have a row for: table, constraint, kind
+// and the columns that follow the tenant.
+const KEYS = [
+  ["memories", "memories_visitor_text_key", "unique", "visitor, text"],
+  ["chunks", "chunks_path_heading_key", "unique", "path, heading"],
+  ["prompts", "prompts_pkey", "primary key", "name, version"],
+  ["tickets", "tickets_pkey", "primary key", "id"],
+  ["syncs", "syncs_pkey", "primary key", "source"],
+  ["filings", "filings_pkey", "primary key", "kind, key"],
+  ["contacts", "contacts_pkey", "primary key", "id"],
+  ["cache", "cache_pkey", "primary key", "caller, key"],
+];
+
+// Row security: a query sees and writes only the rows of the tenant that its
+// connection names in app.tenant, and no rows when it names none. Existing rows
+// get the tenant of the connection that runs this, and the column's default
+// fills in new ones. Each block skips what an earlier run did.
+const ISOLATION: readonly string[] = [
+  // Roles belong to the whole server, so another database can have made it. An
+  // owner that isn't a superuser may switch to the role only once it is granted
+  // (Postgres 16 and later).
+  `do $$
+  begin
+    if not exists (select from pg_roles where rolname = '${APP_ROLE}') then
+      begin
+        create role ${APP_ROLE} nologin;
+      exception when duplicate_object or unique_violation then null;
+      end;
+    end if;
+    if not pg_has_role(current_user, '${APP_ROLE}',
+      case when current_setting('server_version_num')::int >= 160000
+        then 'set' else 'member' end
+    ) then
+      grant ${APP_ROLE} to current_user;
+    end if;
+    if not has_schema_privilege('${APP_ROLE}', current_schema(), 'usage') then
+      execute format('grant usage on schema %I to ${APP_ROLE}', current_schema());
+    end if;
+  end $$`,
+  `do $$
+  declare
+    t text;
+  begin
+    foreach t in array array[${NAMES.map((name) => `'${name}'`).join(", ")}] loop
+      continue when exists (
+        select from pg_policies
+        where schemaname = current_schema()
+          and tablename = t and policyname = 'tenant_isolation'
+      );
+      execute format($sql$
+        alter table %1$I
+          add column tenant text not null
+            default nullif(current_setting('app.tenant', true), ''),
+          enable row level security,
+          force row level security
+      $sql$, t);
+      execute format($sql$
+        create policy tenant_isolation on %1$I
+          using (tenant = nullif(current_setting('app.tenant', true), ''))
+          with check (tenant = nullif(current_setting('app.tenant', true), ''))
+      $sql$, t);
+      execute format(
+        'grant select, insert, update, delete on %I to ${APP_ROLE}', t
+      );
+    end loop;
+  end $$`,
+  `do $$
+  declare
+    k record;
+  begin
+    for k in select * from (values
+      ${KEYS.map((key) => `(${key.map((part) => `'${part}'`).join(", ")})`).join(",\n      ")}
+    ) as keys (tbl, con, kind, cols) loop
+      continue when exists (
+        select from pg_constraint
+        join pg_attribute on attrelid = conrelid and attnum = any (conkey)
+        where conrelid = k.tbl::regclass
+          and conname = k.con and attname = 'tenant'
+      );
+      execute format(
+        'alter table %1$I drop constraint %2$I, add constraint %2$I %3$s (tenant, %4$s)',
+        k.tbl, k.con, k.kind, k.cols
+      );
+    end loop;
+  end $$`,
+];
+
+export const SCHEMA: readonly string[] = [
+  ...BEFORE_ISOLATION,
+  // Last, so that it covers every table before it.
+  ...ISOLATION,
 ];

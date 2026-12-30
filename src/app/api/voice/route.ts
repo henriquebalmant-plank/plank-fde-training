@@ -49,8 +49,8 @@ export async function POST(request: Request) {
     return badRequest(formErrors[0] ?? "Invalid turns.", fieldErrors);
   }
 
-  const tenant = (await visitorId()) ?? "anonymous";
-  const reply = await withTrace({ tenant, name: "voice" }, () =>
+  const caller = (await visitorId()) ?? "anonymous";
+  const reply = await withTrace({ caller, name: "voice" }, () =>
     answer(parsed.data.turns),
   );
   if (reply.request) {

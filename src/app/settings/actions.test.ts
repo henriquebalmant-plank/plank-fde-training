@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { query } from "@/lib/db";
+import { asOwner } from "@/lib/fixtures/database";
 import { listMemories, remember } from "@/lib/memory";
 
 import { forgetEverything, forgetMemory } from "./actions";
@@ -98,11 +99,11 @@ test.each([
 test("reports a database failure without logging the visitor or the fact", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const id = await idOf(ME, "Likes short answers.");
-  await query("alter table memories rename to memories_away");
+  await asOwner(query, "alter table memories rename to memories_away");
   try {
     expect(await forgetMemory(id)).toEqual({ failed: true });
   } finally {
-    await query("alter table memories_away rename to memories");
+    await asOwner(query, "alter table memories_away rename to memories");
   }
 
   expect(refresh).not.toHaveBeenCalled();
