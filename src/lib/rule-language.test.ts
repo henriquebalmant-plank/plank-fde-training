@@ -290,10 +290,11 @@ describe("the files", () => {
     return folder;
   }
 
-  test("hold the Day 28 table, with the invoice rule ahead of the tickets'", () => {
+  test("start with the Day 28 table, with the invoice rule ahead of the tickets'", () => {
     const tickets = DAY_28.filter(({ on }) => on === "ticket");
     const others = DAY_28.filter(({ on }) => on !== "ticket");
-    expect(rules).toEqual([...others, ...tickets]);
+    // Approved rules follow.
+    expect(rules.slice(0, DAY_28.length)).toEqual([...others, ...tickets]);
   });
 
   test("are read in order, and a customer may have none", async () => {
