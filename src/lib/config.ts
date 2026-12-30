@@ -172,6 +172,8 @@ export const config = {
   github: {
     token: optional(process.env.GITHUB_TOKEN),
     repo: githubRepo(process.env.GITHUB_REPO),
+    /** Signs GitHub's webhook calls; the webhook refuses all without it. */
+    webhookSecret: optional(process.env.GITHUB_WEBHOOK_SECRET),
   },
   /** A day's model spend above this many dollars alerts ops (src/inngest/watch.ts). */
   alertDailyDollars: dailyDollars(process.env.ALERT_DAILY_DOLLARS),
