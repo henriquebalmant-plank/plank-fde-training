@@ -1,6 +1,6 @@
 # Which model does which job
 
-Every model call names a task, and one table, `routes` in [routing.ts](../src/lib/routing.ts), says which models may do it and in what order. The choice comes from `pnpm routes`, which runs the same evals on every route.
+Every model call names a task, and one table, `routes` in [content/defaults.json](../content/defaults.json), says which models may do it and in what order. A customer's file can replace a task's routes, and `ROUTES` puts one first ([the levels](config.md#the-levels)). The choice comes from `pnpm routes`, which runs the same evals on every route.
 
 ## The routes
 
@@ -71,7 +71,7 @@ That third place is the larger gain. Every route is on Anthropic today, so the f
 
 ## The layer
 
-- [routing.ts](../src/lib/routing.ts) has the tasks, the routes and the check of `ROUTES`. A pair that names no task or route throws, and lists the ones it accepts.
+- [settings.ts](../src/lib/settings.ts) has the tasks and the check of the routes, and [routing.ts](../src/lib/routing.ts) builds the models and reads `ROUTES`. A pair that names no task or route throws, and lists the ones it accepts.
 - [models.ts](../src/lib/models.ts) gives the app its models, and [cli/models.ts](../cli/models.ts) gives them to the terminal scripts.
 - [fallback.ts](../src/lib/fallback.ts) chains a task's models and simulates outages.
 - [providers.ts](../src/lib/providers.ts) keeps the model ids and prices, and the terminal chat's own loop on both raw SDKs.

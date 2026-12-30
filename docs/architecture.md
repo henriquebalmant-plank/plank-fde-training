@@ -22,10 +22,11 @@ flowchart LR
   Engine["Inngest: events, retries, waits, schedules"]
   DB[("Postgres with pgvector")]
   subgraph Config["Configuration"]
-    Table["Routing table: src/lib/routing.ts and ROUTES"]
+    Table["Settings: content/defaults.json, the customer's and ROUTES"]
     Prompts["Chat prompt versions: the prompts table"]
     Files["content/knowledge: Markdown files"]
-    Customer["content/customer.json: name, teams, filing rules"]
+    Customer["content/customers: name, teams, filing, rules"]
+    Entities["content/entities: descriptions the code is generated from"]
   end
   Models["Models: Anthropic, or OpenAI through ROUTES"]
   Out["Outside: web pages, Voyage AI, Brave Search, PostHog"]
@@ -74,9 +75,10 @@ WorkBot is a hybrid: each part uses the pattern with the fewest moving parts tha
 ## Data
 
 - **Postgres** holds everything shared (`src/lib/schema.ts`): `requests` and their `reports`, `recordings` and `documents`; `inbox` and `notifications`; `memories`, `notes`, `prompts`, `traces` and `chunks`; `tickets`, `contacts`, `syncs`, `sync_log` and `filings`; `cache` and `cache_reads`. Without `DATABASE_URL`, an embedded Postgres in `.data/pg` stands in.
-- **`tickets` and `contacts`** hold one shape for every source: the issues of one GitHub repository, WorkBot's requests, and the people in documents and on issues. A webhook, a pull every 15 minutes and a nightly reconciliation keep the issues fresh. The rules in `content/rules.json` clean each record as it is stored. [The data layer](data-layer.md) has the flow, the numbers and the limits.
+- **`tickets` and `contacts`** hold one shape for every source: the issues of one GitHub repository, WorkBot's requests, and the people in documents and on issues. A webhook, a pull every 15 minutes and a nightly reconciliation keep the issues fresh. The rules in `content/rules.rules` and the customer's own clean each record as it is stored. [The data layer](data-layer.md) has the flow, the numbers and the limits.
 - **GitHub** is reached through its MCP server, and its webhook calls `/api/webhooks/github`. `filings` has one row per write to GitHub, so a repeated call can't write twice. [Integrations](integrations.md) has the flow.
 - **`inbox.bytes`** keeps each uploaded file, so a retried step can read it again. The other upload paths keep only the extracted record.
+- **`vendors` and `locations`** are generated from descriptions, with their pages and routes. [Config-first design](config.md) says how to add one.
 - **`content/knowledge/`** is the source of the policies and guides, versioned in git. `chunks` is its search index, rebuilt with `pnpm knowledge:index`.
 - **`content/eval/`** holds the eval cases and `scoreboard.jsonl`, the recorded runs that `/admin/evals` shows.
 - **The browser** keeps chat conversations in `localStorage`. The server stores no transcript.
@@ -201,18 +203,18 @@ Counted on 2026-12-28 at commit `6968a40`, before any change of Day 26. The file
 
 The table and the counts above are the state before. Day 26 changed the two largest costs of a broken principle.
 
-| Measure                              | Before                       | After                      |
-| ------------------------------------ | ---------------------------- | -------------------------- |
-| Files to change for a new customer   | 9, and 7 more for a new name | 1, `content/customer.json` |
-| Source files that name the customer  | 3                            | 0                          |
-| Research analyst: agents and prompts | 3 and 3                      | 1 and 1                    |
-| `investigate.ts`, lines              | 363                          | 205                        |
-| `investigate.test.ts`, lines         | 505                          | 271                        |
-| Documents the analyst may read       | Every section                | FAQ and policies           |
-| Deployables                          | 2                            | 2                          |
-| Files for a new request field        | 18                           | 18, not changed            |
+| Measure                              | Before                       | After                                                                     |
+| ------------------------------------ | ---------------------------- | ------------------------------------------------------------------------- |
+| Files to change for a new customer   | 9, and 7 more for a new name | 1, `content/customer.json` (since Day 29, a file in `content/customers/`) |
+| Source files that name the customer  | 3                            | 0                                                                         |
+| Research analyst: agents and prompts | 3 and 3                      | 1 and 1                                                                   |
+| `investigate.ts`, lines              | 363                          | 205                                                                       |
+| `investigate.test.ts`, lines         | 505                          | 271                                                                       |
+| Documents the analyst may read       | Every section                | FAQ and policies                                                          |
+| Deployables                          | 2                            | 2                                                                         |
+| Files for a new request field        | 18                           | 18, not changed                                                           |
 
-A new customer still needs its own documents in `content/knowledge/` and a new version of the chat's prompt, added by hand, because the web chat reads its prompt from the database. The system prompt for the current customer is byte for byte the same as before.
+A new customer still needs its own documents, since Day 29 in a folder of its own, and a new version of the chat's prompt, added by hand, because the web chat reads its prompt from the database. The system prompt for the current customer is byte for byte the same as before.
 
 **One agent against several was not fully measured here.** Our run on 2026-12-28, with the script at commit `c39d93a`, stopped when the API credit ran out. The course's run has all 17 cases:
 
